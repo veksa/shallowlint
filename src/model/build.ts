@@ -426,14 +426,16 @@ export function build(root: string, options: BuildOptions = {}): Build {
           if (created && reference.via !== null) viaOf.set(created, declKey(file, reference.via));
         }
 
-        // A value import whose names are only used as types is erased: a type edge. Decorator metadata
-        // keeps constructor parameter types at runtime, so it erases nothing.
+        // A value import whose names are only used as types is erased: a type edge. Decorator metadata keeps the
+        // types of a decorated class's members at runtime, so a file with decorators erases nothing.
+        const keepsTypes =
+          project.options.emitDecoratorMetadata === true && facts.references.some((reference) => reference.inDecorator);
         const valueUses = new Set([
           ...facts.references.filter((reference) => reference.access !== 'type').map((reference) => reference.name),
           ...facts.localExports,
         ]);
         const typeOnly = (fact: (typeof facts.imports)[number]): boolean =>
-          !project.options.emitDecoratorMetadata &&
+          !keepsTypes &&
           !fact.reexport &&
           fact.names.length > 0 &&
           fact.names.every((name) => !valueUses.has(name));

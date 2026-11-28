@@ -151,6 +151,19 @@ describe('a project whose config takes in the whole repository', () => {
   });
 });
 
+describe('decorator metadata', () => {
+  it('keeps type imports at runtime only in a file with decorators', () => {
+    const model = buildModel(fixture('metadata'));
+    expect(imports(model)).toEqual([
+      'src -> src/area value reexport',
+      'src -> src/shape type reexport',
+      'src -> src/store value reexport',
+      'src/area -> src type',
+      'src/store -> src value',
+    ]);
+  });
+});
+
 describe('a folder with a web config and a native config', () => {
   it('reads the native files through their own config and skips a base config others extend', () => {
     const workspace = discover(fixture('split'));
