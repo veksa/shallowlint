@@ -200,7 +200,8 @@ function isConstantValue(node: Node, depth = 0, operand = false): boolean {
     case 'Identifier':
       return operand;
     case 'MemberExpression':
-      return operand && value['computed'] !== true && nested(child(value, 'object'), true);
+      // Inside a table an enum member — `[Kind.Header]` — is a fixed value; alone it is an alias.
+      return (operand || depth > 0) && value['computed'] !== true && nested(child(value, 'object'), true);
     case 'CallExpression': {
       const args = children(value, 'arguments');
       const callee = unwrap(child(value, 'callee'));
@@ -227,7 +228,11 @@ function isConstantValue(node: Node, depth = 0, operand = false): boolean {
       return children(value, 'elements').every((element) => nested(element));
     case 'ObjectExpression':
       return children(value, 'properties').every(
-        (property) => property.type === 'Property' && property['computed'] !== true && nested(child(property, 'value')),
+        // A computed key that is itself constant — `[Kind.Header]: …` — keeps a table a table.
+        (property) =>
+          property.type === 'Property' &&
+          (property['computed'] !== true || nested(child(property, 'key'), true)) &&
+          nested(child(property, 'value')),
       );
     case 'NewExpression': {
       const callee = unwrap(child(value, 'callee'));
@@ -320,6 +325,12 @@ class Walker {
   private readonly locals: Set<string>[] = [];
   /** Per enclosing function: the names bound to an immer draft, everything under which is the recipe's own copy. */
   private readonly drafts: Set<string>[] = [];
+  /**
+   * Per enclosing function: the locals an object literal built, `const next = { ...prev, attributes: { ... } }`. A
+   * write through named members of one builds the new value; through an index (`copy[id].field`) it reaches into an
+   * object the literal only copied a reference to.
+   */
+  private readonly built: Set<string>[] = [];
   private decoratorDepth = 0;
   private typeDepth = 0;
   private readonly seenMembers = new Map<number | null, Set<string>>();
@@ -818,10 +829,15 @@ class Walker {
   private isLocal(object: Node | null): boolean {
     let receiver = unwrap(object);
     if (receiver?.type === 'Identifier' && this.locals.some((scope) => scope.has(String(receiver?.['name'])))) return true;
-    for (let guard = 0; receiver?.type === 'MemberExpression' && guard < 64; guard++) receiver = unwrap(child(receiver, 'object'));
+    let computed = false;
+    for (let guard = 0; receiver?.type === 'MemberExpression' && guard < 64; guard++) {
+      if (receiver['computed']) computed = true;
+      receiver = unwrap(child(receiver, 'object'));
+    }
     if (receiver?.type !== 'Identifier') return false;
     const root = String(receiver['name']);
-    return this.drafts.some((scope) => scope.has(root));
+    if (this.drafts.some((scope) => scope.has(root))) return true;
+    return !computed && (this.built.at(-1)?.has(root) ?? false);
   }
 
   /** The method name of a mutating call on the expression — `set` in `x.store.set(k, v)` — or `null`. */
@@ -979,11 +995,13 @@ class Walker {
             this.functionDepth++;
             this.locals.push(new Set());
             this.drafts.push(new Set(draft));
+            this.built.push(new Set());
             try {
               this.visit(body, node, 'body');
             } finally {
               this.locals.pop();
               this.drafts.pop();
+              this.built.pop();
               this.functionDepth--;
             }
           }
@@ -999,6 +1017,9 @@ class Walker {
           if (target) {
             const scope = this.locals.at(-1);
             if (scope) for (const name of bindingNames(target)) scope.add(name);
+            if (target.type === 'Identifier' && unwrap(child(node, 'init'))?.type === 'ObjectExpression') {
+              this.built.at(-1)?.add(String(target['name']));
+            }
             this.pattern(target, node);
           }
           const init = child(node, 'init');

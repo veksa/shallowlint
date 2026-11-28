@@ -124,7 +124,11 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
       const names = [...items]
         .map(([key, item]) => (key === '#data' ? 'constants and data' : key === '#components' ? 'components' : key === '#handed' ? 'items passed on' : item.name))
         .toSorted();
-      const hiddenNames = hidden.map((item) => item.name).toSorted();
+      const counts = new Map<string, number>();
+      for (const item of hidden) counts.set(item.name, (counts.get(item.name) ?? 0) + 1);
+      const hiddenNames = [...counts]
+        .map(([name, count]) => (count > 1 ? `${name} ×${count}` : name))
+        .toSorted();
       const list = (values: readonly string[]): string =>
         values.length > MAX_LISTED ? `${values.slice(0, MAX_LISTED).join(', ')}, … ${values.length - MAX_LISTED} more` : values.join(', ');
       const notes: Note[] = [

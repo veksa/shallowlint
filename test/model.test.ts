@@ -159,6 +159,7 @@ describe('test files', () => {
     const tests = [
       'src/__tests__/a.ts',
       'src/__e2e__/app.ts',
+      '_e2e/pages/login/src/login.page.ts',
       'src/billing/__testing__/world.ts',
       'src/__evals__/intent.ts',
       'test/a.ts',
@@ -170,7 +171,7 @@ describe('test files', () => {
       'src/_helpers/fakeTables.testing.ts',
       'src/Button.stories.tsx',
     ];
-    const code = ['src/release.latest.ts', 'src/contest.ts', 'src/testing.ts', 'src/evaluate.ts', 'src/inspect.ts'];
+    const code = ['src/release.latest.ts', 'src/contest.ts', 'src/testing.ts', 'src/evaluate.ts', 'src/inspect.ts', 'src/my_e2e/a.ts'];
     expect(tests.filter((file) => !isTestFile(file))).toEqual([]);
     expect(code.filter((file) => isTestFile(file))).toEqual([]);
   });

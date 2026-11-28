@@ -182,6 +182,21 @@ describe('references', () => {
     expect(writes.map((reference) => reference.onLocal)).toEqual([true, true, true, true, false, false]);
   });
 
+  it('treats a write through named members of a literal-built local as building it, not through an index', () => {
+    const source = [
+      'export function next(prev: C, id: string) {',
+      '  const built: C = { ...prev, attributes: { ...prev.attributes } };',
+      '  built.attributes.a = 1;',
+      '  const copy = { ...prev.items };',
+      '  copy[id].a = 2;',
+      '  const found = prev.items[id];',
+      '  found.inner.a = 3;',
+      '}',
+    ].join('\n');
+    const writes = readFacts('a.ts', source).references.filter((reference) => reference.name === 'a');
+    expect(writes.map((reference) => reference.onLocal)).toEqual([true, false, false]);
+  });
+
   it('marks names that are only passed on', () => {
     const source = 'combine(a, b);\nconst list = [a, ...b];\nconst map = { a, key: b };\na();\nb.c;\nconst d = a;';
     const passed = readFacts('a.ts', source).references.filter((reference) => reference.name === 'a' || reference.name === 'b');
@@ -279,6 +294,9 @@ describe('forwarders', () => {
         'export const claimOf = (id: string) => `${keyOf(id)}-claim`;',
         'export const built = (id: string) => { return `key-${id}`; };',
         'export const wrap = (id: string) => format(id);',
+        "export const waits = { [Kind.Header]: { timeout: 200, id: [Kind.Body] }, ['body']: { timeout: 0 } };",
+        'export const member = Kind.Body;',
+        'export const byKey = { [key()]: 1 };',
       ].join('\n'),
     );
     expect(facts.items.map((item) => [item.name, item.constant])).toEqual([
@@ -301,6 +319,9 @@ describe('forwarders', () => {
       ['claimOf', true],
       ['built', false],
       ['wrap', false],
+      ['waits', true],
+      ['member', false],
+      ['byKey', false],
     ]);
   });
 

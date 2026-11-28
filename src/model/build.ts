@@ -15,7 +15,7 @@ import { version } from '../version.js';
 import type { ImportEdge, Item, Model, Module, ProjectSummary, Reference } from './types.js';
 
 const TEST_FILE =
-  /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|e2e)\/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$/;
+  /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e)\/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$/;
 
 /** Tests, mocks and stories: they use a module's internals on purpose, so they are not callers for the rules. */
 export function isTestFile(file: string): boolean {
