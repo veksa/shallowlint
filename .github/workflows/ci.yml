@@ -21,6 +21,8 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
+          # Its cache step would call the global yarn 1 before corepack provides yarn 4.
+          package-manager-cache: false
       - run: corepack enable
       - run: yarn install --immutable
       - run: yarn check-all
