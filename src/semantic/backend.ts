@@ -50,5 +50,6 @@ export interface SemanticWorkspace extends Disposable {
 
 export interface SemanticBackend {
   readonly name: string;
-  openWorkspace(root: string): SemanticWorkspace;
+  /** `packages`: the repository's own packages, name → folder relative to `root`. */
+  openWorkspace(root: string, packages: ReadonlyMap<string, string>): SemanticWorkspace;
 }

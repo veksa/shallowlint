@@ -47,18 +47,34 @@ class StradaProject implements SemanticProject {
   private readonly checker: ts.TypeChecker;
   private readonly tables = new Map<string, Map<number, ts.Node>>();
   private readonly realpaths = new Map<string, string | null>();
+  /** The program wraps the host's `fileExists` to see referenced projects' outputs as their sources: resolve through it. */
+  private readonly host: ts.CompilerHost;
 
   constructor(
     project: Project,
     private readonly root: string,
     platform: Platform,
     sourceFiles: Map<string, ts.SourceFile>,
+    private readonly packages: ReadonlyMap<string, string>,
   ) {
     const options = platformOptions(project.options, platform);
     const host = ts.createCompilerHost(options, true) as ts.CompilerHost & {
       useSourceOfProjectReferenceRedirect(): boolean;
     };
     shareSourceFiles(host, options, sourceFiles);
+    this.host = host;
+    const cache = ts.createModuleResolutionCache(root, (fileName) => (host.useCaseSensitiveFileNames() ? fileName : fileName.toLowerCase()), options);
+    host.resolveModuleNameLiterals = (literals, containingFile, redirectedReference, compilerOptions, containingSourceFile) =>
+      literals.map((literal) =>
+        this.resolveModule(
+          literal.text,
+          containingFile,
+          compilerOptions,
+          ts.getModeForUsageLocation(containingSourceFile, literal, compilerOptions),
+          cache,
+          redirectedReference,
+        ),
+      );
     // Referenced projects are read from their sources, not from build output that may not exist.
     host.useSourceOfProjectReferenceRedirect = () => true;
     this.program = ts.createProgram({
@@ -68,6 +84,28 @@ class StradaProject implements SemanticProject {
       projectReferences: project.projectReferences,
     });
     this.checker = this.program.getTypeChecker();
+  }
+
+  /**
+   * Node's resolution, then the repository's own packages: an import of a workspace package that `node_modules` does
+   * not link resolves as a path into the package's folder, by its `package.json`.
+   */
+  private resolveModule(
+    specifier: string,
+    containingFile: string,
+    options: ts.CompilerOptions,
+    mode: ts.ResolutionMode,
+    cache?: ts.ModuleResolutionCache,
+    redirectedReference?: ts.ResolvedProjectReference,
+  ): ts.ResolvedModuleWithFailedLookupLocations {
+    const found = ts.resolveModuleName(specifier, containingFile, options, this.host, cache, redirectedReference, mode);
+    if (found.resolvedModule) return found;
+    const name = packageName(specifier);
+    const dir = name === null ? undefined : this.packages.get(name);
+    if (name === null || dir === undefined) return found;
+    const local = path.join(this.root, dir, specifier.slice(name.length));
+    const viaFolder = ts.resolveModuleName(local, containingFile, options, this.host, undefined, redirectedReference, mode);
+    return viaFolder.resolvedModule ? viaFolder : found;
   }
 
   [Symbol.dispose](): void {
@@ -176,13 +214,10 @@ class StradaProject implements SemanticProject {
         if (declaration && ts.isSourceFile(declaration)) resolved = declaration.fileName;
       }
       if (!resolved && sourceFile) {
-        const result = ts.resolveModuleName(
+        const result = this.resolveModule(
           specifier,
           sourceFile.fileName,
           this.program.getCompilerOptions(),
-          ts.sys,
-          undefined,
-          undefined,
           node && ts.isStringLiteralLike(node) ? this.program.getModeForUsageLocation(sourceFile, node) : undefined,
         );
         resolved = result.resolvedModule?.resolvedFileName;
@@ -225,10 +260,13 @@ function shareSourceFiles(host: ts.CompilerHost, options: ts.CompilerOptions, so
 class StradaWorkspace implements SemanticWorkspace {
   private readonly sourceFiles = new Map<string, ts.SourceFile>();
 
-  constructor(private readonly root: string) {}
+  constructor(
+    private readonly root: string,
+    private readonly packages: ReadonlyMap<string, string>,
+  ) {}
 
   openProject(project: Project, platform: Platform): SemanticProject {
-    return new StradaProject(project, this.root, platform, this.sourceFiles);
+    return new StradaProject(project, this.root, platform, this.sourceFiles, this.packages);
   }
 
   [Symbol.dispose](): void {
@@ -238,5 +276,5 @@ class StradaWorkspace implements SemanticWorkspace {
 
 export const stradaBackend: SemanticBackend = {
   name: `typescript ${ts.version}`,
-  openWorkspace: (root) => new StradaWorkspace(root),
+  openWorkspace: (root, packages) => new StradaWorkspace(root, packages),
 };

@@ -49,6 +49,11 @@ export interface Workspace {
   readonly projects: readonly Project[];
   /** Source files skipped as generated, with the reason. */
   readonly generated: ReadonlyMap<string, string>;
+  /**
+   * The repository's own packages: name → folder relative to the root. An import of one leads to its sources even
+   * where `node_modules` does not link it (not installed, or a name two folders claim — then it is left out).
+   */
+  readonly packages: ReadonlyMap<string, string>;
   readonly diagnostics: readonly string[];
 }
 
@@ -101,6 +106,18 @@ function readPackages(repository: RepositoryFiles): Map<string, PackageInfo> {
     }
   }
   return packages;
+}
+
+function packageFolders(packages: ReadonlyMap<string, PackageInfo>): Map<string, string> {
+  const folders = new Map<string, string>();
+  const claimed = new Set<string>();
+  for (const { dir, name } of packages.values()) {
+    if (name === null || dir === '') continue;
+    if (claimed.has(name)) folders.delete(name);
+    else folders.set(name, dir);
+    claimed.add(name);
+  }
+  return new Map([...folders].toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)));
 }
 
 function nearestPackage(packages: ReadonlyMap<string, PackageInfo>, dir: string): PackageInfo | null {
@@ -303,7 +320,7 @@ export function discover(root: string, options: DiscoverOptions = {}): Workspace
       diagnostics: draft.config.diagnostics,
     });
   }
-  return { root: repository.root, projects, generated, diagnostics };
+  return { root: repository.root, projects, generated, packages: packageFolders(packages), diagnostics };
 }
 
 function isUnder(file: string, dir: string): boolean {

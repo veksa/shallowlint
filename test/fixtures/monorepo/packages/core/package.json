@@ -1,0 +1,6 @@
+{
+  "name": "@demo/core",
+  "private": true,
+  "main": "./src/index.ts",
+  "types": "./src/index.ts"
+}

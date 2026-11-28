@@ -121,6 +121,24 @@ describe('a workspace with project references', () => {
   });
 });
 
+describe('a monorepo whose packages node_modules does not link', () => {
+  it('follows an import of an own package, and a path inside it, to its sources', () => {
+    const workspace = discover(fixture('monorepo'));
+    expect([...workspace.packages]).toEqual([
+      ['@demo/app', 'packages/app'],
+      ['@demo/core', 'packages/core'],
+    ]);
+    const model = buildModel(fixture('monorepo'), { workspace });
+    expect(imports(model)).toEqual([
+      'packages/app/src/main -> packages/core/src value',
+      'packages/app/src/main -> packages/core/src/money type',
+      'packages/core/src -> packages/core/src/money value reexport',
+    ]);
+    expect(references(model, 'zero')).toEqual(['packages/app/src/main.ts:4 read']);
+    expect(references(model, 'amount')).toEqual(['packages/app/src/main.ts:4 read', 'packages/app/src/main.ts:4 read']);
+  });
+});
+
 describe('a folder with a web config and a native config', () => {
   it('reads the native files through their own config and skips a base config others extend', () => {
     const workspace = discover(fixture('split'));

@@ -135,7 +135,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
   const unresolvedImports = new Set<string>();
   const resolvedSomewhere = new Set<string>();
 
-  using session = backend.openWorkspace(workspace.root);
+  using session = backend.openWorkspace(workspace.root, workspace.packages);
   for (const project of workspace.projects) {
     const owned = project.files.filter((file) => files.has(file));
     if (owned.length === 0) continue;
