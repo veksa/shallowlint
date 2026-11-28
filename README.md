@@ -77,3 +77,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 - **[deterministic-machines/deslop-please](https://github.com/deterministic-machines/deslop-please)**, a linter for
   Rust built on the same ideas. The rule set and the report format follow it. shallowlint is a separate implementation
   for TypeScript and shares no code with it.
+
+## License
+
+[MIT](LICENSE)
