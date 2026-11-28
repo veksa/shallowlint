@@ -48,7 +48,7 @@ error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 
   the same way they do in your build.
 - **Generated code is skipped.** `*.d.ts` files, files marked `@generated` or `DO NOT EDIT`, and the folders you list
   are not read.
-- **Adopt it gradually.** Write today's findings to an allowlist and fail CI only on new ones.
+- **Adopt it gradually.** Record today's findings in a baseline and fail CI only on new or worse ones.
 - **CI output.** Exit codes, rustc-style messages and SARIF for code scanning.
 
 ## Usage
@@ -56,12 +56,30 @@ error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 
 ```bash
 npx shallowlint                  # check every TypeScript project under the current directory
 npx shallowlint path/to/repo     # check another folder
-npx shallowlint --json           # findings as JSON
+npx shallowlint --json           # findings as JSON (also --format sarif | github)
 npx shallowlint model            # print the modules, items and imports shallowlint sees
 ```
 
-Exit codes: `0` clean or warnings only, `1` errors found, `2` usage or config error. The model is cached in
-`node_modules/.cache/shallowlint`; `--no-cache` skips the cache.
+Exit codes: `0` clean, warnings only or nothing new; `1` new or worse errors; `2` usage, config or git error. The
+model is cached in `node_modules/.cache/shallowlint`; `--no-cache` skips the cache.
+
+### Adopting it in a codebase that already has findings
+
+```bash
+npx shallowlint --update-baseline   # record today's findings in .shallowlint-baseline.json; commit it
+npx shallowlint                     # fails only on a finding that is new or worse than recorded
+npx shallowlint --shrink            # drop keys that no longer fire and lower improved metrics; never adds any
+npx shallowlint --base origin/main  # compare with a git revision instead: did this branch make it worse?
+```
+
+Each finding has a key without line numbers (`field-leak:src/queue/ring.ts#RunQueue.items`) and a metric (places,
+modules, exports): moving code around keeps the key, and adding one more place that reaches into the field makes it
+worse. With a baseline the text output lists only the new and worse findings (`--all` lists every one) and the keys
+that no longer fire. `--base` checks the revision out into a temporary git worktree under `.git/shallowlint/`, links
+the current `node_modules` into it and caches its findings by commit.
+
+In CI: `--format github` annotates the lines of a pull request, `--format sarif` is for code scanning (each result
+carries `baselineState` and the key as a fingerprint).
 
 Configuration lives in `shallowlint.config.json` at the root, or under a `"shallowlint"` key in `package.json`. Every
 key is optional. Rules can be tuned but not turned off.

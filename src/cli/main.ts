@@ -1,17 +1,22 @@
 /**
  * The command line: `check` (the default) runs the rules and exits 1 on an
- * error; `model` prints what shallowlint sees in a repository — projects,
- * modules and how many items, references and imports each holds.
+ * error the baseline does not cover; `model` prints what shallowlint sees in a
+ * repository — projects, modules and how many items, references and imports
+ * each holds.
  */
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
-import { ConfigError, globMatcher, loadConfig } from '../config/config.js';
-import { discover } from '../discover/projects.js';
+import { ConfigError, globMatcher, loadConfig, type Config } from '../config/config.js';
+import { discover, type DiscoverOptions, type Workspace } from '../discover/projects.js';
 import { loadModel } from '../model/cache.js';
 import type { Model } from '../model/types.js';
-import { formatFindings } from '../report/text.js';
+import { BASELINE_FILE, ratchet, RatchetError } from '../ratchet/index.js';
+import { formatGithub } from '../report/github.js';
+import { formatSarif } from '../report/sarif.js';
+import { formatComparison } from '../report/text.js';
+import type { Finding } from '../rules/finding.js';
 import { runRules } from '../rules/index.js';
 import { stradaBackend } from '../semantic/strada/index.js';
 import { version } from '../version.js';
@@ -19,16 +24,25 @@ import { version } from '../version.js';
 const HELP = `shallowlint ${version}
 
 Usage:
-  shallowlint [check] [path] [--json] [--no-cache]   check the repository at path
-  shallowlint model [path] [--json] [--no-cache]     print the model of the repository at path
+  shallowlint [check] [path] [options]     check the repository at path
+  shallowlint model [path] [--json]        print the model of the repository at path
 
-Exit codes: 0 clean or warnings only, 1 errors found, 2 usage or config error.
+A check fails on an error that is not in the baseline (${BASELINE_FILE} at the repository root, used when it
+exists) or is worse than recorded there.
+
+Exit codes: 0 clean, warnings only or nothing new; 1 new or worse errors; 2 usage, config or git error.
 
 Options:
-  --json        print findings (check) or the whole model (model) as JSON
-  --no-cache    build the model afresh and do not store it
-  -h, --help    show this help
-  -v, --version show the version
+  --format <f>        text (default), json, sarif or github (workflow annotations)
+  --json              the same as --format json; with model, the whole model as JSON
+  --all               text: list the findings the baseline covers too
+  --baseline <file>   read and write the baseline here
+  --update-baseline   record the current findings as the baseline and exit 0
+  --shrink            drop stale keys and lower improved metrics in the baseline, never add any; then check
+  --base <rev>        compare with the findings of a git revision instead of the baseline file
+  --no-cache          build the model afresh and do not store it
+  -h, --help          show this help
+  -v, --version       show the version
 `;
 
 export interface Io {
@@ -102,6 +116,12 @@ export function main(argv: readonly string[], io: Io): number {
       allowPositionals: true,
       options: {
         json: { type: 'boolean' },
+        format: { type: 'string' },
+        all: { type: 'boolean' },
+        baseline: { type: 'string' },
+        'update-baseline': { type: 'boolean' },
+        shrink: { type: 'boolean' },
+        base: { type: 'string' },
         'no-cache': { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
@@ -141,20 +161,74 @@ export function main(argv: readonly string[], io: Io): number {
     io.err(`config error: ${error.message}\n`);
     return 2;
   }
-  const workspace = discover(root, { exclude: globMatcher(config.exclude), generated: globMatcher(config.generated) });
-  if (workspace.projects.length === 0) {
-    io.err(`no TypeScript projects found under ${workspace.root}\n`);
-    for (const diagnostic of workspace.diagnostics) io.err(`warning: ${diagnostic}\n`);
+  if (command === 'model') {
+    const workspace = discoverOrFail(root, config, io);
+    if (!workspace) return 2;
+    const { model, fromCache } = loadModel(workspace, stradaBackend, { cache: !values['no-cache'] });
+    if (values.json) io.out(`${JSON.stringify(model, null, 2)}\n`);
+    else io.out(describeModel(model, (performance.now() - started) / 1000, fromCache));
+    return 0;
+  }
+
+  const format = values.format ?? (values.json ? 'json' : 'text');
+  if (!FORMATS.has(format)) {
+    io.err(`unknown format: ${format} (text, json, sarif or github)\n`);
     return 2;
   }
-  const { model, fromCache } = loadModel(workspace, stradaBackend, { cache: !values['no-cache'] });
-  if (command === 'check') {
-    const findings = runRules(model, config);
-    if (values.json) io.out(`${JSON.stringify(findings, null, 2)}\n`);
-    else io.out(formatFindings(findings));
-    return findings.some((finding) => finding.severity === 'error') ? 1 : 0;
+  if (values['update-baseline'] && values.shrink) {
+    io.err('--update-baseline and --shrink do not go together: the first records everything, the second only removes\n');
+    return 2;
   }
-  if (values.json) io.out(`${JSON.stringify(model, null, 2)}\n`);
-  else io.out(describeModel(model, (performance.now() - started) / 1000, fromCache));
-  return 0;
+
+  const workspace = discoverOrFail(root, config, io);
+  if (!workspace) return 2;
+  const analyse = (cache: boolean, folder: string): Finding[] => {
+    const found = folder === root ? workspace : discover(folder, discoverOptions(config));
+    if (found.projects.length === 0) return [];
+    return runRules(loadModel(found, stradaBackend, { cache }).model, config);
+  };
+  const findings = analyse(!values['no-cache'], root);
+
+  let result;
+  try {
+    result = ratchet(findings, {
+      root,
+      workspaceRoot: workspace.root,
+      file: values.baseline,
+      base: values.base,
+      action: values['update-baseline'] ? 'update' : values.shrink ? 'shrink' : 'check',
+      settings: config,
+      analyseAt: (folder) => analyse(false, folder),
+    });
+  } catch (error) {
+    if (!(error instanceof RatchetError)) throw error;
+    io.err(`${error.message}\n`);
+    return 2;
+  }
+  const { comparison, baselined } = result;
+  if (result.notice) io.err(`shallowlint: ${result.notice}\n`);
+  if (format === 'json') {
+    io.out(`${JSON.stringify({ version, baseline: result.against, findings: comparison.findings, stale: comparison.stale }, null, 2)}\n`);
+  } else if (format === 'sarif') {
+    io.out(formatSarif(comparison, baselined));
+  } else if (format === 'github') {
+    io.out(formatGithub(comparison, baselined));
+  } else {
+    io.out(formatComparison(comparison, baselined, values.all === true));
+  }
+  return result.failed ? 1 : 0;
+}
+
+const FORMATS = new Set(['text', 'json', 'sarif', 'github']);
+
+function discoverOptions(config: Config): DiscoverOptions {
+  return { exclude: globMatcher(config.exclude), generated: globMatcher(config.generated) };
+}
+
+function discoverOrFail(root: string, config: Config, io: Io): Workspace | null {
+  const workspace = discover(root, discoverOptions(config));
+  if (workspace.projects.length > 0) return workspace;
+  io.err(`no TypeScript projects found under ${workspace.root}\n`);
+  for (const diagnostic of workspace.diagnostics) io.err(`warning: ${diagnostic}\n`);
+  return null;
 }
