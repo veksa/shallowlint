@@ -72,7 +72,7 @@ const DECLARATION = /\.d\.[cm]?ts$|\.d\.[^/]+\.ts$/;
 const GENERATED_PATH = /(?:^|\/)(?:__generated__|generated|\.generated)(?:\/|$)|\.(?:generated|gen)\.[cm]?[jt]sx?$/;
 
 function toPosix(file: string): string {
-  return file.split(path.sep).join('/');
+  return path.sep === '/' ? file : file.split(path.sep).join('/');
 }
 
 /** A path relative to `root`, with forward slashes. */
