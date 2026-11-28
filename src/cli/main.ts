@@ -11,18 +11,18 @@ import { parseArgs } from 'node:util';
 import { gateHash, startSession, stopSession, type HookInput } from '../agents/gate.js';
 import { AGENTS_BLOCK, explain } from '../agents/guide.js';
 import { initClaude } from '../agents/init.js';
-import { ConfigError, globMatcher, loadConfig, type Config } from '../config/config.js';
-import { discover, type DiscoverOptions, type Workspace } from '../discover/projects.js';
+import { ConfigError, loadConfig, type Config } from '../config/config.js';
 import { loadModel } from '../model/cache.js';
 import type { Model } from '../model/types.js';
-import { BASELINE_FILE, ratchet, RatchetError, type Ratchet } from '../ratchet/index.js';
+import { BASELINE_FILE } from '../ratchet/index.js';
 import { formatGithub } from '../report/github.js';
 import { formatSarif } from '../report/sarif.js';
 import { formatComparison } from '../report/text.js';
-import type { Finding } from '../rules/finding.js';
-import { RULES, runRules } from '../rules/index.js';
+import { RULES } from '../rules/index.js';
 import { stradaBackend } from '../semantic/strada/index.js';
 import { version } from '../version.js';
+
+import { checkFolder, discoverOrFail, type Io } from './check.js';
 
 const HELP = `shallowlint ${version}
 
@@ -33,6 +33,7 @@ Usage:
   shallowlint agents-md                    print the block for AGENTS.md or CLAUDE.md
   shallowlint init --claude [path]         add the gate's hooks to .claude/settings.json
   shallowlint hook session-start|stop      the gate itself, run by Claude Code hooks (JSON on stdin)
+  shallowlint mcp                          serve the check and explain tools over MCP (stdio)
 
 A check fails on an error that is not in the baseline (${BASELINE_FILE} at the repository root, used when it
 exists) or is worse than recorded there.
@@ -53,12 +54,6 @@ Options:
   -v, --version       show the version
 `;
 
-export interface Io {
-  readonly out: (text: string) => void;
-  readonly err: (text: string) => void;
-  /** Standard input, read once: what Claude Code passes to a hook. */
-  readonly input?: () => string;
-}
 
 function describeModel(model: Model, seconds: number, fromCache: boolean): string {
   const lines: string[] = [];
@@ -279,50 +274,4 @@ function hook(event: string | undefined, target: string | undefined, io: Io): nu
   );
   if (output !== null) io.out(`${JSON.stringify(output)}\n`);
   return 0;
-}
-
-export interface CheckOptions {
-  readonly cache: boolean;
-  readonly file?: string | undefined;
-  readonly base?: string | undefined;
-  readonly action: 'check' | 'update' | 'shrink';
-}
-
-/** Runs the rules on `root` and compares them with the baseline or a revision; an exit code when it cannot. */
-export function checkFolder(root: string, config: Config, io: Io, options: CheckOptions): Ratchet | number {
-  const workspace = discoverOrFail(root, config, io);
-  if (!workspace) return 2;
-  const analyse = (cache: boolean, folder: string): Finding[] => {
-    const found = folder === root ? workspace : discover(folder, discoverOptions(config));
-    if (found.projects.length === 0) return [];
-    return runRules(loadModel(found, stradaBackend, { cache }).model, config);
-  };
-  const findings = analyse(options.cache, root);
-  try {
-    return ratchet(findings, {
-      root,
-      workspaceRoot: workspace.root,
-      file: options.file,
-      base: options.base,
-      action: options.action,
-      settings: config,
-      analyseAt: (folder) => analyse(false, folder),
-    });
-  } catch (error) {
-    if (!(error instanceof RatchetError)) throw error;
-    io.err(`${error.message}\n`);
-    return 2;
-  }
-}
-
-function discoverOptions(config: Config): DiscoverOptions {
-  return { exclude: globMatcher(config.exclude), generated: globMatcher(config.generated) };
-}
-
-function discoverOrFail(root: string, config: Config, io: Io): Workspace | null {
-  const workspace = discover(root, discoverOptions(config));
-  if (workspace.projects.length > 0) return workspace;
-  io.err(`no TypeScript projects found under ${workspace.root}\n`);
-  for (const diagnostic of workspace.diagnostics) io.err(`warning: ${diagnostic}\n`);
-  return null;
 }

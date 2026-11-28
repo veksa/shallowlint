@@ -81,6 +81,25 @@ the current `node_modules` into it and caches its findings by commit.
 In CI: `--format github` annotates the lines of a pull request, `--format sarif` is for code scanning (each result
 carries `baselineState` and the key as a fingerprint).
 
+The repository is also a GitHub Action. It builds shallowlint from its own source and checks the folder in `path`:
+
+```yaml
+jobs:
+  shallowlint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0 # so the base commit is there
+      - run: npm ci # the checker resolves imports through node_modules
+      - uses: veksa/shallowlint@main
+        with:
+          base: ${{ github.event.pull_request.base.sha }} # leave out to use the baseline file
+```
+
+Its inputs are `path` (default `.`), `base`, `format` (default `github`), `output` (a file for the report, e.g.
+SARIF to upload) and `node-version` (default `24`; it sets Node.js for the rest of the job too).
+
 Configuration lives in `shallowlint.config.json` at the root, or under a `"shallowlint"` key in `package.json`. Every
 key is optional. Rules can be tuned but not turned off.
 
@@ -127,6 +146,15 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 The same set of findings blocks once. After that the hook only reports, so a gate the agent cannot satisfy does not
 loop. Problems in the hook itself never fail the session: no git repository, a broken config, a check that cannot run.
+
+### MCP
+
+`shallowlint mcp` serves two tools over stdio. `shallowlint_check` takes `path`, `base` and `all` and returns the
+same text report as the CLI. `shallowlint_explain` takes `rule`. For Claude Code:
+
+```sh
+claude mcp add shallowlint -- npx shallowlint mcp
+```
 
 ## Inspired by
 

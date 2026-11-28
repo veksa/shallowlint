@@ -29,3 +29,19 @@ jobs:
       - run: yarn build
       - run: node dist/bin.js model test/fixtures/native --no-cache
       - run: node dist/bin.js check . --no-cache
+
+  action:
+    name: action
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: ./
+        with:
+          base: ${{ github.event.pull_request.base.sha || 'HEAD~1' }}
+      - uses: ./
+        with:
+          format: sarif
+          output: shallowlint.sarif
+      - run: node -e "const s = require('./shallowlint.sarif'); if (s.version !== '2.1.0') process.exit(1)"
