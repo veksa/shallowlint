@@ -45,6 +45,8 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
     return chain;
   };
 
+  const chainSets = new Map<string, Set<string>>();
+
   /** subtree → caller module → used items, by name: same-named items of the subtree's files are one. */
   const used = new Map<string, Map<string, Map<string, Use>>>();
   /** Items reached from outside each subtree, by anyone. */
@@ -57,7 +59,8 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
     if (!target || !top || facts.isTest(top.file)) continue;
     // Reading a field of an interface is knowing the data, not the module: only a type use, at most.
     if ((top.kind === 'interface' || top.kind === 'type') && !countTypes) continue;
-    const callerChain = new Set(chainOf(reference.module));
+    let callerChain = chainSets.get(reference.module);
+    if (!callerChain) chainSets.set(reference.module, (callerChain = new Set(chainOf(reference.module))));
     for (const subtree of chainOf(top.module)) {
       if (callerChain.has(subtree)) break; // The caller is inside this subtree and every one above it.
       let set = reached.get(subtree);
@@ -87,19 +90,29 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
     }
   }
 
+  // Items by module, in model order: a subtree's walk visits its modules, not every item of the repository.
+  const itemsOf = new Map<string, Item[]>();
+  for (const item of model.items) {
+    let list = itemsOf.get(item.module);
+    if (!list) itemsOf.set(item.module, (list = []));
+    list.push(item);
+  }
   const hiddenCache = new Map<string, Item[]>();
   const hiddenIn = (subtree: string): Item[] => {
     let hidden = hiddenCache.get(subtree);
     if (hidden) return hidden;
     const seen = reached.get(subtree) ?? new Set();
     const byName = new Map<string, Item>();
-    for (const item of model.items) {
-      if (seen.has(item.key) || !facts.within(item.module, subtree) || facts.isTest(item.file)) continue;
-      if (item.parent === null ? item.kind === 'default' : !isHiddenMember(item, facts.items)) continue;
-      // Platform variants of one item (`files.ts`, `files.native.ts`) are one thing to hide.
-      const owner = item.parent === null ? '' : `${facts.items.get(item.parent)?.name ?? ''}.`;
-      const id = `${item.module}#${owner}${item.name}`;
-      if (!byName.has(id)) byName.set(id, item);
+    for (const [module, items] of itemsOf) {
+      if (!facts.within(module, subtree)) continue;
+      for (const item of items) {
+        if (seen.has(item.key) || facts.isTest(item.file)) continue;
+        if (item.parent === null ? item.kind === 'default' : !isHiddenMember(item, facts.items)) continue;
+        // Platform variants of one item (`files.ts`, `files.native.ts`) are one thing to hide.
+        const owner = item.parent === null ? '' : `${facts.items.get(item.parent)?.name ?? ''}.`;
+        const id = `${module}#${owner}${item.name}`;
+        if (!byName.has(id)) byName.set(id, item);
+      }
     }
     hidden = [...byName.values()];
     hiddenCache.set(subtree, hidden);
