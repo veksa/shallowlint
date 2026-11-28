@@ -55,9 +55,9 @@ Options:
 `;
 
 
-function describeModel(model: Model, seconds: number, fromCache: boolean): string {
+function describeModel(model: Model, seconds: number, fromCache: boolean, resolved: number): string {
   const lines: string[] = [];
-  const source = fromCache ? 'from cache' : `${model.backend}`;
+  const source = fromCache ? 'from cache' : `${model.backend} · ${resolved} ${resolved === 1 ? 'file' : 'files'} resolved`;
   lines.push(`shallowlint ${model.version} · ${source} · ${seconds.toFixed(2)}s`);
   const counts = new Map<string, { items: number; references: number; imports: number }>();
   for (const module of model.modules) counts.set(module.id, { items: 0, references: 0, imports: 0 });
@@ -197,9 +197,9 @@ export function main(argv: readonly string[], io: Io): number {
   if (command === 'model') {
     const workspace = discoverOrFail(root, config, io);
     if (!workspace) return 2;
-    const { model, fromCache } = loadModel(workspace, stradaBackend, { cache: !values['no-cache'] });
+    const { model, fromCache, resolved } = loadModel(workspace, stradaBackend, { cache: !values['no-cache'] });
     if (values.json) io.out(`${JSON.stringify(model, null, 2)}\n`);
-    else io.out(describeModel(model, (performance.now() - started) / 1000, fromCache));
+    else io.out(describeModel(model, (performance.now() - started) / 1000, fromCache, resolved));
     return 0;
   }
 

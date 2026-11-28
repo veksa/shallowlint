@@ -1,49 +1,19 @@
 /**
- * The model cache: one JSON file in `node_modules/.cache/shallowlint`,
- * valid while every input hashes the same — the shallowlint version, the
- * backend, each project's config and package files, the lock file and the
- * text of every source file the model reads.
+ * The build cache: the last build's state in `node_modules/.cache/shallowlint`.
+ * The next build reuses each file's facts while its text is the same, and its
+ * semantic passes while neither it nor anything it depends on changed — so an
+ * edit costs the compiler only the files it can reach, not the repository.
  */
-import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { deserialize, serialize } from 'node:v8';
 
 import type { Workspace } from '../discover/projects.js';
 import type { SemanticBackend } from '../semantic/backend.js';
-import { version } from '../version.js';
-import { buildModel, readText } from './build.js';
+import { build, type BuildState } from './build.js';
 import type { Model } from './types.js';
 
-const LOCK_FILES = ['yarn.lock', 'package-lock.json', 'pnpm-lock.yaml', 'bun.lock'];
-
-function readOptional(file: string): string {
-  try {
-    return readFileSync(file, 'utf8');
-  } catch {
-    return '';
-  }
-}
-
-export function cacheKey(workspace: Workspace, backend: SemanticBackend): string {
-  const hash = createHash('sha256');
-  const add = (label: string, text: string): void => {
-    hash.update(label).update('\0').update(text).update('\0');
-  };
-  add('version', version);
-  add('backend', backend.name);
-  for (const lock of LOCK_FILES) add(lock, readOptional(path.join(workspace.root, lock)));
-  add('generated', JSON.stringify([...workspace.generated].toSorted(([a], [b]) => a.localeCompare(b))));
-  add('packages', JSON.stringify([...workspace.packages]));
-  for (const project of workspace.projects) {
-    add('config', `${project.config}\n${readOptional(project.configPath)}`);
-    add('options', JSON.stringify(project.options));
-    if (project.package) add('package', readOptional(path.join(workspace.root, project.package.dir, 'package.json')));
-    for (const file of project.files) {
-      add(file, createHash('sha1').update(readText(workspace.root, file)).digest('hex'));
-    }
-  }
-  return hash.digest('hex');
-}
+const STATE_FILE = 'state.bin';
 
 /** The cache folder, or `null` when the repository has no `node_modules` to keep it in. */
 export function cacheDir(root: string): string | null {
@@ -53,30 +23,45 @@ export function cacheDir(root: string): string | null {
 
 export interface CachedModel {
   readonly model: Model;
+  /** Nothing was asked of the compiler: every file's pass came from the cache. */
   readonly fromCache: boolean;
+  /** The files the compiler was asked about, counted once per platform. */
+  readonly resolved: number;
 }
 
-export function loadModel(
-  workspace: Workspace,
-  backend: SemanticBackend,
-  options: { readonly cache: boolean },
-): CachedModel {
-  const dir = options.cache ? cacheDir(workspace.root) : null;
-  if (!dir) return { model: buildModel(workspace.root, { backend, workspace }), fromCache: false };
-  const key = cacheKey(workspace, backend);
-  const file = path.join(dir, 'model.json');
+function readState(file: string): BuildState | null {
   try {
-    const cached = JSON.parse(readFileSync(file, 'utf8')) as { key?: string; model?: Model };
-    if (cached.key === key && cached.model) return { model: cached.model, fromCache: true };
+    const state = deserialize(readFileSync(file)) as Partial<BuildState> | null;
+    return state && typeof state.key === 'string' && typeof state.files === 'object' ? (state as BuildState) : null;
   } catch {
     // No cache yet, or a broken one: build afresh.
+    return null;
   }
-  const model = buildModel(workspace.root, { backend, workspace });
-  try {
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(file, JSON.stringify({ key, model }));
-  } catch {
-    // A read-only node_modules only costs the next run its speed.
+}
+
+export function loadModel(workspace: Workspace, backend: SemanticBackend, options: { readonly cache: boolean }): CachedModel {
+  const dir = options.cache ? cacheDir(workspace.root) : null;
+  const file = dir === null ? null : path.join(dir, STATE_FILE);
+  const previous = file === null ? null : readState(file);
+  const { model, state, resolved } = build(workspace.root, { backend, workspace, previous });
+  if (dir !== null && file !== null && (resolved > 0 || !sameFiles(previous, state))) {
+    try {
+      mkdirSync(dir, { recursive: true });
+      // Written aside, then moved: a run stopped halfway leaves the old state, not half of a new one.
+      const partial = `${file}.${process.pid}`;
+      writeFileSync(partial, serialize(state));
+      renameSync(partial, file);
+    } catch {
+      // A read-only node_modules only costs the next run its speed.
+    }
   }
-  return { model, fromCache: false };
+  return { model, fromCache: resolved === 0, resolved };
+}
+
+/** The same key and the same files with the same text: nothing new to write, even for a file removed with no dependents. */
+function sameFiles(previous: BuildState | null, state: BuildState): boolean {
+  if (previous?.key !== state.key) return false;
+  const before = Object.keys(previous.files);
+  if (before.length !== Object.keys(state.files).length) return false;
+  return before.every((file) => previous.files[file]?.hash === state.files[file]?.hash);
 }

@@ -10,6 +10,7 @@ import ts from '@typescript/typescript6';
 
 import type { Platform, Project } from '../../discover/projects.js';
 import {
+  declaresGlobals,
   declKey,
   type DeclKey,
   type ModuleTarget,
@@ -57,6 +58,7 @@ class StradaProject implements SemanticProject {
     sourceFiles: Map<string, ts.SourceFile>,
     private readonly packages: ReadonlyMap<string, string>,
     rootNames: readonly string[],
+    resolutions: Map<string, StoredResolution | null>,
   ) {
     const options = platformOptions(project.options, platform);
     const host = ts.createCompilerHost(options, true) as ts.CompilerHost & {
@@ -66,16 +68,15 @@ class StradaProject implements SemanticProject {
     this.host = host;
     const cache = ts.createModuleResolutionCache(root, (fileName) => (host.useCaseSensitiveFileNames() ? fileName : fileName.toLowerCase()), options);
     host.resolveModuleNameLiterals = (literals, containingFile, redirectedReference, compilerOptions, containingSourceFile) =>
-      literals.map((literal) =>
-        this.resolveModule(
-          literal.text,
-          containingFile,
-          compilerOptions,
-          ts.getModeForUsageLocation(containingSourceFile, literal, compilerOptions),
-          cache,
-          redirectedReference,
-        ),
-      );
+      literals.map((literal) => {
+        const mode = ts.getModeForUsageLocation(containingSourceFile, literal, compilerOptions);
+        const id = `${containingFile}\0${literal.text}\0${mode ?? ''}\0${redirectedReference?.sourceFile.fileName ?? ''}`;
+        const known = resolutions.get(id);
+        if (known !== undefined) return { resolvedModule: known ?? undefined } as ts.ResolvedModuleWithFailedLookupLocations;
+        const result = this.resolveModule(literal.text, containingFile, compilerOptions, mode, cache, redirectedReference);
+        resolutions.set(id, result.resolvedModule ? storedResolution(result.resolvedModule) : null);
+        return result;
+      });
     // Referenced projects are read from their sources, not from build output that may not exist.
     host.useSourceOfProjectReferenceRedirect = () => true;
     this.program = ts.createProgram({
@@ -204,6 +205,41 @@ class StradaProject implements SemanticProject {
     });
   }
 
+  dependencies(file: string): readonly string[] {
+    const sourceFile = this.sourceFile(file) as
+      | (ts.SourceFile & { imports?: readonly ts.StringLiteralLike[]; moduleAugmentations?: readonly ts.Node[] })
+      | undefined;
+    if (!sourceFile) return [];
+    const program = this.program as ts.Program & {
+      getResolvedModuleFromModuleSpecifier?(
+        literal: ts.StringLiteralLike,
+        sourceFile: ts.SourceFile,
+      ): ts.ResolvedModuleWithFailedLookupLocations | undefined;
+    };
+    const found = new Set<string>();
+    const add = (fileName: string | undefined): void => {
+      const relative = fileName === undefined ? null : this.repositoryFile(fileName);
+      if (relative !== null && relative !== file) found.add(relative);
+    };
+    const literals = [...(sourceFile.imports ?? []), ...(sourceFile.moduleAugmentations ?? []).filter(ts.isStringLiteralLike)];
+    for (const literal of literals) {
+      const resolved =
+        program.getResolvedModuleFromModuleSpecifier?.(literal, sourceFile) ??
+        this.resolveModule(
+          literal.text,
+          sourceFile.fileName,
+          program.getCompilerOptions(),
+          program.getModeForUsageLocation(sourceFile, literal),
+        );
+      add(resolved.resolvedModule?.resolvedFileName);
+    }
+    for (const reference of sourceFile.referencedFiles) {
+      const referenced = path.resolve(path.dirname(sourceFile.fileName), reference.fileName);
+      add(program.getSourceFile(referenced)?.fileName ?? referenced);
+    }
+    return [...found].toSorted();
+  }
+
   resolveImports(file: string, imports: readonly { specifier: string; position: number }[]): readonly ModuleTarget[] {
     const table = this.table(file);
     const sourceFile = this.sourceFile(file);
@@ -258,23 +294,57 @@ function shareSourceFiles(host: ts.CompilerHost, options: ts.CompilerOptions, so
   };
 }
 
-/** A line that makes a file a module: an import or export statement, not `import(…)`. */
-const MODULE_SYNTAX = /^[ \t]*(?:import[ \t]*[\w{*"']|export\b)/m;
-const AUGMENTATION = /\bdeclare\s+(?:global|module)\b/;
+/** A module resolution as the program uses it, without the lookup trail: plain data, kept between runs. */
+type StoredResolution = Pick<
+  ts.ResolvedModuleFull,
+  'resolvedFileName' | 'extension' | 'isExternalLibraryImport' | 'packageId' | 'resolvedUsingTsExtension'
+> & {
+  /** Internal to the compiler: the path before symlinks were followed. */
+  originalPath?: string;
+};
+
+function storedResolution(resolved: ts.ResolvedModuleFull): StoredResolution {
+  const stored: StoredResolution = { resolvedFileName: resolved.resolvedFileName, extension: resolved.extension };
+  const originalPath = (resolved as { originalPath?: unknown }).originalPath;
+  if (typeof originalPath === 'string') stored.originalPath = originalPath;
+  if (resolved.isExternalLibraryImport !== undefined) stored.isExternalLibraryImport = resolved.isExternalLibraryImport;
+  if (resolved.packageId !== undefined) stored.packageId = { ...resolved.packageId };
+  if (resolved.resolvedUsingTsExtension !== undefined) stored.resolvedUsingTsExtension = resolved.resolvedUsingTsExtension;
+  return stored;
+}
+
+/** Module resolutions by program (config and platform), then by containing file, specifier, mode and redirect. */
+type Memo = Map<string, Map<string, StoredResolution | null>>;
+
+function isMemo(value: unknown): value is Memo {
+  return value instanceof Map && [...value.values()].every((entry) => entry instanceof Map);
+}
 
 class StradaWorkspace implements SemanticWorkspace {
   private readonly sourceFiles = new Map<string, ts.SourceFile>();
   /** By file name: whether a program file declares global names, so that every program must have it. */
   private readonly global = new Map<string, boolean>();
+  private readonly resolutions: Memo;
 
   constructor(
     private readonly root: string,
     private readonly packages: ReadonlyMap<string, string>,
-  ) {}
+    private readonly globals: ReadonlySet<string> | undefined,
+    memo: unknown,
+  ) {
+    this.resolutions = isMemo(memo) ? memo : new Map();
+  }
 
   openProject(project: Project, platform: Platform, files?: readonly string[]): SemanticProject {
     const rootNames = files ? this.rootsFor(project, files) : project.programFiles;
-    return new StradaProject(project, this.root, platform, this.sourceFiles, this.packages, rootNames);
+    const id = `${project.config}|${platform ?? ''}`;
+    let resolutions = this.resolutions.get(id);
+    if (!resolutions) this.resolutions.set(id, (resolutions = new Map()));
+    return new StradaProject(project, this.root, platform, this.sourceFiles, this.packages, rootNames, resolutions);
+  }
+
+  memo(): unknown {
+    return this.resolutions;
   }
 
   /**
@@ -291,14 +361,11 @@ class StradaWorkspace implements SemanticWorkspace {
   }
 
   private declaresGlobals(fileName: string): boolean {
+    if (this.globals) return DECLARATION.test(fileName) || this.globals.has(path.relative(this.root, fileName).split(path.sep).join('/'));
     let known = this.global.get(fileName);
     if (known === undefined) {
-      if (DECLARATION.test(fileName)) known = true;
-      else {
-        const text = ts.sys.readFile(fileName);
-        // Unreadable is unknown: keep it.
-        known = text === undefined || !MODULE_SYNTAX.test(text) || AUGMENTATION.test(text);
-      }
+      // Unreadable is unknown: kept.
+      known = DECLARATION.test(fileName) || declaresGlobals(fileName, ts.sys.readFile(fileName));
       this.global.set(fileName, known);
     }
     return known;
@@ -312,5 +379,5 @@ class StradaWorkspace implements SemanticWorkspace {
 
 export const stradaBackend: SemanticBackend = {
   name: `typescript ${ts.version}`,
-  openWorkspace: (root, packages) => new StradaWorkspace(root, packages),
+  openWorkspace: (root, packages, options) => new StradaWorkspace(root, packages, options?.globals, options?.memo),
 };

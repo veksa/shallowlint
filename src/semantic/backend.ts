@@ -41,10 +41,34 @@ export interface SemanticProject extends Disposable {
    * platform. `position` is the start of the specifier's string literal.
    */
   resolveImports(file: string, imports: readonly { specifier: string; position: number }[]): readonly ModuleTarget[];
+  /**
+   * The repository files whose text can change what `file` means on this platform: every module it names — imports,
+   * `import('…')` types, requires, augmentations — and `/// <reference path>` files, sorted. What they in turn depend on
+   * is theirs to tell.
+   */
+  dependencies(file: string): readonly string[];
+}
+
+/** A line that makes a file a module: an import or export statement, not `import(…)`. */
+const MODULE_SYNTAX = /^[ \t]*(?:import[ \t]*[\w{*"']|export\b)/m;
+const AUGMENTATION = /\bdeclare\s+(?:global|module)\b/;
+const DECLARATION_FILE = /\.d\.[cm]?ts$|\.d\.[^/]+\.ts$/;
+
+/**
+ * Whether a file can declare names every program sees: a declaration file, a script (no import or export), a
+ * `declare global` or `declare module` augmentation. Erring towards yes only costs speed.
+ */
+export function declaresGlobals(file: string, text: string | undefined): boolean {
+  return DECLARATION_FILE.test(file) || text === undefined || !MODULE_SYNTAX.test(text) || AUGMENTATION.test(text);
 }
 
 /** One model build: what the programs of a repository can share — parsed declaration files, `lib.*.d.ts`. */
 export interface SemanticWorkspace extends Disposable {
+  /**
+   * What the workspace learned that a later one over the same files can start from — module resolutions — as plain
+   * data. Valid while the files, their configs and packages are the same.
+   */
+  memo(): unknown;
   /**
    * `files`: the files, relative to the root, that will be asked about. The program may leave out the rest of the
    * project — what they import is still read, and so is everything that declares global names.
@@ -54,6 +78,14 @@ export interface SemanticWorkspace extends Disposable {
 
 export interface SemanticBackend {
   readonly name: string;
-  /** `packages`: the repository's own packages, name → folder relative to `root`. */
-  openWorkspace(root: string, packages: ReadonlyMap<string, string>): SemanticWorkspace;
+  /**
+   * `packages`: the repository's own packages, name → folder relative to `root`. `globals`: the files, relative to
+   * `root`, that may declare global names ({@link declaresGlobals}); without it the backend reads every program file to
+   * find them. `memo`: an earlier workspace's {@link SemanticWorkspace.memo}.
+   */
+  openWorkspace(
+    root: string,
+    packages: ReadonlyMap<string, string>,
+    options?: { readonly globals?: ReadonlySet<string>; readonly memo?: unknown },
+  ): SemanticWorkspace;
 }

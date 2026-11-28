@@ -61,7 +61,8 @@ npx shallowlint model            # print the modules, items and imports shallowl
 ```
 
 Exit codes: `0` clean, warnings only or nothing new; `1` new or worse errors; `2` usage, config or git error. The
-model is cached in `node_modules/.cache/shallowlint`; `--no-cache` skips the cache.
+last build is kept in `node_modules/.cache/shallowlint`: the next run asks the compiler only about the files an edit
+can reach, so an unchanged repository costs seconds; `--no-cache` skips the cache.
 
 ### Adopting it in a codebase that already has findings
 
