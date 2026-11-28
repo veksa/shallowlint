@@ -162,6 +162,8 @@ export function build(root: string, options: BuildOptions = {}): Build {
 
   const files = new Map<string, FileEntry>();
   const hashes = new Map<string, string>();
+  /** Each file's text while the compiler may need it: read once for the hash and the facts, then given to the programs. */
+  const texts = new Map<string, string>();
   const modules = new Map<string, { parent: string | null; files: string[]; project: string }>();
   const addModule = (id: string, project: Project): void => {
     let current: string | null = id;
@@ -202,6 +204,7 @@ export function build(root: string, options: BuildOptions = {}): Build {
       const text = readText(workspace.root, file);
       const hash = hashText(text);
       hashes.set(file, hash);
+      texts.set(file, text);
       // A file that declares global names can change what any file means.
       if (declaresGlobals(file, text)) {
         addKey(`global ${file}`, hash);
@@ -333,7 +336,7 @@ export function build(root: string, options: BuildOptions = {}): Build {
   const memo = previous?.key === stateKey && previous.listing === workspace.listing ? previous.semantic : undefined;
   let semanticMemo: unknown = memo;
   {
-    using session: SemanticWorkspace = backend.openWorkspace(workspace.root, workspace.packages, { globals, memo });
+    using session: SemanticWorkspace = backend.openWorkspace(workspace.root, workspace.packages, { globals, memo, texts });
     for (const project of workspace.projects) {
       const owned = project.files.filter((file) => files.has(file));
       for (const platform of project.platforms) {
@@ -361,10 +364,12 @@ export function build(root: string, options: BuildOptions = {}): Build {
             file,
             candidates.map((index) => facts.references[index]?.position ?? -1),
           );
+          // Only what names an item is kept: a local's declaration is half of all answers and never read. An item a later
+          // build adds sits in a file this one depends on, or in this file, and either change asks again.
           const targets: (readonly [number, DeclKey])[] = [];
           candidates.forEach((index, at) => {
             const target = found[at];
-            if (target) targets.push([index, target]);
+            if (target && items.has(target)) targets.push([index, target]);
           });
           setPass(passes, file, platformId, {
             targets,
@@ -376,6 +381,7 @@ export function build(root: string, options: BuildOptions = {}): Build {
     }
     if (resolved > 0) semanticMemo = session.memo();
   }
+  texts.clear();
   if (resolved > 0) collectGarbage();
 
   for (const project of workspace.projects) {

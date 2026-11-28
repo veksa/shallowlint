@@ -5,7 +5,7 @@
  * mutated, called, named as a type), and which items the file declares.
  * The semantic layer later resolves the collected positions.
  */
-import { parseSync } from 'oxc-parser';
+import { parseSync, rawTransferSupported } from 'oxc-parser';
 
 import type {
   AccessKind,
@@ -1271,9 +1271,17 @@ function hasGeneratedHeader(comments: readonly { value: string; start: number }[
   return comments.some((comment) => comment.start < Math.min(firstStatement, 4096) && GENERATED_HEADER.test(comment.value));
 }
 
+/**
+ * The tree comes over as raw memory, not as JSON: five times faster, the same tree. Platforms without it (32-bit,
+ * WebAssembly) take JSON.
+ */
+const RAW_TRANSFER = rawTransferSupported();
+/** The option is in the parser's code, not yet in its types. */
+const PARSE_OPTIONS = { astType: 'ts', preserveParens: false, experimentalRawTransfer: RAW_TRANSFER } as Parameters<typeof parseSync>[2];
+
 /** Facts of one file. `fileName` picks the language by its extension. */
 export function readFacts(fileName: string, text: string): FileFacts {
-  const result = parseSync(fileName, text, { astType: 'ts', preserveParens: false });
+  const result = parseSync(fileName, text, PARSE_OPTIONS);
   const program = result.program as unknown as Node;
   const module = result.module as unknown as Parameters<typeof imports>[0];
   const localExports = locallyExported(module);

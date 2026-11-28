@@ -81,11 +81,12 @@ export interface SemanticBackend {
   /**
    * `packages`: the repository's own packages, name → folder relative to `root`. `globals`: the files, relative to
    * `root`, that may declare global names ({@link declaresGlobals}); without it the backend reads every program file to
-   * find them. `memo`: an earlier workspace's {@link SemanticWorkspace.memo}.
+   * find them. `memo`: an earlier workspace's {@link SemanticWorkspace.memo}. `texts`: file texts already read, by path
+   * relative to `root`, so the compiler does not read them again; the backend takes each out of the map as it reads it.
    */
   openWorkspace(
     root: string,
     packages: ReadonlyMap<string, string>,
-    options?: { readonly globals?: ReadonlySet<string>; readonly memo?: unknown },
+    options?: { readonly globals?: ReadonlySet<string>; readonly memo?: unknown; readonly texts?: Map<string, string> },
   ): SemanticWorkspace;
 }

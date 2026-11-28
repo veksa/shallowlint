@@ -51,7 +51,7 @@ class StradaProject implements SemanticProject {
    * its imports one after the other, and a table for every file of a large program costs hundreds of megabytes.
    */
   private lastTable: { readonly file: string; readonly table: Map<number, ts.Node> } | null = null;
-  private readonly realpaths = new Map<string, string | null>();
+  private readonly realpaths: Map<string, string | null>;
   /** The program wraps the host's `fileExists` to see referenced projects' outputs as their sources: resolve through it. */
   private readonly host: ts.CompilerHost;
 
@@ -60,6 +60,7 @@ class StradaProject implements SemanticProject {
     private readonly root: string,
     platform: Platform,
     sourceFiles: Map<string, ts.SourceFile>,
+    files: FileCache,
     private readonly packages: ReadonlyMap<string, string>,
     rootNames: readonly string[],
     resolutions: Map<string, StoredResolution | null>,
@@ -69,6 +70,8 @@ class StradaProject implements SemanticProject {
       useSourceOfProjectReferenceRedirect(): boolean;
     };
     shareSourceFiles(host, options, sourceFiles);
+    files.attach(host);
+    this.realpaths = files.repositoryFiles;
     this.host = host;
     const cache = ts.createModuleResolutionCache(root, (fileName) => (host.useCaseSensitiveFileNames() ? fileName : fileName.toLowerCase()), options);
     host.resolveModuleNameLiterals = (literals, containingFile, redirectedReference, compilerOptions, containingSourceFile) =>
@@ -116,7 +119,6 @@ class StradaProject implements SemanticProject {
 
   [Symbol.dispose](): void {
     this.lastTable = null;
-    this.realpaths.clear();
   }
 
   private sourceFile(file: string): ts.SourceFile | undefined {
@@ -335,8 +337,79 @@ function isMemo(value: unknown): value is Memo {
   return value instanceof Map && [...value.values()].every((entry) => entry instanceof Map);
 }
 
+/**
+ * What the disk holds, asked once per run and shared by every program: module resolution asks the same `stat`s for each
+ * project and platform, and the files the build has read need not be read again. Nothing writes during a run.
+ */
+class FileCache {
+  private readonly exists = new Map<string, boolean>();
+  private readonly dirs = new Map<string, boolean>();
+  private readonly real = new Map<string, string>();
+  /** `package.json` files, read by every program's module resolution: its package cache is per program. */
+  private readonly manifests = new Map<string, string | undefined>();
+  /** By file name: the file relative to the root after symlinks, or `null` outside the repository or in `node_modules`. */
+  readonly repositoryFiles = new Map<string, string | null>();
+
+  constructor(
+    private readonly root: string,
+    private readonly texts: Map<string, string> | undefined,
+  ) {}
+
+  attach(host: ts.CompilerHost): void {
+    const fileExists = host.fileExists.bind(host);
+    host.fileExists = (fileName) => {
+      let known = this.exists.get(fileName);
+      if (known === undefined) this.exists.set(fileName, (known = fileExists(fileName)));
+      return known;
+    };
+    const directoryExists = host.directoryExists?.bind(host);
+    if (directoryExists) {
+      host.directoryExists = (dir) => {
+        let known = this.dirs.get(dir);
+        if (known === undefined) this.dirs.set(dir, (known = directoryExists(dir)));
+        return known;
+      };
+    }
+    const realpath = host.realpath?.bind(host);
+    if (realpath) {
+      host.realpath = (fileName) => {
+        let known = this.real.get(fileName);
+        if (known === undefined) this.real.set(fileName, (known = realpath(fileName)));
+        return known;
+      };
+    }
+    const readFile = host.readFile.bind(host);
+    host.readFile = (fileName) => {
+      if (this.texts) {
+        const relative = path.relative(this.root, fileName);
+        const file = path.sep === '/' ? relative : relative.split(path.sep).join('/');
+        const text = this.texts.get(file);
+        // Taken, not kept: from here the source file holds it, and a second read is rare enough to go to the disk.
+        if (text !== undefined) {
+          this.texts.delete(file);
+          return text;
+        }
+      }
+      if (!fileName.endsWith('/package.json')) return readFile(fileName);
+      if (this.manifests.has(fileName)) return this.manifests.get(fileName);
+      const text = readFile(fileName);
+      this.manifests.set(fileName, text);
+      return text;
+    };
+  }
+
+  clear(): void {
+    this.exists.clear();
+    this.dirs.clear();
+    this.real.clear();
+    this.manifests.clear();
+    this.repositoryFiles.clear();
+  }
+}
+
 class StradaWorkspace implements SemanticWorkspace {
   private readonly sourceFiles = new Map<string, ts.SourceFile>();
+  private readonly files: FileCache;
   /** By file name: whether a program file declares global names, so that every program must have it. */
   private readonly global = new Map<string, boolean>();
   private readonly resolutions: Memo;
@@ -346,8 +419,10 @@ class StradaWorkspace implements SemanticWorkspace {
     private readonly packages: ReadonlyMap<string, string>,
     private readonly globals: ReadonlySet<string> | undefined,
     memo: unknown,
+    texts: Map<string, string> | undefined,
   ) {
     this.resolutions = isMemo(memo) ? memo : new Map();
+    this.files = new FileCache(root, texts);
   }
 
   openProject(project: Project, platform: Platform, files?: readonly string[]): SemanticProject {
@@ -355,7 +430,7 @@ class StradaWorkspace implements SemanticWorkspace {
     const id = `${project.config}|${platform ?? ''}`;
     let resolutions = this.resolutions.get(id);
     if (!resolutions) this.resolutions.set(id, (resolutions = new Map()));
-    return new StradaProject(project, this.root, platform, this.sourceFiles, this.packages, rootNames, resolutions);
+    return new StradaProject(project, this.root, platform, this.sourceFiles, this.files, this.packages, rootNames, resolutions);
   }
 
   memo(): unknown {
@@ -389,10 +464,11 @@ class StradaWorkspace implements SemanticWorkspace {
   [Symbol.dispose](): void {
     this.sourceFiles.clear();
     this.global.clear();
+    this.files.clear();
   }
 }
 
 export const stradaBackend: SemanticBackend = {
   name: `typescript ${ts.version}`,
-  openWorkspace: (root, packages, options) => new StradaWorkspace(root, packages, options?.globals, options?.memo),
+  openWorkspace: (root, packages, options) => new StradaWorkspace(root, packages, options?.globals, options?.memo, options?.texts),
 };
