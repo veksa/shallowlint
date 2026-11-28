@@ -126,7 +126,8 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
   }
 
   const itemNames = new Set([...items.values()].map((item) => item.name));
-  const references = new Map<string, Reference & { platforms: Platform[] }>();
+  const references = new Map<string, Reference & { platforms: Platform[]; access: Reference['access'] }>();
+  const viaOf = new Map<Reference, DeclKey>();
   const imports = new Map<string, ImportEdge & { platforms: Platform[] }>();
   const unresolvedImports = new Set<string>();
   const resolvedSomewhere = new Set<string>();
@@ -135,6 +136,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
     const owned = project.files.filter((file) => files.has(file));
     if (owned.length === 0) continue;
     for (const platform of project.platforms) {
+      if (!owned.some((file) => visibleOn(file, platform))) continue;
       using semantic = backend.openProject(project, workspace.root, platform);
       for (const file of owned) {
         if (!visibleOn(file, platform)) continue;
@@ -174,6 +176,8 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
             inDecorator: reference.inDecorator,
             platforms: [platform],
           });
+          const created = references.get(id);
+          if (created && reference.via !== null) viaOf.set(created, declKey(file, reference.via));
         });
 
         // A value import whose names are only used as types is erased: a type edge. Decorator metadata
@@ -228,6 +232,12 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
         });
       }
     }
+  }
+
+  // `store.delete(key)` on the repository's own class is a call to its interface, not a mutation of `store`.
+  for (const reference of references.values()) {
+    const via = viaOf.get(reference);
+    if (via !== undefined && resolvedAt.has(via)) reference.access = 'read';
   }
 
   for (const [key, at] of forwards) {

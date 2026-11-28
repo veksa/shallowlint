@@ -32,6 +32,7 @@ export function cacheKey(workspace: Workspace, backend: SemanticBackend): string
   add('version', version);
   add('backend', backend.name);
   for (const lock of LOCK_FILES) add(lock, readOptional(path.join(workspace.root, lock)));
+  add('generated', JSON.stringify([...workspace.generated].toSorted(([a], [b]) => a.localeCompare(b))));
   for (const project of workspace.projects) {
     add('config', `${project.config}\n${readOptional(project.configPath)}`);
     add('options', JSON.stringify(project.options));
