@@ -1,0 +1,93 @@
+/**
+ * What the syntax layer learns about one source file without the type checker:
+ * its imports, the items it declares and every position that may name an item
+ * elsewhere. Positions are UTF-16 offsets into the file's text, the same unit
+ * the TypeScript compiler uses, so the semantic layer can resolve them as-is.
+ */
+
+/** How a module is imported. `type` imports vanish at runtime; `dynamic` and `require` load lazily or conditionally. */
+export type ImportKind = 'value' | 'type' | 'dynamic' | 'require' | 'side-effect';
+
+export interface ImportFact {
+  readonly specifier: string;
+  readonly kind: ImportKind;
+  /** `export … from`: the module re-exports what it imports. */
+  readonly reexport: boolean;
+  /** Local names bound by a value import, for telling later whether they are used only as types. */
+  readonly names: readonly string[];
+  readonly position: number;
+}
+
+/**
+ * How a reference uses what it names:
+ * `write` assigns it, `mutate` changes it in place (`q.items.push(x)`, `q.items[0] = x`),
+ * `call` calls or constructs it, `type` names it in a type position.
+ */
+export type AccessKind = 'read' | 'write' | 'mutate' | 'call' | 'type';
+
+export interface ReferenceFact {
+  /** Start of the identifier that names the target. */
+  readonly position: number;
+  readonly name: string;
+  readonly access: AccessKind;
+  /** Position of the innermost item the reference sits in, `null` at module level. */
+  readonly from: number | null;
+  /** Inside a function body: does not run when the module loads. */
+  readonly inFunction: boolean;
+  /** Inside a decorator's arguments (`@Inject(Foo)`, `@Type(() => Foo)`). */
+  readonly inDecorator: boolean;
+}
+
+export type ItemKind =
+  | 'function'
+  | 'class'
+  | 'interface'
+  | 'type'
+  | 'enum'
+  | 'enum-member'
+  | 'variable'
+  | 'field'
+  | 'method'
+  | 'accessor'
+  | 'property'
+  | 'default';
+
+export type Visibility = 'public' | 'protected' | 'private' | '#private';
+
+export interface ItemFact {
+  /** Start of the item's name; for an anonymous default export, the start of `export`. */
+  readonly position: number;
+  readonly name: string;
+  readonly kind: ItemKind;
+  /** Position of the enclosing item (class, interface, object), `null` at top level. */
+  readonly parent: number | null;
+  readonly exported: boolean;
+  readonly visibility: Visibility;
+  readonly static: boolean;
+  readonly readonly: boolean;
+  /** Names of the decorators on the item (`Column`, `Injectable`). */
+  readonly decorators: readonly string[];
+}
+
+export interface FileFacts {
+  readonly imports: readonly ImportFact[];
+  readonly items: readonly ItemFact[];
+  readonly references: readonly ReferenceFact[];
+  /** Offsets where each line starts, for turning positions into line and column. */
+  readonly lineStarts: readonly number[];
+  /** A leading comment says the file is generated (`@generated`, `DO NOT EDIT`). */
+  readonly generatedHeader: boolean;
+  readonly parseErrors: readonly string[];
+}
+
+/** 1-based line and column of `position`. */
+export function locate(lineStarts: readonly number[], position: number): { line: number; column: number } {
+  let low = 0;
+  let high = lineStarts.length - 1;
+  while (low < high) {
+    const middle = (low + high + 1) >> 1;
+    if ((lineStarts[middle] ?? 0) <= position) low = middle;
+    else high = middle - 1;
+  }
+  return { line: low + 1, column: position - (lineStarts[low] ?? 0) + 1 };
+}

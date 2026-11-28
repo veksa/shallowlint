@@ -1,0 +1,950 @@
+/**
+ * The syntax layer: one pass of oxc over a file's text, producing its
+ * {@link FileFacts}. It knows the shape of the code, not what names mean:
+ * which identifiers may name an item, how each one is used (read, written,
+ * mutated, called, named as a type), and which items the file declares.
+ * The semantic layer later resolves the collected positions.
+ */
+import { parseSync } from 'oxc-parser';
+
+import type {
+  AccessKind,
+  FileFacts,
+  ImportFact,
+  ImportKind,
+  ItemFact,
+  ReferenceFact,
+  Visibility,
+} from './facts.js';
+
+/** An oxc AST node, read loosely: the walker only needs `type`, the span and named children. */
+interface Node {
+  readonly type: string;
+  readonly start: number;
+  readonly end: number;
+  readonly [key: string]: unknown;
+}
+
+const MUTATORS = new Set([
+  'push',
+  'pop',
+  'shift',
+  'unshift',
+  'splice',
+  'sort',
+  'reverse',
+  'fill',
+  'copyWithin',
+  'set',
+  'add',
+  'delete',
+  'clear',
+]);
+
+/** Expression wrappers that do not change what is accessed. */
+const TRANSPARENT = new Set([
+  'TSNonNullExpression',
+  'TSAsExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion',
+  'ChainExpression',
+  'ParenthesizedExpression',
+]);
+
+/** Children that hold types: everything under them is a type position. */
+const TYPE_KEYS = new Set([
+  'typeAnnotation',
+  'returnType',
+  'typeParameters',
+  'typeArguments',
+  'superTypeArguments',
+  'implements',
+]);
+
+const GENERATED_HEADER = /@generated\b|do not edit|auto-?generated|\bcode generated\b/i;
+
+function isNode(value: unknown): value is Node {
+  return typeof value === 'object' && value !== null && typeof (value as { type?: unknown }).type === 'string';
+}
+
+function child(node: Node, key: string): Node | null {
+  const value = node[key];
+  return isNode(value) ? value : null;
+}
+
+function children(node: Node, key: string): Node[] {
+  const value = node[key];
+  return Array.isArray(value) ? value.filter(isNode) : [];
+}
+
+/** The name of a non-computed key (`items`, `#items`, `'items'`), or `null`. */
+function keyName(node: Node): { name: string; position: number } | null {
+  if (node['computed'] === true) return null;
+  const key = child(node, 'key') ?? child(node, 'id');
+  if (!key) return null;
+  if (key.type === 'Identifier') return { name: String(key['name']), position: key.start };
+  if (key.type === 'PrivateIdentifier') return { name: `#${String(key['name'])}`, position: key.start };
+  if (key.type === 'Literal' && (typeof key['value'] === 'string' || typeof key['value'] === 'number')) {
+    return { name: String(key['value']), position: key.start };
+  }
+  return null;
+}
+
+function decoratorNames(node: Node): string[] {
+  return children(node, 'decorators').flatMap((decorator) => {
+    let expression = child(decorator, 'expression');
+    if (expression?.type === 'CallExpression') expression = child(expression, 'callee');
+    while (expression?.type === 'MemberExpression') expression = child(expression, 'property');
+    return expression?.type === 'Identifier' ? [String(expression['name'])] : [];
+  });
+}
+
+function visibilityOf(node: Node, key: Node | null): Visibility {
+  if (key?.type === 'PrivateIdentifier') return '#private';
+  const accessibility = node['accessibility'];
+  return accessibility === 'private' || accessibility === 'protected' ? accessibility : 'public';
+}
+
+function lineStartsOf(text: string): number[] {
+  const starts = [0];
+  for (let index = 0; index < text.length; index++) {
+    if (text.charCodeAt(index) === 10) starts.push(index + 1);
+  }
+  return starts;
+}
+
+function stringValue(text: string, node: { start: number; end: number }): string | null {
+  const raw = text.slice(node.start, node.end).trim();
+  const quote = raw[0];
+  if ((quote === "'" || quote === '"' || quote === '`') && raw.endsWith(quote) && raw.length >= 2) {
+    const inner = raw.slice(1, -1);
+    return quote === '`' && inner.includes('${') ? null : inner;
+  }
+  return null;
+}
+
+class Walker {
+  readonly items: ItemFact[] = [];
+  readonly references: ReferenceFact[] = [];
+  readonly requires: ImportFact[] = [];
+
+  private readonly ancestors: Node[] = [];
+  private readonly itemStack: number[] = [];
+  private functionDepth = 0;
+  private decoratorDepth = 0;
+  private typeDepth = 0;
+  private readonly seenMembers = new Map<number | null, Set<string>>();
+
+  constructor(
+    private readonly text: string,
+    private readonly exportedNames: ReadonlySet<string>,
+  ) {}
+
+  program(program: Node): void {
+    for (const statement of children(program, 'body')) this.topLevel(statement);
+  }
+
+  // ── items ────────────────────────────────────────────────────────────────
+
+  private addItem(
+    item: Omit<ItemFact, 'parent' | 'visibility' | 'static' | 'readonly' | 'decorators'> &
+      Partial<Pick<ItemFact, 'visibility' | 'static' | 'readonly' | 'decorators'>>,
+    parent: number | null,
+  ): boolean {
+    // Overloads, accessor pairs and merged declarations: the first one stands for all.
+    let names = this.seenMembers.get(parent);
+    if (!names) this.seenMembers.set(parent, (names = new Set()));
+    const key = `${item.name}\u0000${item.kind === 'type' || item.kind === 'interface' ? 'type' : 'value'}`;
+    if (names.has(key)) return false;
+    names.add(key);
+    this.items.push({
+      visibility: 'public',
+      static: false,
+      readonly: false,
+      decorators: [],
+      ...item,
+      parent,
+    });
+    return true;
+  }
+
+  private topLevel(statement: Node): void {
+    if (statement.type === 'ExportNamedDeclaration') {
+      const declaration = child(statement, 'declaration');
+      if (declaration) this.declaration(declaration, true, statement);
+      return; // `export { a } from './a'` holds no references of its own.
+    }
+    if (statement.type === 'ExportDefaultDeclaration') {
+      const declaration = child(statement, 'declaration');
+      if (!declaration) return;
+      const named = child(declaration, 'id');
+      if (
+        named &&
+        (declaration.type === 'FunctionDeclaration' ||
+          declaration.type === 'ClassDeclaration' ||
+          declaration.type === 'TSInterfaceDeclaration')
+      ) {
+        this.declaration(declaration, true, statement);
+        return;
+      }
+      if (
+        declaration.type === 'FunctionDeclaration' ||
+        declaration.type === 'ClassDeclaration' ||
+        declaration.type === 'FunctionExpression' ||
+        declaration.type === 'ArrowFunctionExpression' ||
+        declaration.type === 'ClassExpression'
+      ) {
+        this.addItem({ position: statement.start, name: 'default', kind: 'default', exported: true }, null);
+        if (declaration.type === 'ClassDeclaration' || declaration.type === 'ClassExpression') {
+          this.classBody(declaration, statement.start, true);
+        } else {
+          this.within(statement.start, () => this.visit(declaration, statement, 'declaration'));
+        }
+        return;
+      }
+      if (declaration.type === 'Identifier') {
+        this.visit(declaration, statement, 'declaration');
+        return;
+      }
+      this.addItem({ position: statement.start, name: 'default', kind: 'default', exported: true }, null);
+      this.within(statement.start, () => {
+        this.objectMembers(declaration, statement.start, true);
+        this.visit(declaration, statement, 'declaration');
+      });
+      return;
+    }
+    if (
+      statement.type === 'ImportDeclaration' ||
+      statement.type === 'ExportAllDeclaration' ||
+      statement.type === 'TSImportEqualsDeclaration' ||
+      statement.type === 'TSExportAssignment' ||
+      statement.type === 'TSNamespaceExportDeclaration'
+    ) {
+      if (statement.type === 'TSExportAssignment') this.visit(statement, null, 'body');
+      return;
+    }
+    this.declaration(statement, false, null);
+  }
+
+  private exportedName(name: string, exported: boolean): boolean {
+    return exported || this.exportedNames.has(name);
+  }
+
+  private declaration(node: Node, exported: boolean, parent: Node | null): void {
+    const id = child(node, 'id');
+    const name = id?.type === 'Identifier' ? String(id['name']) : null;
+    switch (node.type) {
+      case 'FunctionDeclaration':
+      case 'TSDeclareFunction': {
+        if (name && id) {
+          this.addItem({ position: id.start, name, kind: 'function', exported: this.exportedName(name, exported) }, null);
+          this.within(id.start, () => this.visitChildren(node, ['id']));
+        } else {
+          this.visit(node, parent, 'declaration');
+        }
+        return;
+      }
+      case 'ClassDeclaration': {
+        if (name && id) {
+          const isExported = this.exportedName(name, exported);
+          this.addItem(
+            { position: id.start, name, kind: 'class', exported: isExported, decorators: decoratorNames(node) },
+            null,
+          );
+          this.classBody(node, id.start, isExported);
+        } else {
+          this.visit(node, parent, 'declaration');
+        }
+        return;
+      }
+      case 'TSInterfaceDeclaration': {
+        if (!name || !id) return;
+        const isExported = this.exportedName(name, exported);
+        this.addItem({ position: id.start, name, kind: 'interface', exported: isExported }, null);
+        this.typeMembers(child(node, 'body'), 'body', id.start, isExported);
+        this.within(id.start, () => this.inType(() => this.visitChildren(node, ['id', 'body'])));
+        return;
+      }
+      case 'TSTypeAliasDeclaration': {
+        if (!name || !id) return;
+        const isExported = this.exportedName(name, exported);
+        this.addItem({ position: id.start, name, kind: 'type', exported: isExported }, null);
+        const annotation = child(node, 'typeAnnotation');
+        if (annotation?.type === 'TSTypeLiteral') this.typeMembers(annotation, 'members', id.start, isExported);
+        this.within(id.start, () => this.inType(() => this.visitChildren(node, ['id'])));
+        return;
+      }
+      case 'TSEnumDeclaration': {
+        if (!name || !id) return;
+        const isExported = this.exportedName(name, exported);
+        this.addItem({ position: id.start, name, kind: 'enum', exported: isExported }, null);
+        const body = child(node, 'body');
+        for (const member of body ? children(body, 'members') : []) {
+          const key = keyName(member);
+          if (key) {
+            this.addItem({ position: key.position, name: key.name, kind: 'enum-member', exported: isExported }, id.start);
+          }
+          const initializer = child(member, 'initializer');
+          if (initializer) this.within(id.start, () => this.visit(initializer, member, 'initializer'));
+        }
+        return;
+      }
+      case 'VariableDeclaration': {
+        for (const declarator of children(node, 'declarations')) {
+          const target = child(declarator, 'id');
+          const init = child(declarator, 'init');
+          if (target?.type === 'Identifier') {
+            const variable = String(target['name']);
+            const isExported = this.exportedName(variable, exported);
+            this.addItem({ position: target.start, name: variable, kind: 'variable', exported: isExported }, null);
+            this.within(target.start, () => {
+              const annotation = child(target, 'typeAnnotation');
+              if (annotation) this.inType(() => this.visit(annotation, target, 'typeAnnotation'));
+              if (init) {
+                this.objectMembers(init, target.start, isExported);
+                this.visit(init, declarator, 'init');
+              }
+            });
+          } else {
+            if (target) this.pattern(target, declarator);
+            if (init) this.visit(init, declarator, 'init');
+          }
+        }
+        return;
+      }
+      case 'TSModuleDeclaration':
+      case 'TSGlobalDeclaration':
+        return; // Namespaces and `declare global` are left to the checker's own model.
+      default:
+        this.visit(node, parent, 'body');
+    }
+  }
+
+  private classBody(node: Node, classPosition: number, exported: boolean): void {
+    const outside = ['id', 'body', 'decorators'];
+    this.decorators(node);
+    this.within(classPosition, () => this.visitChildren(node, outside));
+    const body = child(node, 'body');
+    for (const member of body ? children(body, 'body') : []) {
+      this.decorators(member);
+      const key = child(member, 'key');
+      const named = keyName(member);
+      const common = {
+        exported,
+        visibility: visibilityOf(member, key),
+        static: member['static'] === true,
+        readonly: member['readonly'] === true,
+        decorators: decoratorNames(member),
+      };
+      switch (member.type) {
+        case 'PropertyDefinition':
+        case 'TSAbstractPropertyDefinition':
+        case 'AccessorProperty':
+        case 'TSAbstractAccessorProperty': {
+          if (named) this.addItem({ ...common, position: named.position, name: named.name, kind: 'field' }, classPosition);
+          const at = named?.position ?? classPosition;
+          this.within(at, () => this.visitChildren(member, ['key', 'decorators'], member['computed'] === true));
+          break;
+        }
+        case 'MethodDefinition':
+        case 'TSAbstractMethodDefinition': {
+          const kind = member['kind'];
+          if (kind === 'constructor') {
+            const value = child(member, 'value');
+            for (const parameter of value ? children(value, 'params') : []) {
+              if (parameter.type !== 'TSParameterProperty') continue;
+              const inner = child(parameter, 'parameter');
+              const target = inner?.type === 'AssignmentPattern' ? child(inner, 'left') : inner;
+              if (target?.type === 'Identifier') {
+                this.addItem(
+                  {
+                    position: target.start,
+                    name: String(target['name']),
+                    kind: 'field',
+                    exported,
+                    visibility: visibilityOf(parameter, null),
+                    static: false,
+                    readonly: parameter['readonly'] === true,
+                    decorators: decoratorNames(parameter),
+                  },
+                  classPosition,
+                );
+              }
+            }
+            this.within(classPosition, () => this.visitChildren(member, ['key', 'decorators']));
+            break;
+          }
+          if (named) {
+            this.addItem(
+              { ...common, position: named.position, name: named.name, kind: kind === 'method' ? 'method' : 'accessor' },
+              classPosition,
+            );
+          }
+          const at = named?.position ?? classPosition;
+          this.within(at, () => this.visitChildren(member, ['key', 'decorators'], member['computed'] === true));
+          break;
+        }
+        default:
+          this.within(classPosition, () => this.visit(member, body, 'body'));
+      }
+    }
+  }
+
+  private typeMembers(container: Node | null, key: string, parent: number, exported: boolean): void {
+    if (!container) return;
+    for (const member of children(container, key)) {
+      if (member.type !== 'TSPropertySignature' && member.type !== 'TSMethodSignature') continue;
+      const named = keyName(member);
+      if (!named) continue;
+      this.addItem(
+        {
+          position: named.position,
+          name: named.name,
+          kind: member.type === 'TSMethodSignature' ? 'method' : 'field',
+          exported,
+          readonly: member['readonly'] === true,
+        },
+        parent,
+      );
+    }
+  }
+
+  /** Members of an object literal that a top-level const or default export holds: `export const api = { get() {} }`. */
+  private objectMembers(init: Node, parent: number, exported: boolean): void {
+    let object: Node | null = init;
+    while (object && TRANSPARENT.has(object.type)) object = child(object, 'expression');
+    if (object?.type !== 'ObjectExpression') return;
+    for (const property of children(object, 'properties')) {
+      if (property.type !== 'Property') continue;
+      const named = keyName(property);
+      if (!named) continue;
+      const value = child(property, 'value');
+      const isFunction =
+        property['method'] === true ||
+        value?.type === 'FunctionExpression' ||
+        value?.type === 'ArrowFunctionExpression';
+      this.addItem(
+        { position: named.position, name: named.name, kind: isFunction ? 'method' : 'property', exported },
+        parent,
+      );
+    }
+  }
+
+  // ── references ───────────────────────────────────────────────────────────
+
+  private within(item: number, run: () => void): void {
+    this.itemStack.push(item);
+    try {
+      run();
+    } finally {
+      this.itemStack.pop();
+    }
+  }
+
+  private inType(run: () => void): void {
+    this.typeDepth++;
+    try {
+      run();
+    } finally {
+      this.typeDepth--;
+    }
+  }
+
+  private decorators(node: Node): void {
+    const list = children(node, 'decorators');
+    if (list.length === 0) return;
+    this.decoratorDepth++;
+    try {
+      for (const decorator of list) this.visit(decorator, node, 'decorators');
+    } finally {
+      this.decoratorDepth--;
+    }
+  }
+
+  private visitChildren(node: Node, skip: readonly string[], computedKey = false): void {
+    for (const key of Object.keys(node)) {
+      if (key === 'type' || key === 'start' || key === 'end') continue;
+      if (skip.includes(key) && !(computedKey && key === 'key')) continue;
+      const value = node[key];
+      if (Array.isArray(value)) {
+        for (const element of value) if (isNode(element)) this.visit(element, node, key);
+      } else if (isNode(value)) {
+        this.visit(value, node, key);
+      }
+    }
+  }
+
+  private reference(node: Node, name: string, access: AccessKind): void {
+    this.references.push({
+      position: node.start,
+      name,
+      access: this.typeDepth > 0 ? 'type' : access,
+      from: this.itemStack.at(-1) ?? null,
+      inFunction: this.functionDepth > 0,
+      inDecorator: this.decoratorDepth > 0,
+    });
+  }
+
+  /** The node `node` stands in for once wrappers like `x!` and `x as T` are peeled off, and that node's parent. */
+  private effective(node: Node, depth: number): { node: Node; parent: Node | undefined } {
+    let current = node;
+    let index = depth;
+    while (index > 0) {
+      const parent = this.ancestors[index - 1];
+      if (!parent || !TRANSPARENT.has(parent.type)) break;
+      current = parent;
+      index--;
+    }
+    return { node: current, parent: this.ancestors[index - 1] };
+  }
+
+  /** How the expression at the top of the ancestor stack is used. */
+  private accessOf(expression: Node): AccessKind {
+    const depth = this.ancestors.length;
+    const { node, parent } = this.effective(expression, depth);
+    if (!parent) return 'read';
+    if (parent.type === 'AssignmentExpression' && parent['left'] === node) return 'write';
+    if (parent.type === 'UpdateExpression') return 'write';
+    if (parent.type === 'UnaryExpression' && parent['operator'] === 'delete') return 'write';
+    if ((parent.type === 'CallExpression' || parent.type === 'NewExpression') && parent['callee'] === node) return 'call';
+    if (parent.type === 'TaggedTemplateExpression' && parent['tag'] === node) return 'call';
+    if (parent.type === 'MemberExpression' && parent['object'] === node) {
+      const outer = this.ancestors.indexOf(parent);
+      const { node: member, parent: user } = this.effective(parent, outer);
+      if (!user) return 'read';
+      if (user.type === 'AssignmentExpression' && user['left'] === member) return 'mutate';
+      if (user.type === 'UpdateExpression') return 'mutate';
+      if (user.type === 'UnaryExpression' && user['operator'] === 'delete') return 'mutate';
+      const property = child(parent, 'property');
+      if (
+        user.type === 'CallExpression' &&
+        user['callee'] === member &&
+        parent['computed'] !== true &&
+        property?.type === 'Identifier' &&
+        MUTATORS.has(String(property['name']))
+      ) {
+        return 'mutate';
+      }
+    }
+    return 'read';
+  }
+
+  /** Binding patterns: their names declare, their keys read properties of the destructured value. */
+  private pattern(node: Node, parent: Node): void {
+    this.ancestors.push(parent);
+    try {
+      switch (node.type) {
+        case 'Identifier': {
+          const annotation = child(node, 'typeAnnotation');
+          if (annotation) this.inType(() => this.visit(annotation, node, 'typeAnnotation'));
+          return;
+        }
+        case 'ObjectPattern':
+          for (const property of children(node, 'properties')) {
+            if (property.type === 'RestElement') {
+              const argument = child(property, 'argument');
+              if (argument) this.pattern(argument, property);
+              continue;
+            }
+            const key = child(property, 'key');
+            if (key && property['computed'] === true) this.visit(key, property, 'key');
+            else if (key?.type === 'Identifier') this.reference(key, String(key['name']), 'read');
+            const value = child(property, 'value');
+            if (value) this.pattern(value, property);
+          }
+          this.typeOf(node);
+          return;
+        case 'ArrayPattern':
+          for (const element of children(node, 'elements')) this.pattern(element, node);
+          this.typeOf(node);
+          return;
+        case 'AssignmentPattern': {
+          const left = child(node, 'left');
+          const right = child(node, 'right');
+          if (left) this.pattern(left, node);
+          if (right) this.visit(right, node, 'right');
+          return;
+        }
+        case 'RestElement': {
+          const argument = child(node, 'argument');
+          if (argument) this.pattern(argument, node);
+          this.typeOf(node);
+          return;
+        }
+        case 'TSParameterProperty': {
+          const inner = child(node, 'parameter');
+          this.decorators(node);
+          if (inner) this.pattern(inner, node);
+          return;
+        }
+        default:
+          // A member expression or other target in a destructuring assignment.
+          this.ancestors.pop();
+          this.visit(node, parent, 'left');
+          this.ancestors.push(parent);
+      }
+    } finally {
+      this.ancestors.pop();
+    }
+  }
+
+  private typeOf(node: Node): void {
+    const annotation = child(node, 'typeAnnotation');
+    if (annotation) this.inType(() => this.visit(annotation, node, 'typeAnnotation'));
+  }
+
+  private visit(node: Node, parent: Node | null, key: string): void {
+    switch (node.type) {
+      case 'Identifier': {
+        if (this.isBinding(parent, key)) return;
+        this.reference(node, String(node['name']), this.accessOf(node));
+        this.visitTypeAnnotation(node);
+        return;
+      }
+      case 'JSXIdentifier': {
+        if (parent?.type === 'JSXClosingElement' || parent?.type === 'JSXAttribute') return;
+        const name = String(node['name']);
+        const isComponent = parent?.type === 'JSXMemberExpression' || /^[A-Z_$]/.test(name);
+        if (isComponent) {
+          this.reference(node, name, parent?.type === 'JSXMemberExpression' && key === 'property' ? 'read' : 'call');
+        }
+        return;
+      }
+      case 'JSXClosingElement':
+        return;
+      case 'MemberExpression': {
+        this.ancestors.push(node);
+        try {
+          const object = child(node, 'object');
+          if (object) this.visit(object, node, 'object');
+          const property = child(node, 'property');
+          if (!property) return;
+          if (node['computed'] === true) {
+            this.visit(property, node, 'property');
+          } else if (property.type === 'Identifier' || property.type === 'PrivateIdentifier') {
+            this.ancestors.pop();
+            const name = property.type === 'PrivateIdentifier' ? `#${String(property['name'])}` : String(property['name']);
+            this.reference(property, name, this.accessOf(node));
+            this.ancestors.push(node);
+          }
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'Property': {
+        if (parent?.type === 'ObjectPattern') {
+          this.pattern(parent, this.ancestors.at(-1) ?? parent);
+          return;
+        }
+        this.ancestors.push(node);
+        try {
+          const value = child(node, 'value');
+          if (node['computed'] === true) {
+            const propertyKey = child(node, 'key');
+            if (propertyKey) this.visit(propertyKey, node, 'key');
+          }
+          if (value) this.visit(value, node, 'value');
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'FunctionDeclaration':
+      case 'FunctionExpression':
+      case 'ArrowFunctionExpression':
+      case 'TSDeclareFunction':
+      case 'TSEmptyBodyFunctionExpression': {
+        this.ancestors.push(node);
+        try {
+          this.typeOf(node);
+          const returnType = child(node, 'returnType');
+          if (returnType) this.inType(() => this.visit(returnType, node, 'returnType'));
+          const typeParameters = child(node, 'typeParameters');
+          if (typeParameters) this.inType(() => this.visit(typeParameters, node, 'typeParameters'));
+          for (const parameter of children(node, 'params')) this.pattern(parameter, node);
+          const body = child(node, 'body');
+          if (body) {
+            this.functionDepth++;
+            try {
+              this.visit(body, node, 'body');
+            } finally {
+              this.functionDepth--;
+            }
+          }
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'VariableDeclarator': {
+        this.ancestors.push(node);
+        try {
+          const target = child(node, 'id');
+          if (target) this.pattern(target, node);
+          const init = child(node, 'init');
+          if (init) this.visit(init, node, 'init');
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'CatchClause': {
+        this.ancestors.push(node);
+        try {
+          const param = child(node, 'param');
+          if (param) this.pattern(param, node);
+          const body = child(node, 'body');
+          if (body) this.visit(body, node, 'body');
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'ClassDeclaration':
+      case 'ClassExpression': {
+        this.decorators(node);
+        this.ancestors.push(node);
+        try {
+          this.visitChildren(node, ['id', 'decorators']);
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'MethodDefinition':
+      case 'PropertyDefinition':
+      case 'AccessorProperty':
+      case 'TSAbstractMethodDefinition':
+      case 'TSAbstractPropertyDefinition': {
+        this.decorators(node);
+        this.ancestors.push(node);
+        try {
+          this.visitChildren(node, ['key', 'decorators'], node['computed'] === true);
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'LabeledStatement':
+      case 'BreakStatement':
+      case 'ContinueStatement': {
+        const body = child(node, 'body');
+        if (body) this.visit(body, node, 'body');
+        return;
+      }
+      case 'MetaProperty':
+      case 'ImportDeclaration':
+      case 'ExportAllDeclaration':
+      case 'TSImportType':
+      case 'TSPropertySignature':
+      case 'TSMethodSignature':
+      case 'TSIndexSignature':
+        if (node.type === 'TSPropertySignature' || node.type === 'TSMethodSignature' || node.type === 'TSIndexSignature') {
+          this.ancestors.push(node);
+          try {
+            this.visitChildren(node, ['key'], node['computed'] === true);
+          } finally {
+            this.ancestors.pop();
+          }
+        }
+        return;
+      case 'TSTypeParameter': {
+        this.ancestors.push(node);
+        try {
+          this.inType(() => this.visitChildren(node, ['name']));
+        } finally {
+          this.ancestors.pop();
+        }
+        return;
+      }
+      case 'TSQualifiedName': {
+        const left = child(node, 'left');
+        if (left) this.visit(left, node, 'left');
+        const right = child(node, 'right');
+        if (right?.type === 'Identifier') this.reference(right, String(right['name']), 'type');
+        return;
+      }
+      case 'TSEnumMember': {
+        const initializer = child(node, 'initializer');
+        if (initializer) this.visit(initializer, node, 'initializer');
+        return;
+      }
+      case 'TSModuleDeclaration':
+        return;
+      case 'CallExpression': {
+        this.requireCall(node);
+        break;
+      }
+      default:
+        break;
+    }
+    this.ancestors.push(node);
+    try {
+      for (const childKey of Object.keys(node)) {
+        if (childKey === 'type' || childKey === 'start' || childKey === 'end') continue;
+        const value = node[childKey];
+        const asType = TYPE_KEYS.has(childKey) || (node.type === 'TSInterfaceDeclaration' && childKey === 'extends');
+        const run = (element: Node): void => {
+          if (asType) this.inType(() => this.visit(element, node, childKey));
+          else this.visit(element, node, childKey);
+        };
+        if (Array.isArray(value)) {
+          for (const element of value) if (isNode(element)) run(element);
+        } else if (isNode(value)) {
+          run(value);
+        }
+      }
+    } finally {
+      this.ancestors.pop();
+    }
+  }
+
+  private visitTypeAnnotation(node: Node): void {
+    const annotation = child(node, 'typeAnnotation');
+    if (annotation) this.inType(() => this.visit(annotation, node, 'typeAnnotation'));
+  }
+
+  /** Whether an identifier in `parent[key]` declares or labels rather than refers. */
+  private isBinding(parent: Node | null, key: string): boolean {
+    if (!parent) return false;
+    switch (parent.type) {
+      case 'FunctionDeclaration':
+      case 'FunctionExpression':
+      case 'ClassDeclaration':
+      case 'ClassExpression':
+      case 'TSInterfaceDeclaration':
+      case 'TSTypeAliasDeclaration':
+      case 'TSEnumDeclaration':
+      case 'TSModuleDeclaration':
+        return key === 'id';
+      case 'TSEnumMember':
+        return key === 'id';
+      case 'JSXAttribute':
+        return key === 'name';
+      case 'TSTypeParameter':
+        return key === 'name';
+      case 'TSTypePredicate':
+        return key === 'parameterName';
+      case 'ExportSpecifier':
+      case 'ImportSpecifier':
+      case 'ImportDefaultSpecifier':
+      case 'ImportNamespaceSpecifier':
+        return true;
+      case 'TSMappedType':
+        return key === 'key';
+      default:
+        return false;
+    }
+  }
+
+  private requireCall(node: Node): void {
+    const callee = child(node, 'callee');
+    const [argument] = children(node, 'arguments');
+    if (callee?.type !== 'Identifier' || callee['name'] !== 'require' || !argument) return;
+    const specifier = stringValue(this.text, argument);
+    if (specifier === null) return;
+    this.requires.push({ specifier, kind: 'require', reexport: false, names: [], position: argument.start });
+  }
+}
+
+interface EsmEntry {
+  readonly isType: boolean;
+  readonly localName?: { readonly value?: string | null; readonly name?: string | null };
+  readonly exportName?: { readonly kind: string; readonly name: string | null };
+  readonly importName?: { readonly kind: string };
+  readonly moduleRequest?: { readonly value: string; readonly start: number } | null;
+}
+
+interface EsmImport {
+  readonly moduleRequest: { readonly value: string; readonly start: number };
+  readonly entries: readonly EsmEntry[];
+}
+
+interface EsmExport {
+  readonly entries: readonly EsmEntry[];
+}
+
+function imports(
+  module: {
+    staticImports: readonly EsmImport[];
+    staticExports: readonly EsmExport[];
+    dynamicImports: readonly { moduleRequest: { start: number; end: number } }[];
+  },
+  text: string,
+): ImportFact[] {
+  const facts: ImportFact[] = [];
+  for (const statement of module.staticImports) {
+    const { entries } = statement;
+    const kind: ImportKind =
+      entries.length === 0 ? 'side-effect' : entries.every((entry) => entry.isType) ? 'type' : 'value';
+    facts.push({
+      specifier: statement.moduleRequest.value,
+      kind,
+      reexport: false,
+      names: entries.filter((entry) => !entry.isType).map((entry) => entry.localName?.value ?? '').filter(Boolean),
+      position: statement.moduleRequest.start,
+    });
+  }
+  const reexports = new Map<string, { position: number; types: boolean[] }>();
+  for (const statement of module.staticExports) {
+    for (const entry of statement.entries) {
+      if (!entry.moduleRequest) continue;
+      const existing = reexports.get(`${entry.moduleRequest.start}`);
+      if (existing) existing.types.push(entry.isType);
+      else reexports.set(`${entry.moduleRequest.start}`, { position: entry.moduleRequest.start, types: [entry.isType] });
+      if (!existing) {
+        facts.push({ specifier: entry.moduleRequest.value, kind: 'value', reexport: true, names: [], position: entry.moduleRequest.start });
+      }
+    }
+  }
+  for (let index = 0; index < facts.length; index++) {
+    const fact = facts[index];
+    if (!fact?.reexport) continue;
+    const types = reexports.get(`${fact.position}`)?.types ?? [];
+    if (types.length > 0 && types.every(Boolean)) facts[index] = { ...fact, kind: 'type' };
+  }
+  for (const dynamic of module.dynamicImports) {
+    const specifier = stringValue(text, dynamic.moduleRequest);
+    if (specifier !== null) {
+      facts.push({ specifier, kind: 'dynamic', reexport: false, names: [], position: dynamic.moduleRequest.start });
+    }
+  }
+  return facts;
+}
+
+/** Local names exported by `export { a, b as c }` without a source. */
+function locallyExported(module: { staticExports: readonly EsmExport[] }): Set<string> {
+  const names = new Set<string>();
+  for (const statement of module.staticExports) {
+    for (const entry of statement.entries) {
+      if (entry.moduleRequest) continue;
+      const local = entry.localName?.name;
+      if (local) names.add(local);
+    }
+  }
+  return names;
+}
+
+function hasGeneratedHeader(comments: readonly { value: string; start: number }[], firstStatement: number): boolean {
+  return comments.some((comment) => comment.start < Math.min(firstStatement, 4096) && GENERATED_HEADER.test(comment.value));
+}
+
+/** Facts of one file. `fileName` picks the language by its extension. */
+export function readFacts(fileName: string, text: string): FileFacts {
+  const result = parseSync(fileName, text, { astType: 'ts', preserveParens: false });
+  const program = result.program as unknown as Node;
+  const module = result.module as unknown as Parameters<typeof imports>[0];
+  const walker = new Walker(text, locallyExported(module));
+  walker.program(program);
+  const body = children(program, 'body');
+  const firstStatement = body[0]?.start ?? text.length;
+  return {
+    imports: [...imports(module, text), ...walker.requires],
+    items: walker.items,
+    references: walker.references,
+    lineStarts: lineStartsOf(text),
+    generatedHeader: hasGeneratedHeader(result.comments, firstStatement),
+    parseErrors: result.errors.map((error) => error.message),
+  };
+}
