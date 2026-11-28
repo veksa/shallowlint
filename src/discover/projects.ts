@@ -5,7 +5,8 @@
  * nearest one whose program includes it, so a monorepo with a server, a web
  * app and a mobile app is read as separate projects.
  */
-import { readFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readdirSync, readFileSync, statSync } from 'node:fs';
 import path from 'node:path';
 
 import ts from '@typescript/typescript6';
@@ -54,6 +55,8 @@ export interface Workspace {
    * where `node_modules` does not link it (not installed, or a name two folders claim — then it is left out).
    */
   readonly packages: ReadonlyMap<string, string>;
+  /** A hash of which files the repository has: equal while none is added, removed or renamed. */
+  readonly listing: string;
   readonly diagnostics: readonly string[];
 }
 
@@ -155,10 +158,63 @@ interface ParsedConfig {
   readonly diagnostics: readonly string[];
 }
 
-function parseConfig(configPath: string): ParsedConfig {
+type ReadDirectory = NonNullable<ts.System['readDirectory']>;
+
+type MatchFiles = (
+  path: string,
+  extensions: readonly string[] | undefined,
+  excludes: readonly string[] | undefined,
+  includes: readonly string[] | undefined,
+  useCaseSensitiveFileNames: boolean,
+  currentDirectory: string,
+  depth: number | undefined,
+  getFileSystemEntries: (path: string) => { readonly files: readonly string[]; readonly directories: readonly string[] },
+  realpath: (path: string) => string,
+) => string[];
+
+/**
+ * `ts.sys.readDirectory` over one listing of each folder: configs that extend one base each walk the whole repository
+ * with the same `include`, and on a big one the walks were most of discovery. The listing is the compiler's own —
+ * symlinks followed, names sorted.
+ */
+function cachedReadDirectory(): ReadDirectory {
+  const matchFiles = (ts as unknown as { matchFiles?: MatchFiles }).matchFiles;
+  if (typeof matchFiles !== 'function' || !ts.sys.realpath) return ts.sys.readDirectory.bind(ts.sys);
+  const realpath = ts.sys.realpath.bind(ts.sys);
+  const entries = new Map<string, { files: string[]; directories: string[] }>();
+  const realpaths = new Map<string, string>();
+  const list = (dir: string): { files: string[]; directories: string[] } => {
+    let listed = entries.get(dir);
+    if (listed) return listed;
+    listed = { files: [], directories: [] };
+    try {
+      for (const dirent of readdirSync(dir || '.', { withFileTypes: true })) {
+        const stat = dirent.isSymbolicLink() ? statSync(path.join(dir, dirent.name), { throwIfNoEntry: false }) : dirent;
+        if (stat?.isFile()) listed.files.push(dirent.name);
+        else if (stat?.isDirectory()) listed.directories.push(dirent.name);
+      }
+      listed.files.sort();
+      listed.directories.sort();
+    } catch {
+      // Unreadable: empty, as the compiler has it.
+    }
+    entries.set(dir, listed);
+    return listed;
+  };
+  const real = (file: string): string => {
+    let known = realpaths.get(file);
+    if (known === undefined) realpaths.set(file, (known = realpath(file)));
+    return known;
+  };
+  return (dir, extensions, excludes, includes, depth) =>
+    matchFiles(dir, extensions, excludes, includes, ts.sys.useCaseSensitiveFileNames, process.cwd(), depth, list, real);
+}
+
+function parseConfig(configPath: string, readDirectory: ReadDirectory): ParsedConfig {
   const diagnostics: string[] = [];
   const host: ts.ParseConfigFileHost = {
     ...ts.sys,
+    readDirectory,
     onUnRecoverableConfigFileDiagnostic: (diagnostic) => diagnostics.push(diagnosticText(diagnostic)),
   };
   const parsed = ts.getParsedCommandLineOfConfigFile(configPath, {}, host) ?? null;
@@ -228,12 +284,13 @@ export function discover(root: string, options: DiscoverOptions = {}): Workspace
     .filter((file) => isConfigName(path.posix.basename(file)) && !excluded(file))
     .map((file) => path.join(repository.root, file));
   const configs = new Map<string, ParsedConfig>();
+  const readDirectory = cachedReadDirectory();
   while (queue.length > 0) {
     const configPath = path.resolve(queue.shift() ?? '');
     if (configs.has(configPath)) continue;
     const relative = relativeTo(repository.root, configPath);
     if (!isInside(relative) || excluded(relative)) continue;
-    const config = parseConfig(configPath);
+    const config = parseConfig(configPath, readDirectory);
     configs.set(configPath, config);
     for (const reference of config.parsed?.projectReferences ?? []) queue.push(referencedConfig(reference));
   }
@@ -320,7 +377,8 @@ export function discover(root: string, options: DiscoverOptions = {}): Workspace
       diagnostics: draft.config.diagnostics,
     });
   }
-  return { root: repository.root, projects, generated, packages: packageFolders(packages), diagnostics };
+  const listing = createHash('sha256').update(repository.files.join('\0')).digest('hex');
+  return { root: repository.root, projects, generated, packages: packageFolders(packages), listing, diagnostics };
 }
 
 function isUnder(file: string, dir: string): boolean {
