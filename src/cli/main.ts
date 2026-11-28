@@ -1,24 +1,31 @@
 /**
- * The command line. Phase one has one command, `model`, which prints what
- * shallowlint sees in a repository: projects, modules and how many items,
- * references and imports each holds.
+ * The command line: `check` (the default) runs the rules and exits 1 on an
+ * error; `model` prints what shallowlint sees in a repository — projects,
+ * modules and how many items, references and imports each holds.
  */
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { ConfigError, globMatcher, loadConfig } from '../config/config.js';
 import { discover } from '../discover/projects.js';
 import { loadModel } from '../model/cache.js';
 import type { Model } from '../model/types.js';
+import { formatFindings } from '../report/text.js';
+import { runRules } from '../rules/index.js';
 import { stradaBackend } from '../semantic/strada/index.js';
 import { version } from '../version.js';
 
 const HELP = `shallowlint ${version}
 
 Usage:
-  shallowlint model [path] [--json] [--no-cache]   print the model of the repository at path
+  shallowlint [check] [path] [--json] [--no-cache]   check the repository at path
+  shallowlint model [path] [--json] [--no-cache]     print the model of the repository at path
+
+Exit codes: 0 clean or warnings only, 1 errors found, 2 usage or config error.
 
 Options:
-  --json        print the whole model as JSON
+  --json        print findings (check) or the whole model (model) as JSON
   --no-cache    build the model afresh and do not store it
   -h, --help    show this help
   -v, --version show the version
@@ -109,23 +116,44 @@ export function main(argv: readonly string[], io: Io): number {
     io.out(`${version}\n`);
     return 0;
   }
-  const [command, target, ...rest] = positionals;
-  if (values.help || command === undefined) {
+  if (values.help) {
     io.out(HELP);
-    return values.help ? 0 : 2;
+    return 0;
   }
-  if (command !== 'model' || rest.length > 0) {
-    io.err(`unknown command: ${positionals.join(' ')}\n\n${HELP}`);
+  const explicit = positionals[0] === 'check' || positionals[0] === 'model';
+  const command = explicit ? positionals[0] : 'check';
+  const [target, ...rest] = explicit ? positionals.slice(1) : positionals;
+  if (rest.length > 0) {
+    io.err(`unexpected arguments: ${rest.join(' ')}\n\n${HELP}`);
     return 2;
   }
   const started = performance.now();
-  const workspace = discover(path.resolve(target ?? '.'));
+  const root = path.resolve(target ?? '.');
+  if (!existsSync(root)) {
+    io.err(`no such folder or command: ${target}\n\n${HELP}`);
+    return 2;
+  }
+  let config;
+  try {
+    config = loadConfig(root).config;
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    io.err(`config error: ${error.message}\n`);
+    return 2;
+  }
+  const workspace = discover(root, { exclude: globMatcher(config.exclude), generated: globMatcher(config.generated) });
   if (workspace.projects.length === 0) {
     io.err(`no TypeScript projects found under ${workspace.root}\n`);
     for (const diagnostic of workspace.diagnostics) io.err(`warning: ${diagnostic}\n`);
     return 2;
   }
   const { model, fromCache } = loadModel(workspace, stradaBackend, { cache: !values['no-cache'] });
+  if (command === 'check') {
+    const findings = runRules(model, config);
+    if (values.json) io.out(`${JSON.stringify(findings, null, 2)}\n`);
+    else io.out(formatFindings(findings));
+    return findings.some((finding) => finding.severity === 'error') ? 1 : 0;
+  }
   if (values.json) io.out(`${JSON.stringify(model, null, 2)}\n`);
   else io.out(describeModel(model, (performance.now() - started) / 1000, fromCache));
   return 0;

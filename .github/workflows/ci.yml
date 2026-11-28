@@ -28,3 +28,4 @@ jobs:
       - run: yarn check-all
       - run: yarn build
       - run: node dist/bin.js model test/fixtures/native --no-cache
+      - run: node dist/bin.js check . --no-cache

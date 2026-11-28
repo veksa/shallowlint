@@ -23,18 +23,20 @@ of hiding the symptom.
 
 | Rule | What it flags |
 |---|---|
-| `module-cycle` | Modules that import each other in a circle. Type-only imports do not count. |
-| `tangle` | Items in a parent module and a child module that know each other, even with no import cycle. |
-| `field-leak` | A class or object field read or written outside the module that owns it. |
-| `shallow-module` | A caller that has to know most of a module's exports, so the interface is wider than how it is used. |
+| [`module-cycle`](docs/rules/module-cycle.md) | Modules that import each other in a circle. Type-only imports do not count; a circle closed only by lazy imports is a warning. |
+| [`tangle`](docs/rules/tangle.md) | Items in a parent module and a child module that use each other, even with no import cycle. |
+| [`field-leak`](docs/rules/field-leak.md) | A field written outside the module that owns it, or an object's field read across several modules. |
+| [`shallow-module`](docs/rules/shallow-module.md) | A caller that uses more of a module's exports than it can keep in mind, while the module hides less than that. |
 
 ```text
-error[field-leak]: `Queue.items` is known outside `Queue`: 4 places in 2 modules
-  --> src/queue/ring.ts:7:3
-  = note: src/sched/policy.ts:12:5  admit
-  = note: src/sched/policy.ts:20:9  next
-  = note: src/sched/report.ts:4:10  backlog
-  = note: src/sched/report.ts:9:3   drained
+error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
+  --> src/queue/ring.ts:2:3
+   = note: show reads it at src/report.ts:4:16
+   = note: drain reads it at src/sched/policy.ts:4:23
+   = note: drain writes it at src/sched/policy.ts:5:9
+   = note: still kept inside: #size, limit
+   = help: give src/queue/ring an operation that makes the change, and keep items inside
+   = key: field-leak:src/queue/ring.ts#RunQueue.items
 ```
 
 ## Built for real TypeScript projects
@@ -52,10 +54,32 @@ error[field-leak]: `Queue.items` is known outside `Queue`: 4 places in 2 modules
 ## Usage
 
 ```bash
-npx shallowlint                                  # every TypeScript project under the current directory
-npx shallowlint --update-allow .shallowlint.allow  # write today's findings to the allowlist
-npx shallowlint --allow .shallowlint.allow         # report only what is not on the allowlist
+npx shallowlint                  # check every TypeScript project under the current directory
+npx shallowlint path/to/repo     # check another folder
+npx shallowlint --json           # findings as JSON
+npx shallowlint model            # print the modules, items and imports shallowlint sees
 ```
+
+Exit codes: `0` clean or warnings only, `1` errors found, `2` usage or config error. The model is cached in
+`node_modules/.cache/shallowlint`; `--no-cache` skips the cache.
+
+Configuration lives in `shallowlint.config.json` at the root, or under a `"shallowlint"` key in `package.json`. Every
+key is optional. Rules can be tuned but not turned off.
+
+```json
+{
+  "heldInMind": 7,
+  "exclude": ["test/fixtures/"],
+  "generated": ["src/api/client/**"],
+  "rules": {
+    "field-leak": { "reads": true, "minPlaces": 2, "minModules": 2 },
+    "tangle": { "minItems": 2 },
+    "shallow-module": { "types": false }
+  }
+}
+```
+
+Globs: `**` crosses folders, a trailing `/` means everything inside, and a pattern without `/` matches at any depth.
 
 ## For agents
 

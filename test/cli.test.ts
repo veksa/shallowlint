@@ -37,7 +37,7 @@ describe('the command line', () => {
     expect(JSON.parse(out).projects[0].platforms).toEqual(['ios', 'android']);
   });
 
-  it('fails on an unknown command and on a folder without projects', () => {
+  it('fails on an unknown folder or command and on a folder without projects', () => {
     expect(run('lint').code).toBe(2);
     expect(run('model', fixture('native/src')).code).toBe(2);
     expect(run('--version').out).toMatch(/^\d+\.\d+\.\d+\n$/);
