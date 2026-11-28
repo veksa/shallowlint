@@ -8,7 +8,7 @@ import path from 'node:path';
 
 import ts from '@typescript/typescript6';
 
-import type { Platform, Project } from '../../discover/projects.js';
+import { relativeTo, type Platform, type Project } from '../../discover/projects.js';
 import {
   declaresGlobals,
   declKey,
@@ -151,7 +151,7 @@ class StradaProject implements SemanticProject {
       } catch {
         real = fileName;
       }
-      const relative = path.relative(this.root, real).split(path.sep).join('/');
+      const relative = relativeTo(this.root, real);
       known =
         relative === '' || relative.startsWith('../') || path.isAbsolute(relative) || relative.split('/').includes('node_modules')
           ? null
@@ -381,8 +381,7 @@ class FileCache {
     const readFile = host.readFile.bind(host);
     host.readFile = (fileName) => {
       if (this.texts) {
-        const relative = path.relative(this.root, fileName);
-        const file = path.sep === '/' ? relative : relative.split(path.sep).join('/');
+        const file = relativeTo(this.root, fileName);
         const text = this.texts.get(file);
         // Taken, not kept: from here the source file holds it, and a second read is rare enough to go to the disk.
         if (text !== undefined) {
@@ -451,7 +450,7 @@ class StradaWorkspace implements SemanticWorkspace {
   }
 
   private declaresGlobals(fileName: string): boolean {
-    if (this.globals) return DECLARATION.test(fileName) || this.globals.has(path.relative(this.root, fileName).split(path.sep).join('/'));
+    if (this.globals) return DECLARATION.test(fileName) || this.globals.has(relativeTo(this.root, fileName));
     let known = this.global.get(fileName);
     if (known === undefined) {
       // Unreadable is unknown: kept.

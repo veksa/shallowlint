@@ -9,7 +9,7 @@ import path from 'node:path';
 import { setFlagsFromString } from 'node:v8';
 import { runInNewContext } from 'node:vm';
 
-import { discover, platformSuffix, visibleOn, type Platform, type Project, type Workspace } from '../discover/projects.js';
+import { discover, platformSuffix, relativeTo, visibleOn, type Platform, type Project, type Workspace } from '../discover/projects.js';
 import {
   declaresGlobals,
   declKey,
@@ -227,7 +227,7 @@ export function build(root: string, options: BuildOptions = {}): Build {
   const unowned = new Set<string>();
   for (const project of workspace.projects) {
     for (const fileName of project.programFiles) {
-      const file = path.relative(workspace.root, fileName).split(path.sep).join('/');
+      const file = relativeTo(workspace.root, fileName);
       if (!ownedFiles.has(file)) unowned.add(file);
     }
   }

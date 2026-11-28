@@ -75,7 +75,19 @@ function toPosix(file: string): string {
   return file.split(path.sep).join('/');
 }
 
-function relativeTo(root: string, file: string): string {
+/** A path relative to `root`, with forward slashes. */
+export function relativeTo(root: string, file: string): string {
+  // The compiler's file names are absolute and normalized: most are the root plus a tail, no need to walk segments.
+  if (
+    file.length > root.length + 1 &&
+    file.startsWith(root) &&
+    file[root.length] === path.sep &&
+    !file.includes(`${path.sep}.`) &&
+    !file.endsWith(path.sep) &&
+    !file.includes(`${path.sep}${path.sep}`)
+  ) {
+    return toPosix(file.slice(root.length + 1));
+  }
   return toPosix(path.relative(root, file));
 }
 
@@ -206,8 +218,19 @@ function cachedReadDirectory(): ReadDirectory {
     if (known === undefined) realpaths.set(file, (known = realpath(file)));
     return known;
   };
-  return (dir, extensions, excludes, includes, depth) =>
-    matchFiles(dir, extensions, excludes, includes, ts.sys.useCaseSensitiveFileNames, process.cwd(), depth, list, real);
+  // Configs that extend one base pass its patterns rebased to their own folder: the same walk under another name.
+  const walks = new Map<string, string[]>();
+  const absolute = (dir: string, patterns: readonly string[] | undefined): string =>
+    (patterns ?? []).map((pattern) => path.resolve(dir, pattern)).join('\0');
+  return (dir, extensions, excludes, includes, depth) => {
+    const key = [absolute(dir, includes), absolute(dir, excludes), (extensions ?? []).join(','), depth ?? ''].join('\n');
+    let files = walks.get(key);
+    if (files === undefined) {
+      files = matchFiles(dir, extensions, excludes, includes, ts.sys.useCaseSensitiveFileNames, process.cwd(), depth, list, real);
+      walks.set(key, files);
+    }
+    return [...files];
+  };
 }
 
 function parseConfig(configPath: string, readDirectory: ReadDirectory): ParsedConfig {
@@ -326,7 +349,7 @@ export function discover(root: string, options: DiscoverOptions = {}): Workspace
     }
     const sources: string[] = [];
     for (const fileName of config.parsed.fileNames) {
-      const file = relativeTo(repository.root, path.resolve(fileName));
+      const file = relativeTo(repository.root, path.isAbsolute(fileName) ? fileName : path.resolve(fileName));
       if (!isInside(file) || !SOURCE.test(file) || file.split('/').includes('node_modules') || excluded(file)) continue;
       const reason = generatedByPath(file) ?? (configGenerated(file) ? 'config' : null);
       if (reason) {
