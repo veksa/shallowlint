@@ -46,7 +46,11 @@ function packageName(specifier: string): string | null {
 class StradaProject implements SemanticProject {
   private readonly program: ts.Program;
   private readonly checker: ts.TypeChecker;
-  private readonly tables = new Map<string, Map<number, ts.Node>>();
+  /**
+   * The identifiers of the file asked about last, by position. Only one is kept: a build asks about a file's names and
+   * its imports one after the other, and a table for every file of a large program costs hundreds of megabytes.
+   */
+  private lastTable: { readonly file: string; readonly table: Map<number, ts.Node> } | null = null;
   private readonly realpaths = new Map<string, string | null>();
   /** The program wraps the host's `fileExists` to see referenced projects' outputs as their sources: resolve through it. */
   private readonly host: ts.CompilerHost;
@@ -73,7 +77,7 @@ class StradaProject implements SemanticProject {
         const id = `${containingFile}\0${literal.text}\0${mode ?? ''}\0${redirectedReference?.sourceFile.fileName ?? ''}`;
         const known = resolutions.get(id);
         if (known !== undefined) return { resolvedModule: known ?? undefined } as ts.ResolvedModuleWithFailedLookupLocations;
-        const result = this.resolveModule(literal.text, containingFile, compilerOptions, mode, cache, redirectedReference);
+        const result = forgetLookups(this.resolveModule(literal.text, containingFile, compilerOptions, mode, cache, redirectedReference));
         resolutions.set(id, result.resolvedModule ? storedResolution(result.resolvedModule) : null);
         return result;
       });
@@ -111,7 +115,7 @@ class StradaProject implements SemanticProject {
   }
 
   [Symbol.dispose](): void {
-    this.tables.clear();
+    this.lastTable = null;
     this.realpaths.clear();
   }
 
@@ -120,8 +124,7 @@ class StradaProject implements SemanticProject {
   }
 
   private table(file: string): Map<number, ts.Node> | null {
-    const cached = this.tables.get(file);
-    if (cached) return cached;
+    if (this.lastTable?.file === file) return this.lastTable.table;
     const sourceFile = this.sourceFile(file);
     if (!sourceFile) return null;
     const table = new Map<number, ts.Node>();
@@ -132,7 +135,7 @@ class StradaProject implements SemanticProject {
       ts.forEachChild(node, visit);
     };
     visit(sourceFile);
-    this.tables.set(file, table);
+    this.lastTable = { file, table };
     return table;
   }
 
@@ -292,6 +295,18 @@ function shareSourceFiles(host: ts.CompilerHost, options: ts.CompilerOptions, so
     if (sourceFile) sourceFiles.set(key, sourceFile);
     return sourceFile;
   };
+}
+
+/**
+ * Drops the paths a resolution tried and the files it read on the way: a watcher needs them, a single build does not,
+ * and over a large repository they come to hundreds of thousands of strings. The resolution cache holds the same
+ * object, so it forgets them too.
+ */
+function forgetLookups(result: ts.ResolvedModuleWithFailedLookupLocations): ts.ResolvedModuleWithFailedLookupLocations {
+  const trail = result as { failedLookupLocations?: unknown; affectingLocations?: unknown; alternateResult?: unknown };
+  trail.failedLookupLocations = undefined;
+  trail.affectingLocations = undefined;
+  return result;
 }
 
 /** A module resolution as the program uses it, without the lookup trail: plain data, kept between runs. */
