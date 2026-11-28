@@ -44,4 +44,4 @@ jobs:
         with:
           format: sarif
           output: shallowlint.sarif
-      - run: node -e "const s = require('./shallowlint.sarif'); if (s.version !== '2.1.0') process.exit(1)"
+      - run: node -e "const s = JSON.parse(require('fs').readFileSync('shallowlint.sarif', 'utf8')); if (s.version !== '2.1.0') process.exit(1)"
