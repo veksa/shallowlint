@@ -154,6 +154,22 @@ describe('references', () => {
     ]);
   });
 
+  it('marks writes through variables the enclosing function declares', () => {
+    const source = [
+      'export function f(given: S): void {',
+      '  const made = {} as S;',
+      '  made.a = 1;',
+      '  for (const { item } of list) item.a = 2;',
+      '  given.a = 3;',
+      '  const run = () => { made.a++; };',
+      '}',
+      'const top = {} as S;',
+      'top.a = 4;',
+    ].join('\n');
+    const local = readFacts('a.ts', source).references.filter((reference) => reference.name === 'a');
+    expect(local.map((reference) => reference.onLocal)).toEqual([true, true, false, true, false]);
+  });
+
   it('attributes references to the innermost item', () => {
     const source = 'class A { m() { return b(); } }\nconst top = b();';
     const facts = readFacts('a.ts', source);
@@ -212,11 +228,51 @@ describe('forwarders', () => {
     });
   });
 
-  it('tells constructors with logic from those with only parameter properties', () => {
+  it('marks consts that hold values fixed when written', () => {
     const facts = readFacts(
       'a.ts',
-      'class A { constructor(private readonly b: B) {} }\nclass C { constructor() { this.d = 1; } }\nclass E {}',
+      [
+        'export const limit = 32_000;',
+        'export const ttl = 30 * 24 * 60 * 60;',
+        'export const pattern = /^[a-z]+$/;',
+        "export const kinds = ['js', 'native'] as const;",
+        "export const types = new Set(['md', 'txt']);",
+        "export const prefix = `client`;",
+        'export const now = Date.now();',
+        'export let counter = 0;',
+        'export const join = (a: string) => a;',
+        'export const made = `${limit}`;',
+      ].join('\n'),
     );
-    expect(facts.items.filter((item) => item.kind === 'class').map((item) => item.constructorLogic)).toEqual([false, true, false]);
+    expect(facts.items.map((item) => [item.name, item.constant])).toEqual([
+      ['limit', true],
+      ['ttl', true],
+      ['pattern', true],
+      ['kinds', true],
+      ['types', true],
+      ['prefix', true],
+      ['now', false],
+      ['counter', false],
+      ['join', false],
+      ['made', false],
+    ]);
+  });
+
+  it('tells constructors with logic from those that only set fields up', () => {
+    const facts = readFacts(
+      'a.ts',
+      [
+        'class A { constructor(private readonly b: B) {} }',
+        "class C extends Error { constructor(readonly d: number) { super('d'); this.name = 'C'; } }",
+        'class E { constructor() { this.f = load(); validate(this.f); } }',
+        'class G {}',
+      ].join('\n'),
+    );
+    expect(facts.items.filter((item) => item.kind === 'class').map((item) => item.constructorLogic)).toEqual([
+      false,
+      false,
+      true,
+      false,
+    ]);
   });
 });

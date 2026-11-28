@@ -33,6 +33,13 @@ export interface ReferenceFact {
    * can tell a built-in collection's `push` from a call to the repository's own method of that name.
    */
   readonly via: number | null;
+  /**
+   * A write or mutate whose receiver is a variable declared inside an enclosing function — `idea.trending = true`
+   * on an object the function itself built or is building.
+   */
+  readonly onLocal: boolean;
+  /** Written as a JSX element: `<Row />`, `<parts.Row />`. */
+  readonly jsx: boolean;
   /** Start of the identifier that names the target. */
   readonly position: number;
   readonly name: string;
@@ -79,8 +86,10 @@ export interface ItemFact {
    * (`find(id) { return this.repository.find(id); }`) — holds the position of the callee's name.
    */
   readonly forward: number | null;
-  /** A class whose constructor runs statements of its own, beyond parameter properties. */
+  /** A class whose constructor runs statements of its own, beyond parameter properties, `super(...)` and `this.x = value`. */
   readonly constructorLogic: boolean;
+  /** A `const` holding a value fixed when written: `32_000`, `/^a+$/`, `['js', 'native'] as const`, `new Set(['md'])`. */
+  readonly constant: boolean;
 }
 
 export interface FileFacts {

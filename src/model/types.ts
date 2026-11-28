@@ -38,8 +38,10 @@ export interface Item {
   readonly decorators: readonly string[];
   /** For a forwarder, the item it calls on with its own parameters. */
   readonly forwardsTo: DeclKey | null;
-  /** A class whose constructor runs statements beyond parameter properties. */
+  /** A class whose constructor runs statements beyond parameter properties, `super(...)` and `this.x = value`. */
   readonly constructorLogic: boolean;
+  /** A `const` holding a value fixed when written: a number, a pattern, a list or set of literals. */
+  readonly constant: boolean;
 }
 
 export interface Reference {
@@ -53,6 +55,10 @@ export interface Reference {
   readonly access: AccessKind;
   readonly inFunction: boolean;
   readonly inDecorator: boolean;
+  /** A write or mutate through a variable declared in the enclosing function: building an object, not reaching into one. */
+  readonly onLocal: boolean;
+  /** Written as a JSX element: `<Row />`. */
+  readonly jsx: boolean;
   /** The platforms on which this reference resolves to `target`; `[null]` off React Native. */
   readonly platforms: readonly Platform[];
 }

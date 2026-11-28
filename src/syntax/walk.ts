@@ -183,12 +183,84 @@ export function forwardOf(fn: Node | null): number | null {
   return null;
 }
 
+const CONSTANT_LITERALS = new Set(['Literal', 'StringLiteral', 'NumericLiteral', 'BooleanLiteral', 'BigIntLiteral', 'RegExpLiteral']);
+const CONSTANT_COLLECTIONS = new Set(['Set', 'Map']);
+
+/** A value fixed when written: literals, arithmetic over them, and arrays, objects, sets and maps of them. */
+function isConstantValue(node: Node, depth = 0): boolean {
+  if (depth > 16) return false;
+  const value = unwrap(node);
+  if (!value) return false;
+  const nested = (inner: Node | null): boolean => inner !== null && isConstantValue(inner, depth + 1);
+  switch (value.type) {
+    case 'TemplateLiteral':
+      return children(value, 'expressions').length === 0;
+    case 'UnaryExpression':
+      return nested(child(value, 'argument'));
+    case 'BinaryExpression':
+      return nested(child(value, 'left')) && nested(child(value, 'right'));
+    case 'ArrayExpression':
+      return children(value, 'elements').every((element) => nested(element));
+    case 'ObjectExpression':
+      return children(value, 'properties').every(
+        (property) => property.type === 'Property' && property['computed'] !== true && nested(child(property, 'value')),
+      );
+    case 'NewExpression': {
+      const callee = unwrap(child(value, 'callee'));
+      const args = children(value, 'arguments');
+      return (
+        callee?.type === 'Identifier' &&
+        CONSTANT_COLLECTIONS.has(String(callee['name'])) &&
+        args.length <= 1 &&
+        args.every((argument) => nested(argument))
+      );
+    }
+    default:
+      return CONSTANT_LITERALS.has(value.type);
+  }
+}
+
+/** The names a binding pattern declares: `a`, `{ b, c: d }`, `[e, ...f]`. */
+function bindingNames(node: Node): string[] {
+  switch (node.type) {
+    case 'Identifier':
+      return [String(node['name'])];
+    case 'ObjectPattern':
+      return children(node, 'properties').flatMap((property) => {
+        const value = child(property, 'value') ?? child(property, 'argument');
+        return value ? bindingNames(value) : [];
+      });
+    case 'ArrayPattern':
+      return children(node, 'elements').flatMap(bindingNames);
+    case 'AssignmentPattern': {
+      const left = child(node, 'left');
+      return left ? bindingNames(left) : [];
+    }
+    case 'RestElement': {
+      const argument = child(node, 'argument');
+      return argument ? bindingNames(argument) : [];
+    }
+    default:
+      return [];
+  }
+}
+
+/** `super(...)` or `this.x = value`: setting up fields, not logic of its own. */
+function isInitialization(statement: Node): boolean {
+  if (statement.type !== 'ExpressionStatement') return false;
+  const expression = unwrap(child(statement, 'expression'));
+  if (expression?.type === 'CallExpression') return unwrap(child(expression, 'callee'))?.type === 'Super';
+  if (expression?.type !== 'AssignmentExpression') return false;
+  const left = unwrap(child(expression, 'left'));
+  return left?.type === 'MemberExpression' && unwrap(child(left, 'object'))?.type === 'ThisExpression';
+}
+
 function hasConstructorLogic(node: Node): boolean {
   const body = child(node, 'body');
   for (const member of body ? children(body, 'body') : []) {
     if (member.type !== 'MethodDefinition' || member['kind'] !== 'constructor') continue;
     const block = child(child(member, 'value') ?? member, 'body');
-    return block ? children(block, 'body').length > 0 : false;
+    return block ? children(block, 'body').some((statement) => !isInitialization(statement)) : false;
   }
   return false;
 }
@@ -201,6 +273,8 @@ class Walker {
   private readonly ancestors: Node[] = [];
   private readonly itemStack: number[] = [];
   private functionDepth = 0;
+  /** Names declared by `const`/`let`/`var` inside each enclosing function body; parameters are not among them. */
+  private readonly locals: Set<string>[] = [];
   private decoratorDepth = 0;
   private typeDepth = 0;
   private readonly seenMembers = new Map<number | null, Set<string>>();
@@ -217,8 +291,8 @@ class Walker {
   // ── items ────────────────────────────────────────────────────────────────
 
   private addItem(
-    item: Omit<ItemFact, 'parent' | 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic'> &
-      Partial<Pick<ItemFact, 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic'>>,
+    item: Omit<ItemFact, 'parent' | 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic' | 'constant'> &
+      Partial<Pick<ItemFact, 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic' | 'constant'>>,
     parent: number | null,
   ): boolean {
     // Overloads, accessor pairs and merged declarations: the first one stands for all.
@@ -234,6 +308,7 @@ class Walker {
       decorators: [],
       forward: null,
       constructorLogic: false,
+      constant: false,
       ...item,
       parent,
     });
@@ -379,7 +454,14 @@ class Walker {
             const variable = String(target['name']);
             const isExported = this.exportedName(variable, exported);
             this.addItem(
-              { position: target.start, name: variable, kind: 'variable', exported: isExported, forward: init ? forwardOf(init) : null },
+              {
+                position: target.start,
+                name: variable,
+                kind: 'variable',
+                exported: isExported,
+                forward: init ? forwardOf(init) : null,
+                constant: node['kind'] === 'const' && init !== null && isConstantValue(init),
+              },
               null,
             );
             this.within(target.start, () => {
@@ -571,12 +653,20 @@ class Walker {
     }
   }
 
-  private reference(node: Node, name: string, access: AccessKind, via: number | null = null): void {
+  private reference(
+    node: Node,
+    name: string,
+    access: AccessKind,
+    { via = null, local = false, jsx = false }: { via?: number | null; local?: boolean; jsx?: boolean } = {},
+  ): void {
+    const kind = this.typeDepth > 0 ? 'type' : access;
     this.references.push({
       position: node.start,
       name,
-      access: this.typeDepth > 0 ? 'type' : access,
+      access: kind,
       via: access === 'mutate' ? via : null,
+      onLocal: local && (kind === 'write' || kind === 'mutate'),
+      jsx,
       from: this.itemStack.at(-1) ?? null,
       inFunction: this.functionDepth > 0,
       inDecorator: this.decoratorDepth > 0,
@@ -625,6 +715,14 @@ class Walker {
       }
     }
     return 'read';
+  }
+
+  /** `object` is a variable declared inside one of the enclosing function bodies. */
+  private isLocal(object: Node | null): boolean {
+    const receiver = unwrap(object);
+    if (receiver?.type !== 'Identifier') return false;
+    const name = String(receiver['name']);
+    return this.locals.some((scope) => scope.has(name));
   }
 
   /** The method name of a mutating call on the expression — `set` in `x.store.set(k, v)` — or `null`. */
@@ -704,7 +802,7 @@ class Walker {
     switch (node.type) {
       case 'Identifier': {
         if (this.isBinding(parent, key)) return;
-        this.reference(node, String(node['name']), this.accessOf(node), this.mutatorOf(node));
+        this.reference(node, String(node['name']), this.accessOf(node), { via: this.mutatorOf(node) });
         this.visitTypeAnnotation(node);
         return;
       }
@@ -713,7 +811,9 @@ class Walker {
         const name = String(node['name']);
         const isComponent = parent?.type === 'JSXMemberExpression' || /^[A-Z_$]/.test(name);
         if (isComponent) {
-          this.reference(node, name, parent?.type === 'JSXMemberExpression' && key === 'property' ? 'read' : 'call');
+          this.reference(node, name, parent?.type === 'JSXMemberExpression' && key === 'property' ? 'read' : 'call', {
+            jsx: true,
+          });
         }
         return;
       }
@@ -731,7 +831,7 @@ class Walker {
           } else if (property.type === 'Identifier' || property.type === 'PrivateIdentifier') {
             this.ancestors.pop();
             const name = property.type === 'PrivateIdentifier' ? `#${String(property['name'])}` : String(property['name']);
-            this.reference(property, name, this.accessOf(node), this.mutatorOf(node));
+            this.reference(property, name, this.accessOf(node), { via: this.mutatorOf(node), local: this.isLocal(object) });
             this.ancestors.push(node);
           }
         } finally {
@@ -773,9 +873,11 @@ class Walker {
           const body = child(node, 'body');
           if (body) {
             this.functionDepth++;
+            this.locals.push(new Set());
             try {
               this.visit(body, node, 'body');
             } finally {
+              this.locals.pop();
               this.functionDepth--;
             }
           }
@@ -788,7 +890,11 @@ class Walker {
         this.ancestors.push(node);
         try {
           const target = child(node, 'id');
-          if (target) this.pattern(target, node);
+          if (target) {
+            const scope = this.locals.at(-1);
+            if (scope) for (const name of bindingNames(target)) scope.add(name);
+            this.pattern(target, node);
+          }
           const init = child(node, 'init');
           if (init) this.visit(init, node, 'init');
         } finally {

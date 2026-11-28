@@ -120,6 +120,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
         decorators: item.decorators,
         forwardsTo: null,
         constructorLogic: item.constructorLogic,
+        constant: item.constant,
       });
       if (item.forward !== null) forwards.set(key, declKey(file, item.forward));
     }
@@ -174,6 +175,8 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
             access: reference.access,
             inFunction: reference.inFunction,
             inDecorator: reference.inDecorator,
+            onLocal: reference.onLocal,
+            jsx: reference.jsx,
             platforms: [platform],
           });
           const created = references.get(id);
