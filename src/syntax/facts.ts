@@ -28,6 +28,11 @@ export interface ImportFact {
 export type AccessKind = 'read' | 'write' | 'mutate' | 'call' | 'type';
 
 export interface ReferenceFact {
+  /**
+   * For a `mutate` through a mutating method — `x.items.push(1)` — the position of the method name, so the model
+   * can tell a built-in collection's `push` from a call to the repository's own method of that name.
+   */
+  readonly via: number | null;
   /** Start of the identifier that names the target. */
   readonly position: number;
   readonly name: string;

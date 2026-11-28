@@ -177,11 +177,14 @@ describe('files', () => {
   });
 });
 
+/** Each item's name with the name it forwards to, or `null`. */
+function forwards(source: string) {
+  return Object.fromEntries(
+    readFacts('a.ts', source).items.map((item) => [item.name, item.forward === null ? null : source.slice(item.forward).match(/^\w+/)?.[0]]),
+  );
+}
+
 describe('forwarders', () => {
-  const forwards = (source: string) =>
-    Object.fromEntries(
-      readFacts('a.ts', source).items.map((item) => [item.name, item.forward === null ? null : source.slice(item.forward).match(/^\w+/)?.[0]]),
-    );
 
   it('spots functions that only pass their own parameters on', () => {
     const source = [

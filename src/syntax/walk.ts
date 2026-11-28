@@ -313,7 +313,7 @@ class Walker {
             { position: id.start, name, kind: 'function', exported: this.exportedName(name, exported), forward: forwardOf(node) },
             null,
           );
-          this.within(id.start, () => this.visitChildren(node, ['id']));
+          this.within(id.start, () => this.visit(node, parent, 'declaration'));
         } else {
           this.visit(node, parent, 'declaration');
         }
@@ -571,11 +571,12 @@ class Walker {
     }
   }
 
-  private reference(node: Node, name: string, access: AccessKind): void {
+  private reference(node: Node, name: string, access: AccessKind, via: number | null = null): void {
     this.references.push({
       position: node.start,
       name,
       access: this.typeDepth > 0 ? 'type' : access,
+      via: access === 'mutate' ? via : null,
       from: this.itemStack.at(-1) ?? null,
       inFunction: this.functionDepth > 0,
       inDecorator: this.decoratorDepth > 0,
@@ -624,6 +625,15 @@ class Walker {
       }
     }
     return 'read';
+  }
+
+  /** The method name of a mutating call on the expression — `set` in `x.store.set(k, v)` — or `null`. */
+  private mutatorOf(expression: Node): number | null {
+    const depth = this.ancestors.length;
+    const { node, parent } = this.effective(expression, depth);
+    if (parent?.type !== 'MemberExpression' || parent['object'] !== node) return null;
+    const property = child(parent, 'property');
+    return property?.type === 'Identifier' && MUTATORS.has(String(property['name'])) ? property.start : null;
   }
 
   /** Binding patterns: their names declare, their keys read properties of the destructured value. */
@@ -694,7 +704,7 @@ class Walker {
     switch (node.type) {
       case 'Identifier': {
         if (this.isBinding(parent, key)) return;
-        this.reference(node, String(node['name']), this.accessOf(node));
+        this.reference(node, String(node['name']), this.accessOf(node), this.mutatorOf(node));
         this.visitTypeAnnotation(node);
         return;
       }
@@ -721,7 +731,7 @@ class Walker {
           } else if (property.type === 'Identifier' || property.type === 'PrivateIdentifier') {
             this.ancestors.pop();
             const name = property.type === 'PrivateIdentifier' ? `#${String(property['name'])}` : String(property['name']);
-            this.reference(property, name, this.accessOf(node));
+            this.reference(property, name, this.accessOf(node), this.mutatorOf(node));
             this.ancestors.push(node);
           }
         } finally {
