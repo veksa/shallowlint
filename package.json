@@ -1,0 +1,56 @@
+{
+  "name": "shallowlint",
+  "version": "0.0.0",
+  "description": "Architecture linter for TypeScript: finds shallow modules, leaky fields, import cycles and tangles.",
+  "license": "MIT",
+  "author": "Aleksandr Khizhnyi <mendler88@gmail.com>",
+  "homepage": "https://github.com/veksa/shallowlint",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/veksa/shallowlint.git"
+  },
+  "bugs": "https://github.com/veksa/shallowlint/issues",
+  "keywords": [
+    "lint",
+    "architecture",
+    "modules",
+    "typescript",
+    "monorepo",
+    "react-native",
+    "nestjs"
+  ],
+  "type": "module",
+  "bin": "./dist/bin.js",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "engines": {
+    "node": ">=22.12"
+  },
+  "packageManager": "yarn@4.18.1",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "compile": "tsc -p tsconfig.json --noEmit",
+    "lint": "oxlint src test",
+    "test": "vitest run",
+    "check-all": "yarn compile && yarn lint && yarn test",
+    "prepack": "yarn build"
+  },
+  "dependencies": {
+    "@typescript/typescript6": "^6.0.2",
+    "oxc-parser": "^0.160.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "oxlint": "^1.95.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.0",
+    "vitest": "^5.1.2"
+  }
+}
