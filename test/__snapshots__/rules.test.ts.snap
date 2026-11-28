@@ -1,0 +1,74 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`field-leak > fires where it should, with a stable message 1`] = `
+"error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
+  --> src/queue/ring.ts:2:3
+   = note: show reads it at src/report.ts:4:16
+   = note: drain reads it at src/sched/policy.ts:4:23
+   = note: drain writes it at src/sched/policy.ts:5:9
+   = note: still kept inside: #size, limit
+   = help: give src/queue/ring an operation that makes the change, and keep items inside
+   = key: field-leak:src/queue/ring.ts#RunQueue.items
+
+error[field-leak]: State.count is changed outside src/state: 1 place in 1 module
+  --> src/state/types.ts:2:3
+   = note: reset writes it at src/ui/view.ts:4:9
+   = help: give src/state an operation that makes the change, and keep count inside
+   = key: field-leak:src/state/types.ts#State.count
+
+shallowlint: 2 errors, 0 warnings
+"
+`;
+
+exports[`module-cycle > fires where it should, with a stable message 1`] = `
+"error[module-cycle]: 2 modules import each other: src/kinds, src/socket
+  --> src/kinds.ts:1:1
+   = note: src/kinds -> src/socket at src/kinds.ts:1 uses send
+   = note: src/socket -> src/kinds at src/socket.ts:1 uses KINDS
+   = help: cut src/kinds -> src/socket: 1 reference
+   = key: module-cycle:src/kinds+src/socket
+
+warning[module-cycle]: a lazy import hides a cycle between 2 modules: src/log, src/report
+  --> src/log.ts:1:1
+   = note: src/log -> src/report at src/log.ts:1 uses report
+   = note: src/report -> src/log (lazy) at src/report.ts:1 uses write
+   = help: cut src/log -> src/report: 1 reference
+   = key: module-cycle:src/log+src/report
+
+error[module-cycle]: 2 modules import each other: src/queue, src/queue/ring
+  --> src/queue/ring.ts:1:1
+   = note: src/queue -> src/queue/ring at src/queue/index.ts:1
+   = note: src/queue/ring -> src/queue at src/queue/ring.ts:1 uses makeItem
+   = help: cut src/queue/ring -> src/queue: 1 reference
+   = help: src/queue/ring imports its own folder's index; import the file directly: src/queue/item
+   = key: module-cycle:src/queue+src/queue/ring
+
+shallowlint: 2 errors, 1 warning
+"
+`;
+
+exports[`shallow-module > fires where it should, with a stable message 1`] = `
+"error[shallow-module]: src/app uses 9 exports of src/store, which hides 2
+  --> src/store.ts:4:17
+   = note: uses: getTeam, getUser, listTeams, listUsers, removeTeam, removeUser, resetAll, setTeam, setUser
+   = note: hides: teams, users
+   = help: find the two or three operations src/app really needs and let src/store do the rest
+   = key: shallow-module:src/store<-src/app
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`tangle > fires where it should, with a stable message 1`] = `
+"error[tangle]: src/kernel and src/kernel/timers below it use each other: 2 items above, 2 below
+  --> src/kernel/index.ts:5:17
+   = note: stop (src/kernel) uses tick (src/kernel/timers) at src/kernel/index.ts:11
+   = note: start (src/kernel) uses schedule (src/kernel/timers) at src/kernel/index.ts:6
+   = note: tick (src/kernel/timers) uses start (src/kernel) at src/kernel/timers.ts:9
+   = note: schedule (src/kernel/timers) uses stop (src/kernel) at src/kernel/timers.ts:5
+   = help: lift what both sides need into one module, or let only one side call the other
+   = key: tangle:src/kernel>src/kernel/timers
+
+shallowlint: 1 error, 0 warnings
+"
+`;

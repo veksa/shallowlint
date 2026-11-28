@@ -1,0 +1,45 @@
+# `field-leak`
+
+A module's state is changed, or an object's internals are read, from other modules.
+
+## What counts
+
+- **Writes**: assigning a field (`queue.items = []`), changing it in place (`queue.items.push(1)`, `x.count++`,
+  `delete x.key`) from outside the module that declares it. Always reported.
+  - A data shape (an interface or type without methods, or a class without methods, private members or constructor
+    logic) belongs to its folder: writes from files in the same folder are fine, so a reducer next to its state type
+    is not a leak.
+  - A call like `store.delete(key)` to a method the repository itself declares is a use of the store's interface, not a
+    mutation of `store`.
+- **Reads**: reading a public field of a class with behaviour (methods, private state or constructor logic) in at least
+  `minPlaces` places (default 2) across at least `minModules` modules (default 2). Turn off with
+  `rules.field-leak.reads: false`.
+- Not counted:
+  - `protected` members.
+  - References inside decorators.
+  - Tests, mocks and stories.
+  - Classes decorated as entities, DTOs or GraphQL types.
+  - Reads of interfaces and other data shapes.
+
+## Why
+
+A field that others write is a field the owner can no longer reason about: any invariant it keeps can be broken from
+anywhere. A field that many modules read has become part of the interface without being designed as one, and changing
+it means changing them all.
+
+## The message
+
+```text
+error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
+  --> src/queue/ring.ts:2:3
+   = note: show reads it at src/report.ts:4:16
+   = note: drain writes it at src/sched/policy.ts:5:9
+   = note: still kept inside: #size, limit
+   = help: give src/queue/ring an operation that makes the change, and keep items inside
+   = key: field-leak:src/queue/ring.ts#RunQueue.items
+```
+
+## How to fix
+
+- Add a method that does the change (`queue.clear()`) and make the field private.
+- For reads, ask the object for what the caller needs (`queue.isEmpty()`) instead of handing out the field.

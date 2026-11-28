@@ -1,0 +1,40 @@
+# `shallow-module`
+
+A caller needs to know more of a module than it can keep in mind, and the module hides less than it hands that caller.
+
+## What counts
+
+- For a module (a file, or a folder with everything below it) and a caller module outside it: the caller uses more than
+  `heldInMind` exports (default 7), and the module keeps fewer items hidden than that.
+- Hidden items are the module's top-level items and `private` or `#` members that nothing outside it references.
+- Counted once:
+  - A class and all its members.
+  - A forwarder and the function it forwards to.
+  - All of a module's plain data objects (tokens, dictionaries).
+- Not counted:
+  - Uses inside decorators.
+  - Uses only as types. Turn these on with `rules.shallow-module.types: true`.
+  - Reads of interface fields.
+- When a folder and a file inside it both fire for the same caller, only the folder is reported.
+
+## Why
+
+A deep module gives a lot of behaviour for a small interface. When a caller has to juggle a dozen of a module's
+functions, and the module keeps hardly anything to itself, the work has been pushed onto the caller: the module is
+an interface with little behind it.
+
+## The message
+
+```text
+error[shallow-module]: src/app uses 9 exports of src/store, which hides 2
+  --> src/store.ts:4:17
+   = note: uses: getTeam, getUser, listTeams, listUsers, removeTeam, removeUser, resetAll, setTeam, setUser
+   = note: hides: teams, users
+   = help: find the two or three operations src/app really needs and let src/store do the rest
+   = key: shallow-module:src/store<-src/app
+```
+
+## How to fix
+
+Look at what the caller does with the exports. Usually a few operations stand behind the many calls: move them into
+the module and export those instead.

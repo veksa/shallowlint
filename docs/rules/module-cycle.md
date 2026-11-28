@@ -1,0 +1,41 @@
+# `module-cycle`
+
+Two or more modules import each other at load time.
+
+## What counts
+
+- A module is a file without its extension and platform suffix (`ring.ios.ts` and `ring.android.ts` are one module),
+  or a folder through its `index` file.
+- Edges are value imports, `require`, side-effect imports and value re-exports. With `emitDecoratorMetadata`, an
+  import used only as a constructor parameter type is a value edge too, because the type is emitted.
+- `import type`, and value imports whose names are only used as types, are erased by the compiler and do not count.
+- A **lazy** edge is a dynamic `import()`, or an import whose names are used only inside functions. A cycle closed only
+  by lazy edges is a **warning**: nothing breaks at load time yet, but the modules still depend on each other.
+
+## Why
+
+A cycle makes the modules one unit: you can't understand, test or move one without the others. At load time it shows
+up as `undefined` imports, depending on which file loads first.
+
+## The message
+
+```text
+error[module-cycle]: 2 modules import each other: src/kinds, src/socket
+  --> src/kinds.ts:1:1
+   = note: src/kinds -> src/socket at src/kinds.ts:1 uses send
+   = note: src/socket -> src/kinds at src/socket.ts:1 uses KINDS
+   = help: cut src/kinds -> src/socket: 1 reference
+   = key: module-cycle:src/kinds+src/socket
+```
+
+One note per edge in the cycle, with the names it uses. The `help` line names the cheapest edge to cut: it carries
+the fewest references, and an edge up to an enclosing folder wins a tie. When a file imports its own folder's
+`index`, the message says which files to import directly instead.
+
+## How to fix
+
+- Move what both modules need into a third module that imports neither.
+- Turn the dependency around: pass the function or value in instead of importing it.
+- Inside a folder, import the sibling file rather than the folder's `index`.
+
+The key is the sorted list of modules, so it survives edits that don't change the cycle.
