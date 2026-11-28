@@ -120,3 +120,18 @@ describe('a workspace with project references', () => {
     expect(references(model, 'value')).toEqual(['packages/app/src/main.ts:4 read', 'packages/app/src/main.ts:4 write']);
   });
 });
+
+describe('a folder with a web config and a native config', () => {
+  it('reads the native files through their own config and skips a base config others extend', () => {
+    const workspace = discover(fixture('split'));
+    expect(workspace.projects.map((project) => [project.config, project.files])).toEqual([
+      ['tsconfig.json', ['src/app.ts', 'src/store.ts']],
+      ['tsconfig.native.json', ['src/store.native.ts']],
+    ]);
+    const model = buildModel(fixture('split'));
+    expect(model.references.map((reference) => `${reference.target} ${reference.platforms.join(',')}`).toSorted()).toEqual([
+      'src/store.native.ts:16 ios,android',
+      'src/store.ts:16 web',
+    ]);
+  });
+});

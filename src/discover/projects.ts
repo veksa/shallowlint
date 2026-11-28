@@ -53,6 +53,12 @@ export interface Workspace {
 }
 
 const CONFIG_NAMES = new Set(['tsconfig.json', 'jsconfig.json']);
+/** `tsconfig.native.json`, `tsconfig.app.json`: a second program over the same folder. */
+const OTHER_CONFIG = /^tsconfig\.[\w-]+\.json$/;
+
+function isConfigName(name: string): boolean {
+  return CONFIG_NAMES.has(name) || OTHER_CONFIG.test(name);
+}
 const SOURCE = /\.(?:[cm]?tsx?|[cm]?jsx?)$/;
 const DECLARATION = /\.d\.[cm]?ts$|\.d\.[^/]+\.ts$/;
 const GENERATED_PATH = /(?:^|\/)(?:__generated__|generated|\.generated)(?:\/|$)|\.(?:generated|gen)\.[cm]?[jt]sx?$/;
@@ -187,23 +193,46 @@ export function visibleOn(file: string, platform: Platform): boolean {
   return suffix === platform;
 }
 
-export function discover(root: string): Workspace {
+export interface DiscoverOptions {
+  /** Paths, relative to the root, that are not read at all: neither configs nor sources. */
+  readonly exclude?: (file: string) => boolean;
+  /** Paths treated as generated: read by the compiler, left out of the model. */
+  readonly generated?: (file: string) => boolean;
+}
+
+export function discover(root: string, options: DiscoverOptions = {}): Workspace {
+  const excluded = options.exclude ?? (() => false);
+  const configGenerated = options.generated ?? (() => false);
   const repository = listFiles(root);
   const packages = readPackages(repository);
   const diagnostics: string[] = [];
 
   const queue = repository.files
-    .filter((file) => CONFIG_NAMES.has(path.posix.basename(file)))
+    .filter((file) => isConfigName(path.posix.basename(file)) && !excluded(file))
     .map((file) => path.join(repository.root, file));
   const configs = new Map<string, ParsedConfig>();
   while (queue.length > 0) {
     const configPath = path.resolve(queue.shift() ?? '');
     if (configs.has(configPath)) continue;
     const relative = relativeTo(repository.root, configPath);
-    if (!isInside(relative)) continue;
+    if (!isInside(relative) || excluded(relative)) continue;
     const config = parseConfig(configPath);
     configs.set(configPath, config);
     for (const reference of config.parsed?.projectReferences ?? []) queue.push(referencedConfig(reference));
+  }
+  // A config others extend is a base, not a program: `tsconfig.base.json` with no `include` would claim every file.
+  const bases = new Set<string>();
+  for (const config of configs.values()) {
+    const raw: unknown = config.parsed?.raw;
+    const extended = typeof raw === 'object' && raw !== null ? (raw as { extends?: unknown }).extends : undefined;
+    for (const entry of Array.isArray(extended) ? extended : [extended]) {
+      if (typeof entry !== 'string' || !entry.startsWith('.')) continue;
+      const target = path.resolve(path.dirname(config.configPath), entry);
+      bases.add(target.endsWith('.json') ? target : `${target}.json`);
+    }
+  }
+  for (const base of bases) {
+    if (!CONFIG_NAMES.has(path.basename(base))) configs.delete(base);
   }
 
   const generated = new Map<string, string>();
@@ -224,8 +253,8 @@ export function discover(root: string): Workspace {
     const sources: string[] = [];
     for (const fileName of config.parsed.fileNames) {
       const file = relativeTo(repository.root, path.resolve(fileName));
-      if (!isInside(file) || !SOURCE.test(file) || file.split('/').includes('node_modules')) continue;
-      const reason = generatedByPath(file);
+      if (!isInside(file) || !SOURCE.test(file) || file.split('/').includes('node_modules') || excluded(file)) continue;
+      const reason = generatedByPath(file) ?? (configGenerated(file) ? 'config' : null);
       if (reason) {
         if (!DECLARATION.test(file)) generated.set(file, reason);
         continue;
