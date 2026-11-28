@@ -844,7 +844,7 @@ class Walker {
     if (callee?.type !== 'Identifier' || callee['name'] !== 'require' || !argument) return;
     const specifier = stringValue(this.text, argument);
     if (specifier === null) return;
-    this.requires.push({ specifier, kind: 'require', reexport: false, names: [], position: argument.start });
+    this.requires.push({ specifier, kind: 'require', reexport: false, names: [], bindings: [], position: argument.start });
   }
 }
 
@@ -883,6 +883,7 @@ function imports(
       kind,
       reexport: false,
       names: entries.filter((entry) => !entry.isType).map((entry) => entry.localName?.value ?? '').filter(Boolean),
+      bindings: entries.map((entry) => entry.localName?.value ?? '').filter(Boolean),
       position: statement.moduleRequest.start,
     });
   }
@@ -894,7 +895,7 @@ function imports(
       if (existing) existing.types.push(entry.isType);
       else reexports.set(`${entry.moduleRequest.start}`, { position: entry.moduleRequest.start, types: [entry.isType] });
       if (!existing) {
-        facts.push({ specifier: entry.moduleRequest.value, kind: 'value', reexport: true, names: [], position: entry.moduleRequest.start });
+        facts.push({ specifier: entry.moduleRequest.value, kind: 'value', reexport: true, names: [], bindings: [], position: entry.moduleRequest.start });
       }
     }
   }
@@ -907,7 +908,7 @@ function imports(
   for (const dynamic of module.dynamicImports) {
     const specifier = stringValue(text, dynamic.moduleRequest);
     if (specifier !== null) {
-      facts.push({ specifier, kind: 'dynamic', reexport: false, names: [], position: dynamic.moduleRequest.start });
+      facts.push({ specifier, kind: 'dynamic', reexport: false, names: [], bindings: [], position: dynamic.moduleRequest.start });
     }
   }
   return facts;

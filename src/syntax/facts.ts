@@ -15,6 +15,8 @@ export interface ImportFact {
   readonly reexport: boolean;
   /** Local names bound by a value import, for telling later whether they are used only as types. */
   readonly names: readonly string[];
+  /** Every local name the import binds, value or type: `Foo` in `import Foo from`, `B` in `import { A as B }`. */
+  readonly bindings: readonly string[];
   readonly position: number;
 }
 

@@ -24,6 +24,10 @@ function platformOptions(options: ts.CompilerOptions, platform: Platform): ts.Co
   return result;
 }
 
+const DECLARATION = /\.d\.[cm]?ts$|\.d\.[^/]+\.ts$/;
+/** A specifier that ends in an extension the compiler does not load: `./logo.svg`, `./styles.css`. */
+const ASSET = /\.(?!(?:[cm]?[jt]sx?|json)$)[a-z0-9]+$/i;
+
 function packageName(specifier: string): string | null {
   if (specifier.startsWith('.') || specifier.startsWith('/') || specifier.startsWith('#')) return null;
   const [first, second] = specifier.split('/');
@@ -176,8 +180,11 @@ class StradaProject implements SemanticProject {
       }
       if (resolved) {
         const inRepository = this.repositoryFile(resolved);
-        if (inRepository !== null && !/\.d\.[cm]?ts$/.test(inRepository)) return { kind: 'file', file: inRepository };
+        if (inRepository !== null && !DECLARATION.test(inRepository)) return { kind: 'file', file: inRepository };
+        const name = packageName(specifier);
+        return name ? { kind: 'package', name } : { kind: 'declaration' };
       }
+      if (ASSET.test(specifier)) return { kind: 'asset' };
       const name = packageName(specifier);
       if (name) return { kind: 'package', name };
       return { kind: 'unresolved' };

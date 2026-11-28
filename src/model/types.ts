@@ -85,6 +85,7 @@ export interface Model {
   readonly imports: readonly ImportEdge[];
   /** Files left out as generated, with the reason. */
   readonly generated: Readonly<Record<string, string>>;
-  readonly unresolvedImports: number;
+  /** Imports no platform could resolve, as `file: specifier`. */
+  readonly unresolvedImports: readonly string[];
   readonly diagnostics: readonly string[];
 }

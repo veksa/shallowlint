@@ -83,7 +83,7 @@ describe('a single project', () => {
   it('keeps references to locals out', () => {
     const keys = new Set(model.items.map((item) => item.key));
     expect(model.references.every((reference) => keys.has(reference.target))).toBe(true);
-    expect(model.unresolvedImports).toBe(0);
+    expect(model.unresolvedImports).toEqual([]);
     expect(model.diagnostics).toEqual([]);
   });
 });

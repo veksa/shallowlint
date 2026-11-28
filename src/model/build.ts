@@ -112,9 +112,11 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
     }
   }
 
+  const itemNames = new Set([...items.values()].map((item) => item.name));
   const references = new Map<string, Reference & { platforms: Platform[] }>();
   const imports = new Map<string, ImportEdge & { platforms: Platform[] }>();
-  let unresolvedImports = 0;
+  const unresolvedImports = new Set<string>();
+  const resolvedSomewhere = new Set<string>();
 
   for (const project of workspace.projects) {
     const owned = project.files.filter((file) => files.has(file));
@@ -127,11 +129,14 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
         if (!entry) continue;
         const { facts, module } = entry;
 
+        // Only a name some item has, or a name an import binds, can lead to an item: the rest are locals and globals.
+        const bound = new Set(facts.imports.flatMap((fact) => fact.bindings));
+        const candidates = facts.references.filter((reference) => itemNames.has(reference.name) || bound.has(reference.name));
         const targets = semantic.resolve(
           file,
-          facts.references.map((reference) => reference.position),
+          candidates.map((reference) => reference.position),
         );
-        facts.references.forEach((reference, index) => {
+        candidates.forEach((reference, index) => {
           const target = targets[index];
           if (!target || !items.has(target)) return;
           const at = declKey(file, reference.position);
@@ -161,6 +166,8 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
         facts.imports.forEach((fact, index) => {
           const target = resolved[index];
           if (!target) return;
+          const where = `${file}: ${fact.specifier}`;
+          if (target.kind !== 'unresolved') resolvedSomewhere.add(where);
           let to: string;
           if (target.kind === 'file') {
             const targetEntry = files.get(target.file);
@@ -169,8 +176,10 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
             else to = moduleOf(target.file);
           } else if (target.kind === 'package') {
             to = `package:${target.name}`;
+          } else if (target.kind === 'declaration' || target.kind === 'asset') {
+            return;
           } else {
-            if (platform === project.platforms[0]) unresolvedImports++;
+            unresolvedImports.add(where);
             return;
           }
           if (to === module) return;
@@ -218,7 +227,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
     references: [...references.values()],
     imports: [...imports.values()],
     generated: Object.fromEntries(Object.entries(generated).toSorted(([a], [b]) => a.localeCompare(b))),
-    unresolvedImports,
+    unresolvedImports: [...unresolvedImports].filter((where) => !resolvedSomewhere.has(where)).toSorted(),
     diagnostics,
   };
 }

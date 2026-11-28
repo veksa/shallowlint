@@ -18,10 +18,15 @@ export function splitDeclKey(key: DeclKey): { file: string; position: number } {
   return { file: key.slice(0, colon), position: Number(key.slice(colon + 1)) };
 }
 
-/** Where an import specifier leads: a source file in the repository, a package outside it, or nowhere. */
+/**
+ * Where an import specifier leads: a source file in the repository, a
+ * package outside it, a file that is not source (a declaration file such as
+ * a committed generated client, or an asset: `.svg`, `.css`), or nowhere.
+ */
 export type ModuleTarget =
   | { readonly kind: 'file'; readonly file: string }
   | { readonly kind: 'package'; readonly name: string }
+  | { readonly kind: 'declaration' | 'asset' }
   | { readonly kind: 'unresolved' };
 
 export interface SemanticProject extends Disposable {
