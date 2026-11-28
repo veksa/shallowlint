@@ -111,6 +111,23 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
     behind a narrow interface? Fix the leaks of one type together, not one at a time.
 ```
 
+`npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from
+[docs/rules](docs/rules).
+
+### A gate for Claude Code
+
+`npx shallowlint init --claude` adds two hooks to `.claude/settings.json`, keeping what is already there:
+
+- `SessionStart` runs `shallowlint hook session-start`. It records where the session began: a snapshot of the working
+  tree, including uncommitted changes, and a hash of the config and the baseline. The record goes under
+  `.git/shallowlint/sessions/`.
+- `Stop` runs `shallowlint hook stop`. It checks the tree against that snapshot, the same way `--base` does. It
+  blocks the agent from stopping while there are findings that are new or worse since the session began. It also
+  blocks when the session changed the config or the baseline, because only a person moves the gate.
+
+The same set of findings blocks once. After that the hook only reports, so a gate the agent cannot satisfy does not
+loop. Problems in the hook itself never fail the session: no git repository, a broken config, a check that cannot run.
+
 ## Inspired by
 
 - **John Ousterhout, [*A Philosophy of Software Design*](https://web.stanford.edu/~ouster/cgi-bin/book.php).** Deep

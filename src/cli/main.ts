@@ -4,20 +4,23 @@
  * repository — projects, modules and how many items, references and imports
  * each holds.
  */
-import { existsSync } from 'node:fs';
+import { existsSync, realpathSync } from 'node:fs';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 
+import { gateHash, startSession, stopSession, type HookInput } from '../agents/gate.js';
+import { AGENTS_BLOCK, explain } from '../agents/guide.js';
+import { initClaude } from '../agents/init.js';
 import { ConfigError, globMatcher, loadConfig, type Config } from '../config/config.js';
 import { discover, type DiscoverOptions, type Workspace } from '../discover/projects.js';
 import { loadModel } from '../model/cache.js';
 import type { Model } from '../model/types.js';
-import { BASELINE_FILE, ratchet, RatchetError } from '../ratchet/index.js';
+import { BASELINE_FILE, ratchet, RatchetError, type Ratchet } from '../ratchet/index.js';
 import { formatGithub } from '../report/github.js';
 import { formatSarif } from '../report/sarif.js';
 import { formatComparison } from '../report/text.js';
 import type { Finding } from '../rules/finding.js';
-import { runRules } from '../rules/index.js';
+import { RULES, runRules } from '../rules/index.js';
 import { stradaBackend } from '../semantic/strada/index.js';
 import { version } from '../version.js';
 
@@ -26,6 +29,10 @@ const HELP = `shallowlint ${version}
 Usage:
   shallowlint [check] [path] [options]     check the repository at path
   shallowlint model [path] [--json]        print the model of the repository at path
+  shallowlint explain <rule>               print the docs of a rule
+  shallowlint agents-md                    print the block for AGENTS.md or CLAUDE.md
+  shallowlint init --claude [path]         add the gate's hooks to .claude/settings.json
+  shallowlint hook session-start|stop      the gate itself, run by Claude Code hooks (JSON on stdin)
 
 A check fails on an error that is not in the baseline (${BASELINE_FILE} at the repository root, used when it
 exists) or is worse than recorded there.
@@ -41,6 +48,7 @@ Options:
   --shrink            drop stale keys and lower improved metrics in the baseline, never add any; then check
   --base <rev>        compare with the findings of a git revision instead of the baseline file
   --no-cache          build the model afresh and do not store it
+  --claude            init: write Claude Code hooks
   -h, --help          show this help
   -v, --version       show the version
 `;
@@ -48,6 +56,8 @@ Options:
 export interface Io {
   readonly out: (text: string) => void;
   readonly err: (text: string) => void;
+  /** Standard input, read once: what Claude Code passes to a hook. */
+  readonly input?: () => string;
 }
 
 function describeModel(model: Model, seconds: number, fromCache: boolean): string {
@@ -123,6 +133,7 @@ export function main(argv: readonly string[], io: Io): number {
         shrink: { type: 'boolean' },
         base: { type: 'string' },
         'no-cache': { type: 'boolean' },
+        claude: { type: 'boolean' },
         help: { type: 'boolean', short: 'h' },
         version: { type: 'boolean', short: 'v' },
       },
@@ -140,8 +151,22 @@ export function main(argv: readonly string[], io: Io): number {
     io.out(HELP);
     return 0;
   }
-  const explicit = positionals[0] === 'check' || positionals[0] === 'model';
+  const explicit = COMMANDS.has(positionals[0] ?? '');
   const command = explicit ? positionals[0] : 'check';
+  if (command === 'agents-md') {
+    io.out(AGENTS_BLOCK);
+    return 0;
+  }
+  if (command === 'explain') {
+    const docs = explain(positionals[1] ?? '');
+    if (docs === null || positionals.length > 2) {
+      io.err(`explain one rule: ${RULES.join(', ')}\n`);
+      return 2;
+    }
+    io.out(docs);
+    return 0;
+  }
+  if (command === 'hook') return hook(positionals[1], positionals[2], io);
   const [target, ...rest] = explicit ? positionals.slice(1) : positionals;
   if (rest.length > 0) {
     io.err(`unexpected arguments: ${rest.join(' ')}\n\n${HELP}`);
@@ -160,6 +185,19 @@ export function main(argv: readonly string[], io: Io): number {
     if (!(error instanceof ConfigError)) throw error;
     io.err(`config error: ${error.message}\n`);
     return 2;
+  }
+  if (command === 'init') {
+    if (!values.claude) {
+      io.err('init needs a target: --claude\n');
+      return 2;
+    }
+    const added = initClaude(root);
+    io.out(
+      added.length > 0
+        ? `shallowlint: added ${added.join(' and ')} hooks to .claude/settings.json\n`
+        : 'shallowlint: the hooks are already in .claude/settings.json\n',
+    );
+    return 0;
   }
   if (command === 'model') {
     const workspace = discoverOrFail(root, config, io);
@@ -180,31 +218,13 @@ export function main(argv: readonly string[], io: Io): number {
     return 2;
   }
 
-  const workspace = discoverOrFail(root, config, io);
-  if (!workspace) return 2;
-  const analyse = (cache: boolean, folder: string): Finding[] => {
-    const found = folder === root ? workspace : discover(folder, discoverOptions(config));
-    if (found.projects.length === 0) return [];
-    return runRules(loadModel(found, stradaBackend, { cache }).model, config);
-  };
-  const findings = analyse(!values['no-cache'], root);
-
-  let result;
-  try {
-    result = ratchet(findings, {
-      root,
-      workspaceRoot: workspace.root,
-      file: values.baseline,
-      base: values.base,
-      action: values['update-baseline'] ? 'update' : values.shrink ? 'shrink' : 'check',
-      settings: config,
-      analyseAt: (folder) => analyse(false, folder),
-    });
-  } catch (error) {
-    if (!(error instanceof RatchetError)) throw error;
-    io.err(`${error.message}\n`);
-    return 2;
-  }
+  const result = checkFolder(root, config, io, {
+    cache: !values['no-cache'],
+    file: values.baseline,
+    base: values.base,
+    action: values['update-baseline'] ? 'update' : values.shrink ? 'shrink' : 'check',
+  });
+  if (typeof result === 'number') return result;
   const { comparison, baselined } = result;
   if (result.notice) io.err(`shallowlint: ${result.notice}\n`);
   if (format === 'json') {
@@ -220,6 +240,80 @@ export function main(argv: readonly string[], io: Io): number {
 }
 
 const FORMATS = new Set(['text', 'json', 'sarif', 'github']);
+const COMMANDS = new Set(['check', 'model', 'explain', 'agents-md', 'init', 'hook']);
+
+/**
+ * `hook session-start|stop [path]`: the agent gate. A hook never fails the session: problems go to stderr and the
+ * exit code is 0; a block is Claude Code's JSON on stdout.
+ */
+function hook(event: string | undefined, target: string | undefined, io: Io): number {
+  if (event !== 'session-start' && event !== 'stop') {
+    io.err('hook needs an event: session-start or stop\n');
+    return 2;
+  }
+  let input: HookInput = {};
+  try {
+    const text = io.input?.() ?? '';
+    if (text.trim()) input = JSON.parse(text) as HookInput;
+  } catch {
+    // Not JSON: run with the defaults.
+  }
+  const root = path.resolve(target ?? input.cwd ?? '.');
+  if (!existsSync(root)) return 0;
+  let config: Config;
+  try {
+    config = loadConfig(root).config;
+  } catch (error) {
+    if (!(error instanceof ConfigError)) throw error;
+    io.err(`shallowlint: config error: ${error.message}\n`);
+    return 0;
+  }
+  const gate = gateHash(config, path.join(realpathSync(root), BASELINE_FILE));
+  if (event === 'session-start') {
+    startSession(root, input, gate);
+    return 0;
+  }
+  const quiet: Io = { out: () => undefined, err: (text) => io.err(text) };
+  const output = stopSession(root, input, gate, (start) =>
+    checkFolder(root, config, quiet, { cache: true, base: start, action: 'check' }),
+  );
+  if (output !== null) io.out(`${JSON.stringify(output)}\n`);
+  return 0;
+}
+
+export interface CheckOptions {
+  readonly cache: boolean;
+  readonly file?: string | undefined;
+  readonly base?: string | undefined;
+  readonly action: 'check' | 'update' | 'shrink';
+}
+
+/** Runs the rules on `root` and compares them with the baseline or a revision; an exit code when it cannot. */
+export function checkFolder(root: string, config: Config, io: Io, options: CheckOptions): Ratchet | number {
+  const workspace = discoverOrFail(root, config, io);
+  if (!workspace) return 2;
+  const analyse = (cache: boolean, folder: string): Finding[] => {
+    const found = folder === root ? workspace : discover(folder, discoverOptions(config));
+    if (found.projects.length === 0) return [];
+    return runRules(loadModel(found, stradaBackend, { cache }).model, config);
+  };
+  const findings = analyse(options.cache, root);
+  try {
+    return ratchet(findings, {
+      root,
+      workspaceRoot: workspace.root,
+      file: options.file,
+      base: options.base,
+      action: options.action,
+      settings: config,
+      analyseAt: (folder) => analyse(false, folder),
+    });
+  } catch (error) {
+    if (!(error instanceof RatchetError)) throw error;
+    io.err(`${error.message}\n`);
+    return 2;
+  }
+}
 
 function discoverOptions(config: Config): DiscoverOptions {
   return { exclude: globMatcher(config.exclude), generated: globMatcher(config.generated) };

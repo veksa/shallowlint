@@ -9,7 +9,7 @@ import type { Finding } from '../rules/finding.js';
 import { findingsAt } from './base.js';
 import { BASELINE_FILE, baselineOf, compare, failing, RatchetError, useBaseline, type Baseline, type Comparison } from './baseline.js';
 
-export { BASELINE_FILE, RatchetError } from './baseline.js';
+export { BASELINE_FILE, failing, RatchetError } from './baseline.js';
 export type { Comparison, Judged, Status } from './baseline.js';
 
 export interface RatchetOptions {
