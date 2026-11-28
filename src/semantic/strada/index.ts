@@ -9,7 +9,14 @@ import path from 'node:path';
 import ts from '@typescript/typescript6';
 
 import type { Platform, Project } from '../../discover/projects.js';
-import { declKey, type DeclKey, type ModuleTarget, type SemanticBackend, type SemanticProject } from '../backend.js';
+import {
+  declKey,
+  type DeclKey,
+  type ModuleTarget,
+  type SemanticBackend,
+  type SemanticProject,
+  type SemanticWorkspace,
+} from '../backend.js';
 
 /** Metro and the React Native TypeScript config resolve `.ios.ts`, then `.native.ts`, then `.ts`; the web build `.web.ts`, then `.ts`. */
 function platformOptions(options: ts.CompilerOptions, platform: Platform): ts.CompilerOptions {
@@ -45,11 +52,13 @@ class StradaProject implements SemanticProject {
     project: Project,
     private readonly root: string,
     platform: Platform,
+    sourceFiles: Map<string, ts.SourceFile>,
   ) {
     const options = platformOptions(project.options, platform);
     const host = ts.createCompilerHost(options, true) as ts.CompilerHost & {
       useSourceOfProjectReferenceRedirect(): boolean;
     };
+    shareSourceFiles(host, options, sourceFiles);
     // Referenced projects are read from their sources, not from build output that may not exist.
     host.useSourceOfProjectReferenceRedirect = () => true;
     this.program = ts.createProgram({
@@ -192,7 +201,42 @@ class StradaProject implements SemanticProject {
   }
 }
 
+/**
+ * The programs of one build share their parsed and bound source files, as the language service's document registry
+ * does: the same `@types`, `lib.*.d.ts` and sources are read by every project and platform. A file is shared only
+ * between programs that parse it alike — the language version, the module format and the options that decide whether
+ * it is a module.
+ */
+function shareSourceFiles(host: ts.CompilerHost, options: ts.CompilerOptions, sourceFiles: Map<string, ts.SourceFile>): void {
+  const read = host.getSourceFile.bind(host);
+  const parsing = `${options.jsx ?? ''}|${options.moduleDetection ?? ''}`;
+  host.getSourceFile = (fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile) => {
+    const settings =
+      typeof languageVersionOrOptions === 'object' ? languageVersionOrOptions : { languageVersion: languageVersionOrOptions };
+    const key = `${fileName}|${settings.languageVersion}|${settings.impliedNodeFormat ?? ''}|${settings.jsDocParsingMode ?? ''}|${parsing}`;
+    const shared = shouldCreateNewSourceFile ? undefined : sourceFiles.get(key);
+    if (shared) return shared;
+    const sourceFile = read(fileName, languageVersionOrOptions, onError, shouldCreateNewSourceFile);
+    if (sourceFile) sourceFiles.set(key, sourceFile);
+    return sourceFile;
+  };
+}
+
+class StradaWorkspace implements SemanticWorkspace {
+  private readonly sourceFiles = new Map<string, ts.SourceFile>();
+
+  constructor(private readonly root: string) {}
+
+  openProject(project: Project, platform: Platform): SemanticProject {
+    return new StradaProject(project, this.root, platform, this.sourceFiles);
+  }
+
+  [Symbol.dispose](): void {
+    this.sourceFiles.clear();
+  }
+}
+
 export const stradaBackend: SemanticBackend = {
   name: `typescript ${ts.version}`,
-  openProject: (project, root, platform) => new StradaProject(project, root, platform),
+  openWorkspace: (root) => new StradaWorkspace(root),
 };

@@ -43,7 +43,12 @@ export interface SemanticProject extends Disposable {
   resolveImports(file: string, imports: readonly { specifier: string; position: number }[]): readonly ModuleTarget[];
 }
 
+/** One model build: what the programs of a repository can share — parsed declaration files, `lib.*.d.ts`. */
+export interface SemanticWorkspace extends Disposable {
+  openProject(project: Project, platform: Platform): SemanticProject;
+}
+
 export interface SemanticBackend {
   readonly name: string;
-  openProject(project: Project, root: string, platform: Platform): SemanticProject;
+  openWorkspace(root: string): SemanticWorkspace;
 }

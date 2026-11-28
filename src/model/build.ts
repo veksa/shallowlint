@@ -135,12 +135,13 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
   const unresolvedImports = new Set<string>();
   const resolvedSomewhere = new Set<string>();
 
+  using session = backend.openWorkspace(workspace.root);
   for (const project of workspace.projects) {
     const owned = project.files.filter((file) => files.has(file));
     if (owned.length === 0) continue;
     for (const platform of project.platforms) {
       if (!owned.some((file) => visibleOn(file, platform))) continue;
-      using semantic = backend.openProject(project, workspace.root, platform);
+      using semantic = session.openProject(project, platform);
       for (const file of owned) {
         if (!visibleOn(file, platform)) continue;
         const entry = files.get(file);
