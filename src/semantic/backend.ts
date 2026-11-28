@@ -45,7 +45,11 @@ export interface SemanticProject extends Disposable {
 
 /** One model build: what the programs of a repository can share — parsed declaration files, `lib.*.d.ts`. */
 export interface SemanticWorkspace extends Disposable {
-  openProject(project: Project, platform: Platform): SemanticProject;
+  /**
+   * `files`: the files, relative to the root, that will be asked about. The program may leave out the rest of the
+   * project — what they import is still read, and so is everything that declares global names.
+   */
+  openProject(project: Project, platform: Platform, files?: readonly string[]): SemanticProject;
 }
 
 export interface SemanticBackend {

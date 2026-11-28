@@ -56,6 +56,7 @@ class StradaProject implements SemanticProject {
     platform: Platform,
     sourceFiles: Map<string, ts.SourceFile>,
     private readonly packages: ReadonlyMap<string, string>,
+    rootNames: readonly string[],
   ) {
     const options = platformOptions(project.options, platform);
     const host = ts.createCompilerHost(options, true) as ts.CompilerHost & {
@@ -78,7 +79,7 @@ class StradaProject implements SemanticProject {
     // Referenced projects are read from their sources, not from build output that may not exist.
     host.useSourceOfProjectReferenceRedirect = () => true;
     this.program = ts.createProgram({
-      rootNames: project.programFiles,
+      rootNames,
       options,
       host,
       projectReferences: project.projectReferences,
@@ -257,20 +258,55 @@ function shareSourceFiles(host: ts.CompilerHost, options: ts.CompilerOptions, so
   };
 }
 
+/** A line that makes a file a module: an import or export statement, not `import(…)`. */
+const MODULE_SYNTAX = /^[ \t]*(?:import[ \t]*[\w{*"']|export\b)/m;
+const AUGMENTATION = /\bdeclare\s+(?:global|module)\b/;
+
 class StradaWorkspace implements SemanticWorkspace {
   private readonly sourceFiles = new Map<string, ts.SourceFile>();
+  /** By file name: whether a program file declares global names, so that every program must have it. */
+  private readonly global = new Map<string, boolean>();
 
   constructor(
     private readonly root: string,
     private readonly packages: ReadonlyMap<string, string>,
   ) {}
 
-  openProject(project: Project, platform: Platform): SemanticProject {
-    return new StradaProject(project, this.root, platform, this.sourceFiles, this.packages);
+  openProject(project: Project, platform: Platform, files?: readonly string[]): SemanticProject {
+    const rootNames = files ? this.rootsFor(project, files) : project.programFiles;
+    return new StradaProject(project, this.root, platform, this.sourceFiles, this.packages, rootNames);
+  }
+
+  /**
+   * The asked files and every program file that declares global names: declaration files, scripts, `declare global`
+   * and `declare module` augmentations. What the asked files import comes in through their imports, so a project whose
+   * config takes in the whole repository builds a program of its own files' reach, not of the repository.
+   */
+  private rootsFor(project: Project, files: readonly string[]): string[] {
+    const roots = new Set(files.map((file) => path.join(this.root, file)));
+    for (const fileName of project.programFiles) {
+      if (!roots.has(fileName) && this.declaresGlobals(fileName)) roots.add(fileName);
+    }
+    return [...roots];
+  }
+
+  private declaresGlobals(fileName: string): boolean {
+    let known = this.global.get(fileName);
+    if (known === undefined) {
+      if (DECLARATION.test(fileName)) known = true;
+      else {
+        const text = ts.sys.readFile(fileName);
+        // Unreadable is unknown: keep it.
+        known = text === undefined || !MODULE_SYNTAX.test(text) || AUGMENTATION.test(text);
+      }
+      this.global.set(fileName, known);
+    }
+    return known;
   }
 
   [Symbol.dispose](): void {
     this.sourceFiles.clear();
+    this.global.clear();
   }
 }
 

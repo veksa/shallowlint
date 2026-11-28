@@ -140,8 +140,9 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
     const owned = project.files.filter((file) => files.has(file));
     if (owned.length === 0) continue;
     for (const platform of project.platforms) {
-      if (!owned.some((file) => visibleOn(file, platform))) continue;
-      using semantic = session.openProject(project, platform);
+      const visible = owned.filter((file) => visibleOn(file, platform));
+      if (visible.length === 0) continue;
+      using semantic = session.openProject(project, platform, visible);
       for (const file of owned) {
         if (!visibleOn(file, platform)) continue;
         const entry = files.get(file);

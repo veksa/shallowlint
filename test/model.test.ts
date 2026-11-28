@@ -139,6 +139,18 @@ describe('a monorepo whose packages node_modules does not link', () => {
   });
 });
 
+describe('a project whose config takes in the whole repository', () => {
+  it('builds its program from its own files and still sees the global names others declare', () => {
+    const workspace = discover(fixture('wide-config'));
+    expect(workspace.projects.map((project) => [project.config, project.files])).toEqual([
+      ['apps/api/tsconfig.json', ['apps/api/src/main.ts']],
+      ['tsconfig.json', ['src/env.ts']],
+    ]);
+    const model = buildModel(fixture('wide-config'), { workspace });
+    expect(references(model, 'mode')).toEqual(['apps/api/src/main.ts:1 read']);
+  });
+});
+
 describe('a folder with a web config and a native config', () => {
   it('reads the native files through their own config and skips a base config others extend', () => {
     const workspace = discover(fixture('split'));
