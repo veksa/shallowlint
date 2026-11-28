@@ -263,6 +263,10 @@ describe('forwarders', () => {
         'export const pick = Platform.select({ ios: 1, android: 2 });',
         'export const alias = limit;',
         'export const box = createBox(load());',
+        'export const keyOf = (id: string) => `key-${id}`;',
+        'export const claimOf = (id: string) => `${keyOf(id)}-claim`;',
+        'export const built = (id: string) => { return `key-${id}`; };',
+        'export const wrap = (id: string) => format(id);',
       ].join('\n'),
     );
     expect(facts.items.map((item) => [item.name, item.constant])).toEqual([
@@ -281,6 +285,10 @@ describe('forwarders', () => {
       ['pick', true],
       ['alias', false],
       ['box', false],
+      ['keyOf', true],
+      ['claimOf', true],
+      ['built', false],
+      ['wrap', false],
     ]);
   });
 

@@ -149,6 +149,7 @@ describe('test files', () => {
       'src/a.e2e-spec.ts',
       'src/a.e2e.ts',
       'src/intent.eval.ts',
+      'src/_helpers/fakeTables.testing.ts',
       'src/Button.stories.tsx',
     ];
     const code = ['src/release.latest.ts', 'src/contest.ts', 'src/testing.ts', 'src/evaluate.ts', 'src/inspect.ts'];

@@ -210,8 +210,15 @@ function isConstantValue(node: Node, depth = 0, operand = false): boolean {
         args.every((argument) => nested(argument, true))
       );
     }
-    case 'TemplateLiteral':
-      return children(value, 'expressions').length === 0;
+    case 'TemplateLiteral': {
+      const expressions = children(value, 'expressions');
+      return expressions.length === 0 || (operand && expressions.every((expression) => nested(expression, true)));
+    }
+    case 'ArrowFunctionExpression': {
+      // A key or code builder — `(id) => \`code-${id}\`` — is a naming table with a slot, not behaviour.
+      const body = unwrap(child(value, 'body'));
+      return depth === 0 && value['expression'] === true && body?.type === 'TemplateLiteral' && nested(body, true);
+    }
     case 'UnaryExpression':
       return nested(child(value, 'argument'), true);
     case 'BinaryExpression':

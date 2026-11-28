@@ -11,7 +11,8 @@ A caller needs to know more of a module than it can keep in mind, and the module
   - A class and all its members.
   - A forwarder and the function it forwards to.
   - All of a module's constants and plain data objects: limits, patterns, lists and sets of literals, sizes worked
-    out from other constants (`spacing * 3`, `length(720)`), tokens, dictionaries.
+    out from other constants (`spacing * 3`, `length(720)`), tokens, dictionaries, and key or code builders that
+    only fill a template (`(id) => \`code-${id}\``).
   - All the items the caller only passes on — call arguments, array elements, object values — without calling or
     looking into them: a root epic that hands twenty epics to `combineEpics`, a list of routes or handlers.
   - All the components that the caller only places in JSX (`<Row />`): a component kit is read like the
