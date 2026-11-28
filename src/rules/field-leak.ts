@@ -10,6 +10,7 @@ import type { Item, Reference } from '../model/types.js';
 import { show, type Finding, type Note, type Rule } from './finding.js';
 
 const MAX_PLACES = 8;
+const ERROR_PARENT = /(?:Error|Exception)$/;
 
 export const fieldLeak: Rule = ({ facts, config }) => {
   const settings = config.rules['field-leak'];
@@ -37,6 +38,9 @@ export const fieldLeak: Rule = ({ facts, config }) => {
       settings.reads &&
       owner.kind === 'class' &&
       !shape &&
+      // An error's fields are what it is thrown to tell; a `$` field is a stream made to be subscribed to.
+      !ERROR_PARENT.test(owner.extends ?? '') &&
+      !field.name.endsWith('$') &&
       field.kind === 'field' &&
       !field.static &&
       field.visibility === 'public';

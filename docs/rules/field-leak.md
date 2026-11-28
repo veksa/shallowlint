@@ -20,9 +20,14 @@ A module's state is changed, or an object's internals are read, from other modul
 - Not counted:
   - `protected` members.
   - References inside decorators.
-  - Tests, mocks and stories.
+  - Tests, mocks, stories, e2e and evals: `__tests__`, `__mocks__`, `__fixtures__`, `__e2e__`, `__testing__`,
+    `__evals__`, `test`, `tests`, `e2e` folders and `.test`, `.spec`, `.db-test`, `.e2e`, `.e2e-spec`, `.eval`,
+    `.stories` files.
   - Classes decorated as entities, DTOs or GraphQL types.
   - Reads of interfaces and other data shapes.
+  - Reads of the fields of a class that extends `…Error` or `…Exception` (`error.status`, `error.code`): they are
+    what the error is thrown to tell. Writes to them still count.
+  - Reads of a field whose name ends in `$` (`cache.connect$`): an observable stream made to be subscribed to.
 
 ## Why
 

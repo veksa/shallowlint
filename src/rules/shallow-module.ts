@@ -45,7 +45,7 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
     return chain;
   };
 
-  /** subtree → caller module → used items, by module and name so platform variants are one item. */
+  /** subtree → caller module → used items, by name: same-named items of the subtree's files are one. */
   const used = new Map<string, Map<string, Map<string, Use>>>();
   /** Items reached from outside each subtree, by anyone. */
   const reached = new Map<string, Set<string>>();
@@ -71,11 +71,19 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
       const end = endOf(top);
       // Constants and plain data objects — limits, theme tokens, dictionaries — are one lookup table to the caller.
       const data = end.constant || isDataObject(end, facts.children.get(end.key) ?? []);
-      const id = data ? `${end.module}#data` : `${end.module}#${end.name}`;
+      // Same-named exports of several files in the subtree are one shape the caller learns once: platform variants
+      // (`files.ts`, `files.native.ts`), a folder of documents or plugins that each export `doc` and `meta`.
+      const id = data ? '#data' : end.name;
       const use = items.get(id);
-      const jsx = reference.jsx && end.key === top.key;
-      if (use) use.jsx &&= jsx;
-      else items.set(id, { item: end, jsx });
+      const direct = end.key === top.key && target.key === top.key;
+      const jsx = reference.jsx && direct;
+      const handedOver = reference.handedOver && direct;
+      if (use) {
+        use.jsx &&= jsx;
+        use.handedOver &&= handedOver;
+      } else {
+        items.set(id, { item: end, jsx, handedOver });
+      }
     }
   }
 
@@ -114,7 +122,7 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
       else covered.add(subtree);
 
       const names = [...items]
-        .map(([key, item]) => (key.endsWith('#data') ? 'constants and data' : key.endsWith('#components') ? 'components' : item.name))
+        .map(([key, item]) => (key === '#data' ? 'constants and data' : key === '#components' ? 'components' : key === '#handed' ? 'items passed on' : item.name))
         .toSorted();
       const hiddenNames = hidden.map((item) => item.name).toSorted();
       const list = (values: readonly string[]): string =>
@@ -148,15 +156,20 @@ interface Use {
   readonly item: Item;
   /** Every use by this caller is a JSX element. */
   jsx: boolean;
+  /** Every use by this caller only passes the item on: registering epics, routes, handlers. */
+  handedOver: boolean;
 }
 
 /**
  * The entries a caller has to keep in mind. Components it only places in JSX are one kit to it — like the tags of a
- * markup language — so they count once per module.
+ * markup language — so they count once. So do the items it only passes on, as a list of epics or routes is wired up
+ * without knowing what each one does.
  */
 function grouped(uses: ReadonlyMap<string, Use>): Map<string, Item> {
   const entries = new Map<string, Item>();
-  for (const [id, use] of uses) entries.set(use.jsx ? `${use.item.module}#components` : id, use.item);
+  for (const [id, use] of uses) {
+    entries.set(use.jsx ? '#components' : use.handedOver && id !== '#data' ? '#handed' : id, use.item);
+  }
   return entries;
 }
 

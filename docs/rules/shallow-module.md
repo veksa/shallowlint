@@ -10,11 +10,14 @@ A caller needs to know more of a module than it can keep in mind, and the module
 - Counted once:
   - A class and all its members.
   - A forwarder and the function it forwards to.
-  - All of a module's constants and plain data objects: limits, patterns, lists and sets of literals, tokens,
-    dictionaries.
-  - All of a module's components that the caller only places in JSX (`<Row />`): a component kit is read like the
+  - All of a module's constants and plain data objects: limits, patterns, lists and sets of literals, sizes worked
+    out from other constants (`spacing * 3`, `length(720)`), tokens, dictionaries.
+  - All the items the caller only passes on — call arguments, array elements, object values — without calling or
+    looking into them: a root epic that hands twenty epics to `combineEpics`, a list of routes or handlers.
+  - All the components that the caller only places in JSX (`<Row />`): a component kit is read like the
     tags of a markup language.
-  - The web and native variants of one item (`files.ts`, `files.native.ts`).
+  - Same-named exports of the files in a folder: the web and native variants of one item (`files.ts`,
+    `files.native.ts`), or a folder of documents or plugins that each export `doc` and `meta`.
 - Not counted:
   - Uses inside decorators.
   - Uses only as types. Turn these on with `rules.shallow-module.types: true`.
