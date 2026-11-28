@@ -1,3 +1,10 @@
 export type * from './syntax/facts.js';
 export { locate } from './syntax/facts.js';
 export { readFacts } from './syntax/walk.js';
+export type { Platform, Preset, Project, Workspace } from './discover/projects.js';
+export { discover } from './discover/projects.js';
+export type { DeclKey, ModuleTarget, SemanticBackend, SemanticProject } from './semantic/backend.js';
+export { stradaBackend } from './semantic/strada/index.js';
+export type * from './model/types.js';
+export { buildModel, moduleOf } from './model/build.js';
+export { loadModel } from './model/cache.js';
