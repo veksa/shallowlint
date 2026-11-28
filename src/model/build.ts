@@ -6,6 +6,8 @@
 import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
+import { setFlagsFromString } from 'node:v8';
+import { runInNewContext } from 'node:vm';
 
 import { discover, platformSuffix, visibleOn, type Platform, type Project, type Workspace } from '../discover/projects.js';
 import {
@@ -134,6 +136,19 @@ function specifierTail(specifier: string): string {
   return tail.replace(/\.(?:[cm]?[jt]sx?)$/, '');
 }
 
+/**
+ * One full collection once the compiler's programs are closed. Their syntax trees are gigabytes on a large repository,
+ * and V8 leaves them in place until its heap limit; the model and the rules would then be built on top of them.
+ */
+function collectGarbage(): void {
+  try {
+    setFlagsFromString('--expose-gc');
+    (runInNewContext('gc') as () => void)();
+  } catch {
+    // Without it the run only peaks higher.
+  }
+}
+
 export function buildModel(root: string, options: BuildOptions = {}): Model {
   return build(root, options).model;
 }
@@ -158,9 +173,9 @@ export function build(root: string, options: BuildOptions = {}): Build {
   };
 
   // The inputs every file depends on: a change to one invalidates every pass.
-  const key = createHash('sha256');
+  const inputs = createHash('sha256');
   const addKey = (label: string, text: string): void => {
-    key.update(label).update('\0').update(text).update('\0');
+    inputs.update(label).update('\0').update(text).update('\0');
   };
   addKey('version', version);
   addKey('backend', backend.name);
@@ -217,7 +232,7 @@ export function build(root: string, options: BuildOptions = {}): Build {
     addKey(`program ${file}`, hashText(readOptional(path.join(workspace.root, file))));
     globals.add(file);
   }
-  const stateKey = key.digest('hex');
+  const stateKey = inputs.digest('hex');
 
   const outsideHashes = new Map<string, string>();
   const hashOutside = (file: string): string => {
@@ -361,6 +376,7 @@ export function build(root: string, options: BuildOptions = {}): Build {
     }
     if (resolved > 0) semanticMemo = session.memo();
   }
+  if (resolved > 0) collectGarbage();
 
   for (const project of workspace.projects) {
     const owned = project.files.filter((file) => files.has(file));
