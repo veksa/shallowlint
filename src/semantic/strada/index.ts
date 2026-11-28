@@ -44,8 +44,8 @@ function packageName(specifier: string): string | null {
 }
 
 class StradaProject implements SemanticProject {
-  private readonly program: ts.Program;
-  private readonly checker: ts.TypeChecker;
+  private program: ts.Program;
+  private checker: ts.TypeChecker;
   /**
    * The identifiers of the file asked about last, by position. Only one is kept: a build asks about a file's names and
    * its imports one after the other, and a table for every file of a large program costs hundreds of megabytes.
@@ -53,7 +53,7 @@ class StradaProject implements SemanticProject {
   private lastTable: { readonly file: string; readonly table: Map<number, ts.Node> } | null = null;
   private readonly realpaths: Map<string, string | null>;
   /** The program wraps the host's `fileExists` to see referenced projects' outputs as their sources: resolve through it. */
-  private readonly host: ts.CompilerHost;
+  private host: ts.CompilerHost;
 
   constructor(
     project: Project,
@@ -69,6 +69,8 @@ class StradaProject implements SemanticProject {
     const host = ts.createCompilerHost(options, true) as ts.CompilerHost & {
       useSourceOfProjectReferenceRedirect(): boolean;
     };
+    // Doc comments are parsed only where they carry types (JavaScript files): the rest is never asked about.
+    host.jsDocParsingMode = ts.JSDocParsingMode.ParseForTypeInfo;
     shareSourceFiles(host, options, sourceFiles);
     files.attach(host);
     this.realpaths = files.repositoryFiles;
@@ -119,6 +121,11 @@ class StradaProject implements SemanticProject {
 
   [Symbol.dispose](): void {
     this.lastTable = null;
+    // Let go of the compiler at once: the caller's frame can keep a disposed project reachable until it returns,
+    // and with it every syntax tree and type of the program — gigabytes through the model and the rules.
+    this.program = undefined as never;
+    this.checker = undefined as never;
+    this.host = undefined as never;
   }
 
   private sourceFile(file: string): ts.SourceFile | undefined {
