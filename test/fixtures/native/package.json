@@ -1,0 +1,7 @@
+{
+  "name": "native",
+  "private": true,
+  "dependencies": {
+    "react-native": "*"
+  }
+}
