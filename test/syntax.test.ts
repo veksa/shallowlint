@@ -170,6 +170,22 @@ describe('references', () => {
     expect(local.map((reference) => reference.onLocal)).toEqual([true, true, false, true, false]);
   });
 
+  it('marks names that are only passed on', () => {
+    const source = 'combine(a, b);\nconst list = [a, ...b];\nconst map = { a, key: b };\na();\nb.c;\nconst d = a;';
+    const passed = readFacts('a.ts', source).references.filter((reference) => reference.name === 'a' || reference.name === 'b');
+    expect(passed.map((reference) => `${reference.name}:${reference.handedOver}`)).toEqual([
+      'a:true',
+      'b:true',
+      'a:true',
+      'b:true',
+      'a:true',
+      'b:true',
+      'a:false',
+      'b:false',
+      'a:false',
+    ]);
+  });
+
   it('attributes references to the innermost item', () => {
     const source = 'class A { m() { return b(); } }\nconst top = b();';
     const facts = readFacts('a.ts', source);
@@ -242,6 +258,11 @@ describe('forwarders', () => {
         'export let counter = 0;',
         'export const join = (a: string) => a;',
         'export const made = `${limit}`;',
+        'export const size = length(160);',
+        'export const gap = spacing * 3;',
+        'export const pick = Platform.select({ ios: 1, android: 2 });',
+        'export const alias = limit;',
+        'export const box = createBox(load());',
       ].join('\n'),
     );
     expect(facts.items.map((item) => [item.name, item.constant])).toEqual([
@@ -255,6 +276,11 @@ describe('forwarders', () => {
       ['counter', false],
       ['join', false],
       ['made', false],
+      ['size', true],
+      ['gap', true],
+      ['pick', true],
+      ['alias', false],
+      ['box', false],
     ]);
   });
 

@@ -3,7 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
 import { discover } from '../src/discover/projects.js';
-import { buildModel, moduleOf } from '../src/model/build.js';
+import { buildModel, isTestFile, moduleOf } from '../src/model/build.js';
 import type { Model } from '../src/model/types.js';
 
 const fixture = (name: string): string => fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url));
@@ -133,5 +133,26 @@ describe('a folder with a web config and a native config', () => {
       'src/store.native.ts:16 ios,android',
       'src/store.ts:16 web',
     ]);
+  });
+});
+
+describe('test files', () => {
+  it('knows tests, mocks, e2e, evals and stories by folder and suffix', () => {
+    const tests = [
+      'src/__tests__/a.ts',
+      'src/__e2e__/app.ts',
+      'src/billing/__testing__/world.ts',
+      'src/__evals__/intent.ts',
+      'test/a.ts',
+      'src/a.test.ts',
+      'src/a.db-test.ts',
+      'src/a.e2e-spec.ts',
+      'src/a.e2e.ts',
+      'src/intent.eval.ts',
+      'src/Button.stories.tsx',
+    ];
+    const code = ['src/release.latest.ts', 'src/contest.ts', 'src/testing.ts', 'src/evaluate.ts', 'src/inspect.ts'];
+    expect(tests.filter((file) => !isTestFile(file))).toEqual([]);
+    expect(code.filter((file) => isTestFile(file))).toEqual([]);
   });
 });

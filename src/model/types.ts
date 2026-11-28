@@ -42,6 +42,8 @@ export interface Item {
   readonly constructorLogic: boolean;
   /** A `const` holding a value fixed when written: a number, a pattern, a list or set of literals. */
   readonly constant: boolean;
+  /** The name of the class a class extends, `null` for none or an expression. */
+  readonly extends: string | null;
 }
 
 export interface Reference {
@@ -59,6 +61,8 @@ export interface Reference {
   readonly onLocal: boolean;
   /** Written as a JSX element: `<Row />`. */
   readonly jsx: boolean;
+  /** Only passed on — a call argument, an array element, an object value — not called or looked into. */
+  readonly handedOver: boolean;
   /** The platforms on which this reference resolves to `target`; `[null]` off React Native. */
   readonly platforms: readonly Platform[];
 }

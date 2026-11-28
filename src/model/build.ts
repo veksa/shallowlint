@@ -14,7 +14,8 @@ import { readFacts } from '../syntax/walk.js';
 import { version } from '../version.js';
 import type { ImportEdge, Item, Model, Module, ProjectSummary, Reference } from './types.js';
 
-const TEST_FILE = /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|tests?|e2e)\/|\.(?:test|spec|e2e-spec|stories)\.[cm]?[jt]sx?$/;
+const TEST_FILE =
+  /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|e2e)\/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|stories)\.[cm]?[jt]sx?$/;
 
 /** Tests, mocks and stories: they use a module's internals on purpose, so they are not callers for the rules. */
 export function isTestFile(file: string): boolean {
@@ -121,6 +122,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
         forwardsTo: null,
         constructorLogic: item.constructorLogic,
         constant: item.constant,
+        extends: item.extends,
       });
       if (item.forward !== null) forwards.set(key, declKey(file, item.forward));
     }
@@ -177,6 +179,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
             inDecorator: reference.inDecorator,
             onLocal: reference.onLocal,
             jsx: reference.jsx,
+            handedOver: reference.handedOver,
             platforms: [platform],
           });
           const created = references.get(id);

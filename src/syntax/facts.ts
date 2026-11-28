@@ -40,6 +40,8 @@ export interface ReferenceFact {
   readonly onLocal: boolean;
   /** Written as a JSX element: `<Row />`, `<parts.Row />`. */
   readonly jsx: boolean;
+  /** Only passed on — a call argument, an array element, an object value — not called or looked into. */
+  readonly handedOver: boolean;
   /** Start of the identifier that names the target. */
   readonly position: number;
   readonly name: string;
@@ -90,6 +92,8 @@ export interface ItemFact {
   readonly constructorLogic: boolean;
   /** A `const` holding a value fixed when written: `32_000`, `/^a+$/`, `['js', 'native'] as const`, `new Set(['md'])`. */
   readonly constant: boolean;
+  /** The name of the class a class extends, `null` for none or an expression. */
+  readonly extends: string | null;
 }
 
 export interface FileFacts {

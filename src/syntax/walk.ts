@@ -186,19 +186,36 @@ export function forwardOf(fn: Node | null): number | null {
 const CONSTANT_LITERALS = new Set(['Literal', 'StringLiteral', 'NumericLiteral', 'BooleanLiteral', 'BigIntLiteral', 'RegExpLiteral']);
 const CONSTANT_COLLECTIONS = new Set(['Set', 'Map']);
 
-/** A value fixed when written: literals, arithmetic over them, and arrays, objects, sets and maps of them. */
-function isConstantValue(node: Node, depth = 0): boolean {
+/**
+ * A value fixed when written: literals; arithmetic over them and over other names (`spacing * 3`); arrays, objects,
+ * sets and maps of them; a call that only scales constants (`length(720)`, `Platform.select({ ios: 1 })`).
+ */
+function isConstantValue(node: Node, depth = 0, operand = false): boolean {
   if (depth > 16) return false;
   const value = unwrap(node);
   if (!value) return false;
-  const nested = (inner: Node | null): boolean => inner !== null && isConstantValue(inner, depth + 1);
+  const nested = (inner: Node | null, asOperand = false): boolean =>
+    inner !== null && isConstantValue(inner, depth + 1, asOperand);
   switch (value.type) {
+    case 'Identifier':
+      return operand;
+    case 'MemberExpression':
+      return operand && value['computed'] !== true && nested(child(value, 'object'), true);
+    case 'CallExpression': {
+      const args = children(value, 'arguments');
+      const callee = unwrap(child(value, 'callee'));
+      return (
+        (callee?.type === 'Identifier' || callee?.type === 'MemberExpression') &&
+        args.length > 0 &&
+        args.every((argument) => nested(argument, true))
+      );
+    }
     case 'TemplateLiteral':
       return children(value, 'expressions').length === 0;
     case 'UnaryExpression':
-      return nested(child(value, 'argument'));
+      return nested(child(value, 'argument'), true);
     case 'BinaryExpression':
-      return nested(child(value, 'left')) && nested(child(value, 'right'));
+      return nested(child(value, 'left'), true) && nested(child(value, 'right'), true);
     case 'ArrayExpression':
       return children(value, 'elements').every((element) => nested(element));
     case 'ObjectExpression':
@@ -218,6 +235,14 @@ function isConstantValue(node: Node, depth = 0): boolean {
     default:
       return CONSTANT_LITERALS.has(value.type);
   }
+}
+
+/** The name a class extends: `Error` in `extends Error`, `HttpException` in `extends common.HttpException`. */
+function superName(node: Node): string | null {
+  const parent = unwrap(child(node, 'superClass'));
+  if (parent?.type === 'Identifier') return String(parent['name']);
+  const property = parent?.type === 'MemberExpression' ? child(parent, 'property') : null;
+  return property?.type === 'Identifier' ? String(property['name']) : null;
 }
 
 /** The names a binding pattern declares: `a`, `{ b, c: d }`, `[e, ...f]`. */
@@ -291,8 +316,10 @@ class Walker {
   // ── items ────────────────────────────────────────────────────────────────
 
   private addItem(
-    item: Omit<ItemFact, 'parent' | 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic' | 'constant'> &
-      Partial<Pick<ItemFact, 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic' | 'constant'>>,
+    item: Omit<ItemFact, 'parent' | 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic' | 'constant' | 'extends'> &
+      Partial<
+        Pick<ItemFact, 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic' | 'constant' | 'extends'>
+      >,
     parent: number | null,
   ): boolean {
     // Overloads, accessor pairs and merged declarations: the first one stands for all.
@@ -309,6 +336,7 @@ class Walker {
       forward: null,
       constructorLogic: false,
       constant: false,
+      extends: null,
       ...item,
       parent,
     });
@@ -405,6 +433,7 @@ class Walker {
               exported: isExported,
               decorators: decoratorNames(node),
               constructorLogic: hasConstructorLogic(node),
+              extends: superName(node),
             },
             null,
           );
@@ -657,7 +686,12 @@ class Walker {
     node: Node,
     name: string,
     access: AccessKind,
-    { via = null, local = false, jsx = false }: { via?: number | null; local?: boolean; jsx?: boolean } = {},
+    {
+      via = null,
+      local = false,
+      jsx = false,
+      handedOver = false,
+    }: { via?: number | null; local?: boolean; jsx?: boolean; handedOver?: boolean } = {},
   ): void {
     const kind = this.typeDepth > 0 ? 'type' : access;
     this.references.push({
@@ -667,6 +701,7 @@ class Walker {
       via: access === 'mutate' ? via : null,
       onLocal: local && (kind === 'write' || kind === 'mutate'),
       jsx,
+      handedOver: handedOver && kind === 'read',
       from: this.itemStack.at(-1) ?? null,
       inFunction: this.functionDepth > 0,
       inDecorator: this.decoratorDepth > 0,
@@ -715,6 +750,24 @@ class Walker {
       }
     }
     return 'read';
+  }
+
+  /** The name is only passed on: a call argument, an array element, an object value or a spread. */
+  private isHandedOver(name: Node): boolean {
+    const { node, parent } = this.effective(name, this.ancestors.length);
+    if (!parent) return false;
+    switch (parent.type) {
+      case 'CallExpression':
+      case 'NewExpression':
+        return parent['callee'] !== node;
+      case 'ArrayExpression':
+      case 'SpreadElement':
+        return true;
+      case 'Property':
+        return parent['value'] === node;
+      default:
+        return false;
+    }
   }
 
   /** `object` is a variable declared inside one of the enclosing function bodies. */
@@ -802,7 +855,10 @@ class Walker {
     switch (node.type) {
       case 'Identifier': {
         if (this.isBinding(parent, key)) return;
-        this.reference(node, String(node['name']), this.accessOf(node), { via: this.mutatorOf(node) });
+        this.reference(node, String(node['name']), this.accessOf(node), {
+          via: this.mutatorOf(node),
+          handedOver: this.isHandedOver(node),
+        });
         this.visitTypeAnnotation(node);
         return;
       }
