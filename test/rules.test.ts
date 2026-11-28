@@ -46,6 +46,17 @@ describe('findings', () => {
   });
 });
 
+describe('platform variants', () => {
+  it('counts a function declared for web and for native once', () => {
+    const findings = runRules(
+      buildModel(fileURLToPath(new URL('./fixtures/rules/shallow-module/platforms', import.meta.url))),
+      defaultConfig,
+    );
+    expect(findings.map((finding) => finding.message)).toEqual(['src/screen uses 8 exports of src/files, which hides 0']);
+    expect(findings[0]?.notes[0]?.text).toBe('uses: drop, keep, open, pick, read, save, share, write');
+  });
+});
+
 describe('graph', () => {
   it('finds strongly connected components in a stable order', () => {
     const edges = new Map([

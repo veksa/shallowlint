@@ -1,0 +1,9 @@
+export const messageMax = 1000;
+export const stackMax = 32_000;
+export const contextMax = 4000;
+export const releaseMax = 64;
+export const idPattern = /^[\w-]{8,64}$/;
+export const ratePrefix = 'rate';
+export const ratePerMinute = 30;
+export const seenTtl = 30 * 24 * 60 * 60;
+export const kinds = ['js', 'native', 'anr'] as const;

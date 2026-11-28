@@ -45,8 +45,8 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
     return chain;
   };
 
-  /** subtree → caller module → used items (by end key). */
-  const used = new Map<string, Map<string, Map<string, Item>>>();
+  /** subtree → caller module → used items, by module and name so platform variants are one item. */
+  const used = new Map<string, Map<string, Map<string, Use>>>();
   /** Items reached from outside each subtree, by anyone. */
   const reached = new Map<string, Set<string>>();
   for (const reference of facts.references) {
@@ -69,8 +69,13 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
       let items = callers.get(reference.module);
       if (!items) callers.set(reference.module, (items = new Map()));
       const end = endOf(top);
-      // Plain data objects — theme tokens, dictionaries, style sheets — are one lookup table to the caller.
-      items.set(isDataObject(end, facts.children.get(end.key) ?? []) ? `${end.module}#data` : end.key, end);
+      // Constants and plain data objects — limits, theme tokens, dictionaries — are one lookup table to the caller.
+      const data = end.constant || isDataObject(end, facts.children.get(end.key) ?? []);
+      const id = data ? `${end.module}#data` : `${end.module}#${end.name}`;
+      const use = items.get(id);
+      const jsx = reference.jsx && end.key === top.key;
+      if (use) use.jsx &&= jsx;
+      else items.set(id, { item: end, jsx });
     }
   }
 
@@ -79,13 +84,16 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
     let hidden = hiddenCache.get(subtree);
     if (hidden) return hidden;
     const seen = reached.get(subtree) ?? new Set();
-    hidden = model.items.filter(
-      (item) =>
-        !seen.has(item.key) &&
-        facts.within(item.module, subtree) &&
-        !facts.isTest(item.file) &&
-        (item.parent === null ? item.kind !== 'default' : isHiddenMember(item, facts.items)),
-    );
+    const byName = new Map<string, Item>();
+    for (const item of model.items) {
+      if (seen.has(item.key) || !facts.within(item.module, subtree) || facts.isTest(item.file)) continue;
+      if (item.parent === null ? item.kind === 'default' : !isHiddenMember(item, facts.items)) continue;
+      // Platform variants of one item (`files.ts`, `files.native.ts`) are one thing to hide.
+      const owner = item.parent === null ? '' : `${facts.items.get(item.parent)?.name ?? ''}.`;
+      const id = `${item.module}#${owner}${item.name}`;
+      if (!byName.has(id)) byName.set(id, item);
+    }
+    hidden = [...byName.values()];
     hiddenCache.set(subtree, hidden);
     return hidden;
   };
@@ -95,7 +103,8 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
   // Wider subtrees first, so a module inside one that already fired for the same caller is not repeated.
   const subtrees = [...used.keys()].toSorted((a, b) => chainOf(a).length - chainOf(b).length || a.localeCompare(b));
   for (const subtree of subtrees) {
-    for (const [caller, items] of [...(used.get(subtree) ?? [])].toSorted(([a], [b]) => a.localeCompare(b))) {
+    for (const [caller, uses] of [...(used.get(subtree) ?? [])].toSorted(([a], [b]) => a.localeCompare(b))) {
+      const items = grouped(uses);
       if (items.size <= heldInMind) continue;
       const hidden = hiddenIn(subtree);
       if (hidden.length >= items.size) continue;
@@ -104,7 +113,9 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
       if (!covered) fired.set(caller, new Set([subtree]));
       else covered.add(subtree);
 
-      const names = [...items].map(([key, item]) => (key.endsWith('#data') ? 'data objects' : item.name)).toSorted();
+      const names = [...items]
+        .map(([key, item]) => (key.endsWith('#data') ? 'constants and data' : key.endsWith('#components') ? 'components' : item.name))
+        .toSorted();
       const hiddenNames = hidden.map((item) => item.name).toSorted();
       const list = (values: readonly string[]): string =>
         values.length > MAX_LISTED ? `${values.slice(0, MAX_LISTED).join(', ')}, … ${values.length - MAX_LISTED} more` : values.join(', ');
@@ -132,6 +143,22 @@ export const shallowModule: Rule = ({ model, facts, config }) => {
   }
   return findings;
 };
+
+interface Use {
+  readonly item: Item;
+  /** Every use by this caller is a JSX element. */
+  jsx: boolean;
+}
+
+/**
+ * The entries a caller has to keep in mind. Components it only places in JSX are one kit to it — like the tags of a
+ * markup language — so they count once per module.
+ */
+function grouped(uses: ReadonlyMap<string, Use>): Map<string, Item> {
+  const entries = new Map<string, Item>();
+  for (const [id, use] of uses) entries.set(use.jsx ? `${use.item.module}#components` : id, use.item);
+  return entries;
+}
 
 /** A top-level `const` holding an object literal of plain values. */
 function isDataObject(item: Item, members: readonly Item[]): boolean {

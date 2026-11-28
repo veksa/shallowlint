@@ -7,10 +7,13 @@ A module's state is changed, or an object's internals are read, from other modul
 - **Writes**: assigning a field (`queue.items = []`), changing it in place (`queue.items.push(1)`, `x.count++`,
   `delete x.key`) from outside the module that declares it. Always reported.
   - A data shape (an interface or type without methods, or a class without methods, private members or constructor
-    logic) belongs to its folder: writes from files in the same folder are fine, so a reducer next to its state type
+    logic beyond `super(...)` and `this.x = value`, such as an error class) belongs to its folder: writes from files in the same folder are fine, so a reducer next to its state type
     is not a leak.
   - A call like `store.delete(key)` to a method the repository itself declares is a use of the store's interface, not a
     mutation of `store`.
+  - Filling in an interface, a type or a data shape through a variable the function itself declares
+    (`const idea = {} as Idea; idea.trending = true`, a loop variable over its own array) is building the value. A
+    write through a parameter or a field (`state.count = 0`, `host.ports.push = push`) still counts.
 - **Reads**: reading a public field of a class with behaviour (methods, private state or constructor logic) in at least
   `minPlaces` places (default 2) across at least `minModules` modules (default 2). Turn off with
   `rules.field-leak.reads: false`.

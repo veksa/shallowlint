@@ -1,7 +1,8 @@
 /**
  * `field-leak`: state that belongs to one module is changed — or, for
  * objects that guard invariants, read — from others. A write from outside is
- * always a leak. A read is one when the owner is a class with behaviour and
+ * always a leak — except filling in a data shape, interface or type held in
+ * a local variable, which is building the value. A read is one when the owner is a class with behaviour and
  * the field is read in several places across several modules: the field has
  * become part of the interface without being designed as one.
  */
@@ -27,7 +28,11 @@ export const fieldLeak: Rule = ({ facts, config }) => {
     );
     if (outside.length === 0) continue;
 
-    const writes = outside.filter((reference) => reference.access === 'write' || reference.access === 'mutate');
+    // Filling in a plain object the function itself holds is building it, not reaching into someone's state.
+    const built = shape || owner.kind === 'interface' || owner.kind === 'type';
+    const writes = outside.filter(
+      (reference) => (reference.access === 'write' || reference.access === 'mutate') && !(built && reference.onLocal),
+    );
     const readsCount =
       settings.reads &&
       owner.kind === 'class' &&
