@@ -16,6 +16,7 @@ import { loadModel } from '../model/cache.js';
 import type { Model } from '../model/types.js';
 import { BASELINE_FILE } from '../ratchet/index.js';
 import { formatGithub } from '../report/github.js';
+import { writeJson } from '../report/json.js';
 import { formatSarif } from '../report/sarif.js';
 import { formatComparison } from '../report/text.js';
 import { RULES } from '../rules/index.js';
@@ -198,8 +199,10 @@ export function main(argv: readonly string[], io: Io): number {
     const workspace = discoverOrFail(root, config, io);
     if (!workspace) return 2;
     const { model, fromCache, resolved } = loadModel(workspace, stradaBackend, { cache: !values['no-cache'] });
-    if (values.json) io.out(`${JSON.stringify(model, null, 2)}\n`);
-    else io.out(describeModel(model, (performance.now() - started) / 1000, fromCache, resolved));
+    if (values.json) {
+      writeJson(model, io.out);
+      io.out('\n');
+    } else io.out(describeModel(model, (performance.now() - started) / 1000, fromCache, resolved));
     return 0;
   }
 
