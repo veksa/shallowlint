@@ -36,6 +36,10 @@ export interface Item {
   readonly static: boolean;
   readonly readonly: boolean;
   readonly decorators: readonly string[];
+  /** For a forwarder, the item it calls on with its own parameters. */
+  readonly forwardsTo: DeclKey | null;
+  /** A class whose constructor runs statements beyond parameter properties. */
+  readonly constructorLogic: boolean;
 }
 
 export interface Reference {

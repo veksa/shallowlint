@@ -176,3 +176,44 @@ describe('files', () => {
     expect(locate(lineStarts, 19)).toEqual({ line: 2, column: 7 });
   });
 });
+
+describe('forwarders', () => {
+  const forwards = (source: string) =>
+    Object.fromEntries(
+      readFacts('a.ts', source).items.map((item) => [item.name, item.forward === null ? null : source.slice(item.forward).match(/^\w+/)?.[0]]),
+    );
+
+  it('spots functions that only pass their own parameters on', () => {
+    const source = [
+      'export function find(id: string) { return repository.find(id); }',
+      'export const load = async (...args: string[]) => await this.store.load(...args);',
+      'export class Service {',
+      '  get(id: string, all?: boolean) { return this.repository.get(all, id); }',
+      '  list() { this.repository.list(); }',
+      '  twice(id: string) { return this.repository.get(id, id); }',
+      '  literal() { return this.repository.get(1); }',
+      '  logic(id: string) { const a = id; return this.repository.get(a); }',
+      '  computed(id: string) { return this.handlers[id](id); }',
+      '}',
+    ].join('\n');
+    expect(forwards(source)).toEqual({
+      find: 'find',
+      load: 'load',
+      Service: null,
+      get: 'get',
+      list: 'list',
+      twice: null,
+      literal: null,
+      logic: null,
+      computed: null,
+    });
+  });
+
+  it('tells constructors with logic from those with only parameter properties', () => {
+    const facts = readFacts(
+      'a.ts',
+      'class A { constructor(private readonly b: B) {} }\nclass C { constructor() { this.d = 1; } }\nclass E {}',
+    );
+    expect(facts.items.filter((item) => item.kind === 'class').map((item) => item.constructorLogic)).toEqual([false, true, false]);
+  });
+});

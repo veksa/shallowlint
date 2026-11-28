@@ -123,6 +123,76 @@ function stringValue(text: string, node: { start: number; end: number }): string
   return null;
 }
 
+function unwrap(node: Node | null): Node | null {
+  let current = node;
+  while (current && (TRANSPARENT.has(current.type) || current.type === 'AwaitExpression')) {
+    current = child(current, current.type === 'AwaitExpression' ? 'argument' : 'expression');
+  }
+  return current;
+}
+
+/** A plain receiver chain: `this`, `name`, `this.store.repository`. */
+function isReceiver(node: Node | null): boolean {
+  const current = unwrap(node);
+  if (!current) return false;
+  if (current.type === 'ThisExpression' || current.type === 'Identifier' || current.type === 'Super') return true;
+  return current.type === 'MemberExpression' && current['computed'] !== true && isReceiver(child(current, 'object'));
+}
+
+/**
+ * The position of the callee's name when `fn` only calls one function with its own parameters, else `null`.
+ * `fn` is a function or arrow; an arrow held by a variable counts too.
+ */
+export function forwardOf(fn: Node | null): number | null {
+  const node = unwrap(fn);
+  if (!node || (node.type !== 'FunctionExpression' && node.type !== 'ArrowFunctionExpression' && node.type !== 'FunctionDeclaration')) {
+    return null;
+  }
+  const parameters = new Set<string>();
+  for (const parameter of children(node, 'params')) {
+    const inner =
+      parameter.type === 'RestElement' ? child(parameter, 'argument') : parameter.type === 'AssignmentPattern' ? child(parameter, 'left') : parameter;
+    if (inner?.type !== 'Identifier') return null;
+    parameters.add(String(inner['name']));
+  }
+  let body = child(node, 'body');
+  if (body?.type === 'BlockStatement') {
+    const statements = children(body, 'body');
+    const [only] = statements;
+    if (statements.length !== 1 || !only) return null;
+    if (only.type === 'ReturnStatement') body = child(only, 'argument');
+    else if (only.type === 'ExpressionStatement') body = child(only, 'expression');
+    else return null;
+  }
+  const call = unwrap(body);
+  if (call?.type !== 'CallExpression') return null;
+  const used = new Set<string>();
+  for (const argument of children(call, 'arguments')) {
+    const value = argument.type === 'SpreadElement' ? child(argument, 'argument') : argument;
+    if (value?.type !== 'Identifier') return null;
+    const name = String(value['name']);
+    if (!parameters.has(name) || used.has(name)) return null;
+    used.add(name);
+  }
+  const callee = unwrap(child(call, 'callee'));
+  if (callee?.type === 'Identifier') return callee.start;
+  if (callee?.type === 'MemberExpression' && callee['computed'] !== true && isReceiver(child(callee, 'object'))) {
+    const property = child(callee, 'property');
+    return property?.type === 'Identifier' ? property.start : null;
+  }
+  return null;
+}
+
+function hasConstructorLogic(node: Node): boolean {
+  const body = child(node, 'body');
+  for (const member of body ? children(body, 'body') : []) {
+    if (member.type !== 'MethodDefinition' || member['kind'] !== 'constructor') continue;
+    const block = child(child(member, 'value') ?? member, 'body');
+    return block ? children(block, 'body').length > 0 : false;
+  }
+  return false;
+}
+
 class Walker {
   readonly items: ItemFact[] = [];
   readonly references: ReferenceFact[] = [];
@@ -147,8 +217,8 @@ class Walker {
   // ── items ────────────────────────────────────────────────────────────────
 
   private addItem(
-    item: Omit<ItemFact, 'parent' | 'visibility' | 'static' | 'readonly' | 'decorators'> &
-      Partial<Pick<ItemFact, 'visibility' | 'static' | 'readonly' | 'decorators'>>,
+    item: Omit<ItemFact, 'parent' | 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic'> &
+      Partial<Pick<ItemFact, 'visibility' | 'static' | 'readonly' | 'decorators' | 'forward' | 'constructorLogic'>>,
     parent: number | null,
   ): boolean {
     // Overloads, accessor pairs and merged declarations: the first one stands for all.
@@ -162,6 +232,8 @@ class Walker {
       static: false,
       readonly: false,
       decorators: [],
+      forward: null,
+      constructorLogic: false,
       ...item,
       parent,
     });
@@ -237,7 +309,10 @@ class Walker {
       case 'FunctionDeclaration':
       case 'TSDeclareFunction': {
         if (name && id) {
-          this.addItem({ position: id.start, name, kind: 'function', exported: this.exportedName(name, exported) }, null);
+          this.addItem(
+            { position: id.start, name, kind: 'function', exported: this.exportedName(name, exported), forward: forwardOf(node) },
+            null,
+          );
           this.within(id.start, () => this.visitChildren(node, ['id']));
         } else {
           this.visit(node, parent, 'declaration');
@@ -248,7 +323,14 @@ class Walker {
         if (name && id) {
           const isExported = this.exportedName(name, exported);
           this.addItem(
-            { position: id.start, name, kind: 'class', exported: isExported, decorators: decoratorNames(node) },
+            {
+              position: id.start,
+              name,
+              kind: 'class',
+              exported: isExported,
+              decorators: decoratorNames(node),
+              constructorLogic: hasConstructorLogic(node),
+            },
             null,
           );
           this.classBody(node, id.start, isExported);
@@ -296,7 +378,10 @@ class Walker {
           if (target?.type === 'Identifier') {
             const variable = String(target['name']);
             const isExported = this.exportedName(variable, exported);
-            this.addItem({ position: target.start, name: variable, kind: 'variable', exported: isExported }, null);
+            this.addItem(
+              { position: target.start, name: variable, kind: 'variable', exported: isExported, forward: init ? forwardOf(init) : null },
+              null,
+            );
             this.within(target.start, () => {
               const annotation = child(target, 'typeAnnotation');
               if (annotation) this.inType(() => this.visit(annotation, target, 'typeAnnotation'));
@@ -376,7 +461,13 @@ class Walker {
           }
           if (named) {
             this.addItem(
-              { ...common, position: named.position, name: named.name, kind: kind === 'method' ? 'method' : 'accessor' },
+              {
+                ...common,
+                position: named.position,
+                name: named.name,
+                kind: kind === 'method' ? 'method' : 'accessor',
+                forward: kind === 'method' ? forwardOf(child(member, 'value')) : null,
+              },
               classPosition,
             );
           }
@@ -424,7 +515,13 @@ class Walker {
         value?.type === 'FunctionExpression' ||
         value?.type === 'ArrowFunctionExpression';
       this.addItem(
-        { position: named.position, name: named.name, kind: isFunction ? 'method' : 'property', exported },
+        {
+          position: named.position,
+          name: named.name,
+          kind: isFunction ? 'method' : 'property',
+          exported,
+          forward: isFunction ? forwardOf(value) : null,
+        },
         parent,
       );
     }
@@ -936,7 +1033,8 @@ export function readFacts(fileName: string, text: string): FileFacts {
   const result = parseSync(fileName, text, { astType: 'ts', preserveParens: false });
   const program = result.program as unknown as Node;
   const module = result.module as unknown as Parameters<typeof imports>[0];
-  const walker = new Walker(text, locallyExported(module));
+  const localExports = locallyExported(module);
+  const walker = new Walker(text, localExports);
   walker.program(program);
   const body = children(program, 'body');
   const firstStatement = body[0]?.start ?? text.length;
@@ -945,6 +1043,7 @@ export function readFacts(fileName: string, text: string): FileFacts {
     items: walker.items,
     references: walker.references,
     lineStarts: lineStartsOf(text),
+    localExports: [...localExports],
     generatedHeader: hasGeneratedHeader(result.comments, firstStatement),
     parseErrors: result.errors.map((error) => error.message),
   };

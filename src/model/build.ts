@@ -14,6 +14,13 @@ import { readFacts } from '../syntax/walk.js';
 import { version } from '../version.js';
 import type { ImportEdge, Item, Model, Module, ProjectSummary, Reference } from './types.js';
 
+const TEST_FILE = /(?:^|\/)(?:__tests__|__mocks__|__fixtures__|tests?|e2e)\/|\.(?:test|spec|e2e-spec|stories)\.[cm]?[jt]sx?$/;
+
+/** Tests, mocks and stories: they use a module's internals on purpose, so they are not callers for the rules. */
+export function isTestFile(file: string): boolean {
+  return TEST_FILE.test(file);
+}
+
 const EXTENSION = /\.(?:[cm]?tsx?|[cm]?jsx?)$/;
 
 /** The module a file belongs to: its path without extension and platform suffix; an index file stands for its folder. */
@@ -89,7 +96,10 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
     }
   }
 
-  const items = new Map<DeclKey, Item>();
+  const items = new Map<DeclKey, Item & { forwardsTo: DeclKey | null }>();
+  const forwards = new Map<DeclKey, DeclKey>();
+  /** What the reference at a position resolved to, on the first platform that resolved it. */
+  const resolvedAt = new Map<DeclKey, DeclKey>();
   for (const [file, { facts, module }] of files) {
     for (const item of facts.items) {
       const key = declKey(file, item.position);
@@ -108,7 +118,10 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
         static: item.static,
         readonly: item.readonly,
         decorators: item.decorators,
+        forwardsTo: null,
+        constructorLogic: item.constructorLogic,
       });
+      if (item.forward !== null) forwards.set(key, declKey(file, item.forward));
     }
   }
 
@@ -141,6 +154,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
           if (!target || !items.has(target)) return;
           const at = declKey(file, reference.position);
           if (at === target) return;
+          if (!resolvedAt.has(at)) resolvedAt.set(at, target);
           const id = `${at}>${target}`;
           const existing = references.get(id);
           if (existing) {
@@ -162,6 +176,17 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
           });
         });
 
+        // A value import whose names are only used as types is erased: a type edge. Decorator metadata
+        // keeps constructor parameter types at runtime, so it erases nothing.
+        const valueUses = new Set([
+          ...facts.references.filter((reference) => reference.access !== 'type').map((reference) => reference.name),
+          ...facts.localExports,
+        ]);
+        const typeOnly = (fact: (typeof facts.imports)[number]): boolean =>
+          !project.options.emitDecoratorMetadata &&
+          !fact.reexport &&
+          fact.names.length > 0 &&
+          fact.names.every((name) => !valueUses.has(name));
         const resolved = semantic.resolveImports(file, facts.imports);
         facts.imports.forEach((fact, index) => {
           const target = resolved[index];
@@ -183,6 +208,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
             return;
           }
           if (to === module) return;
+          const kind = fact.kind === 'value' && typeOnly(fact) ? 'type' : fact.kind;
           const id = `${file}:${fact.position}>${to}`;
           const existing = imports.get(id);
           if (existing) {
@@ -192,7 +218,7 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
           imports.set(id, {
             from: module,
             to,
-            kind: fact.kind,
+            kind,
             reexport: fact.reexport,
             specifier: fact.specifier,
             file,
@@ -202,6 +228,12 @@ export function buildModel(root: string, options: BuildOptions = {}): Model {
         });
       }
     }
+  }
+
+  for (const [key, at] of forwards) {
+    const item = items.get(key);
+    const target = resolvedAt.get(at);
+    if (item && target && target !== key) item.forwardsTo = target;
   }
 
   const projects: ProjectSummary[] = workspace.projects.map((project) => ({

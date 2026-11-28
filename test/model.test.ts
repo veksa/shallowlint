@@ -116,7 +116,7 @@ describe('a workspace with project references', () => {
 
   it('follows an import of a referenced project to its source, not its build output', () => {
     const model = buildModel(fixture('workspace'));
-    expect(imports(model)).toEqual(['packages/app/src/main -> packages/core/src value']);
+    expect(imports(model)).toEqual(['packages/app/src/main -> packages/core/src type']);
     expect(references(model, 'value')).toEqual(['packages/app/src/main.ts:4 read', 'packages/app/src/main.ts:4 write']);
   });
 });

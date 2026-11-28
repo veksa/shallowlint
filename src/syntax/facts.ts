@@ -69,6 +69,13 @@ export interface ItemFact {
   readonly readonly: boolean;
   /** Names of the decorators on the item (`Column`, `Injectable`). */
   readonly decorators: readonly string[];
+  /**
+   * A forwarder — a function or method whose body only calls one other function with its own parameters
+   * (`find(id) { return this.repository.find(id); }`) — holds the position of the callee's name.
+   */
+  readonly forward: number | null;
+  /** A class whose constructor runs statements of its own, beyond parameter properties. */
+  readonly constructorLogic: boolean;
 }
 
 export interface FileFacts {
@@ -77,6 +84,8 @@ export interface FileFacts {
   readonly references: readonly ReferenceFact[];
   /** Offsets where each line starts, for turning positions into line and column. */
   readonly lineStarts: readonly number[];
+  /** Local names exported without a source: `X` in `export { X }`, a value use of an imported `X`. */
+  readonly localExports: readonly string[];
   /** A leading comment says the file is generated (`@generated`, `DO NOT EDIT`). */
   readonly generatedHeader: boolean;
   readonly parseErrors: readonly string[];
