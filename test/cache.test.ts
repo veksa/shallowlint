@@ -14,6 +14,13 @@ import { stradaBackend } from '../src/semantic/strada/index.js';
 const scratch = mkdtempSync(path.join(tmpdir(), 'shallowlint-cache-'));
 afterAll(() => rmSync(scratch, { recursive: true, force: true }));
 
+/** The order of rows is not part of the model's meaning. */
+function canon(model: Model): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(model).map(([key, value]) => [key, Array.isArray(value) ? value.map((row) => JSON.stringify(row)).toSorted() : value]),
+  );
+}
+
 describe('the model cache', () => {
   it('serves an unchanged repository from the cache and rebuilds after an edit', () => {
     const root = path.join(scratch, 'basic');
@@ -38,11 +45,6 @@ describe('the model cache', () => {
     cpSync(fileURLToPath(new URL('./fixtures/basic', import.meta.url)), root, { recursive: true });
     mkdirSync(path.join(root, 'node_modules'));
     const file = (relative: string) => path.join(root, relative);
-    /** The order of rows is not part of the model's meaning. */
-    const canon = (model: Model) =>
-      Object.fromEntries(
-        Object.entries(model).map(([key, value]) => [key, Array.isArray(value) ? value.map((row) => JSON.stringify(row)).toSorted() : value]),
-      );
     const step = (edit: () => void) => {
       edit();
       const cached = loadModel(discover(root), stradaBackend, { cache: true });
