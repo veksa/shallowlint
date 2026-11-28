@@ -170,6 +170,18 @@ describe('references', () => {
     expect(local.map((reference) => reference.onLocal)).toEqual([true, true, false, true, false]);
   });
 
+  it('treats the draft of an immer recipe as a local', () => {
+    const source = [
+      'export const reducer = createReducer(initial).case(set, (state, { value }) => { state.a = value; });',
+      'export const next = produce(base, (draft) => { draft.inner.deep.a = 1; });',
+      'export const slice = createSlice({ name: "s", reducers: { put(state) { state.a = 2; }, drop: (state) => { state.a = 3; } } });',
+      'export const handler = on(event, (message) => { message.a = 4; });',
+      'export const hooks = { reducers: 1, run(state: S) { state.a = 5; } };',
+    ].join('\n');
+    const writes = readFacts('a.ts', source).references.filter((reference) => reference.name === 'a');
+    expect(writes.map((reference) => reference.onLocal)).toEqual([true, true, true, true, false, false]);
+  });
+
   it('marks names that are only passed on', () => {
     const source = 'combine(a, b);\nconst list = [a, ...b];\nconst map = { a, key: b };\na();\nb.c;\nconst d = a;';
     const passed = readFacts('a.ts', source).references.filter((reference) => reference.name === 'a' || reference.name === 'b');

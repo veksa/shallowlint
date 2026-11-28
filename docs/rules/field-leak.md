@@ -13,7 +13,9 @@ A module's state is changed, or an object's internals are read, from other modul
     mutation of `store`.
   - Filling in an interface, a type or a data shape through a variable the function itself declares
     (`const idea = {} as Idea; idea.trending = true`, a loop variable over its own array) is building the value. A
-    write through a parameter or a field (`state.count = 0`, `host.ports.push = push`) still counts.
+    write through a parameter or a field (`state.count = 0`, `host.ports.push = push`) still counts — except the draft
+    of an immer recipe: the first parameter of a function passed to `produce`, `createReducer` or a reducer builder's
+    `case`/`addCase`, or of a method under `reducers` in `createSlice`. Writing into it builds the next state.
 - **Reads**: reading a public field of a class with behaviour (methods, private state or constructor logic) in at least
   `minPlaces` places (default 2) across at least `minModules` modules (default 2). Turn off with
   `rules.field-leak.reads: false`.
@@ -22,7 +24,7 @@ A module's state is changed, or an object's internals are read, from other modul
   - References inside decorators.
   - Tests, mocks, stories, e2e and evals: `__tests__`, `__mocks__`, `__fixtures__`, `__e2e__`, `__testing__`,
     `__evals__`, `test`, `tests`, `e2e` folders and `.test`, `.spec`, `.db-test`, `.e2e`, `.e2e-spec`, `.eval`,
-    `.stories` files.
+    `.stories`, `.testing` files.
   - Classes decorated as entities, DTOs or GraphQL types.
   - Reads of interfaces and other data shapes.
   - Reads of the fields of a class that extends `…Error` or `…Exception` (`error.status`, `error.code`): they are

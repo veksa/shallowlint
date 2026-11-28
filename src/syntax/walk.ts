@@ -253,6 +253,17 @@ function superName(node: Node): string | null {
 }
 
 /** The names a binding pattern declares: `a`, `{ b, c: d }`, `[e, ...f]`. */
+/** Calls whose function argument is an immer recipe: its first parameter is a draft. */
+const RECIPE_CALLS = new Set(['produce', 'createNextState', 'createReducer', 'case', 'addCase', 'addMatcher', 'addDefaultCase']);
+
+/** The name a call calls: `produce` in `produce(…)`, `case` in `builder.case(…)`. */
+function calleeName(call: Node): string | null {
+  const callee = unwrap(child(call, 'callee'));
+  if (callee?.type === 'Identifier') return String(callee['name']);
+  const property = callee?.type === 'MemberExpression' ? unwrap(child(callee, 'property')) : null;
+  return property?.type === 'Identifier' ? String(property['name']) : null;
+}
+
 function bindingNames(node: Node): string[] {
   switch (node.type) {
     case 'Identifier':
@@ -307,6 +318,8 @@ class Walker {
   private functionDepth = 0;
   /** Names declared by `const`/`let`/`var` inside each enclosing function body; parameters are not among them. */
   private readonly locals: Set<string>[] = [];
+  /** Per enclosing function: the names bound to an immer draft, everything under which is the recipe's own copy. */
+  private readonly drafts: Set<string>[] = [];
   private decoratorDepth = 0;
   private typeDepth = 0;
   private readonly seenMembers = new Map<number | null, Set<string>>();
@@ -777,12 +790,38 @@ class Walker {
     }
   }
 
-  /** `object` is a variable declared inside one of the enclosing function bodies. */
+  /**
+   * The names the first parameter of an immer recipe binds: a function passed to `produce`, `createReducer` or a
+   * reducer builder's `case`/`addCase`, or a method under `reducers` in `createSlice({ reducers: { … } })`.
+   */
+  private draftOf(fn: Node): string[] {
+    const first = children(fn, 'params')[0];
+    if (!first) return [];
+    const { node, parent } = this.effective(fn, this.ancestors.length);
+    if (parent?.type === 'CallExpression' && parent['callee'] !== node && RECIPE_CALLS.has(calleeName(parent) ?? '')) {
+      return bindingNames(first);
+    }
+    const index = this.ancestors.lastIndexOf(parent as Node);
+    const object = index > 0 ? this.ancestors[index - 1] : undefined;
+    const holder = index > 1 ? this.ancestors[index - 2] : undefined;
+    const key = holder?.type === 'Property' ? unwrap(child(holder, 'key')) : null;
+    const inReducers =
+      parent?.type === 'Property' &&
+      parent['value'] === node &&
+      object?.type === 'ObjectExpression' &&
+      key?.type === 'Identifier' &&
+      String(key['name']) === 'reducers';
+    return inReducers ? bindingNames(first) : [];
+  }
+
+  /** `object` is a variable declared inside one of the enclosing function bodies, or lies under an immer draft. */
   private isLocal(object: Node | null): boolean {
-    const receiver = unwrap(object);
+    let receiver = unwrap(object);
+    if (receiver?.type === 'Identifier' && this.locals.some((scope) => scope.has(String(receiver?.['name'])))) return true;
+    for (let guard = 0; receiver?.type === 'MemberExpression' && guard < 64; guard++) receiver = unwrap(child(receiver, 'object'));
     if (receiver?.type !== 'Identifier') return false;
-    const name = String(receiver['name']);
-    return this.locals.some((scope) => scope.has(name));
+    const root = String(receiver['name']);
+    return this.drafts.some((scope) => scope.has(root));
   }
 
   /** The method name of a mutating call on the expression — `set` in `x.store.set(k, v)` — or `null`. */
@@ -925,6 +964,8 @@ class Walker {
       case 'ArrowFunctionExpression':
       case 'TSDeclareFunction':
       case 'TSEmptyBodyFunctionExpression': {
+        // An immer recipe's draft is the function's own copy to fill in, like a local.
+        const draft = this.draftOf(node);
         this.ancestors.push(node);
         try {
           this.typeOf(node);
@@ -937,10 +978,12 @@ class Walker {
           if (body) {
             this.functionDepth++;
             this.locals.push(new Set());
+            this.drafts.push(new Set(draft));
             try {
               this.visit(body, node, 'body');
             } finally {
               this.locals.pop();
+              this.drafts.pop();
               this.functionDepth--;
             }
           }
