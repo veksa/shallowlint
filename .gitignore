@@ -1,2 +1,4 @@
 node_modules/
 dist/
+kotlin/.gradle/
+kotlin/build/

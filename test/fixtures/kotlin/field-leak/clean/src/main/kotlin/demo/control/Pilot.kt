@@ -1,0 +1,13 @@
+package demo.control
+
+import demo.engine.Engine
+import demo.engine.Mode
+import demo.engine.Record
+
+fun steer(engine: Engine): Mode {
+    val snapshot = Engine.Snapshot(1)
+    snapshot.speed = engine.tick().speed
+    val record = Record("a")
+    record.label = "b"
+    return Mode.RUN
+}
