@@ -6,7 +6,7 @@ modules, leaky fields, import cycles and tangles.
 It checks the shape of the code, not its style. ESLint and the type checker tell you if a line is wrong. shallowlint
 tells you when the modules around that line are badly cut.
 
-> **Status:** early development. Nothing is published yet, and the rules and output below may change.
+> **Status:** early development. The rules and output below may change between minor versions.
 
 ## The idea
 
@@ -43,15 +43,27 @@ error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 
 
 - **Monorepos.** It finds every `tsconfig.json` and checks each package separately: the server, the web app and the
   mobile app in one repository are separate projects.
-- **Node and NestJS servers, React and React Native clients.** It reads the code through the TypeScript compiler
-  API, so path aliases, `index.ts` barrels, `.tsx` and platform files (`.ios.ts`, `.android.ts`, `.native.ts`) resolve
-  the same way they do in your build.
+- **Node and NestJS servers, React and React Native clients.** Every reference goes through the TypeScript type
+  checker, so path aliases, `index.ts` barrels, `.tsx` and platform files (`.ios.ts`, `.android.ts`, `.native.ts`)
+  resolve the same way they do in your build.
+- **One native binary on the TypeScript 7 compiler.** shallowlint is written in Go on top of the Go port of the
+  TypeScript compiler, the one TypeScript 7 ships. npm installs only the binary for your platform. It is two to four
+  times faster than the earlier build on the TypeScript 6 JavaScript API: 7 s instead of 15 s on a 24.8k-file
+  monorepo.
 - **Generated code is skipped.** `*.d.ts` files, files marked `@generated` or `DO NOT EDIT`, and the folders you list
   are not read.
 - **Adopt it gradually.** Record today's findings in a baseline and fail CI only on new or worse ones.
 - **CI output.** Exit codes, rustc-style messages and SARIF for code scanning.
 
 ## Usage
+
+```bash
+npm install --save-dev shallowlint   # or yarn add -D, pnpm add -D
+```
+
+npm installs the binary for your platform from an optional dependency (`@veksa/shallowlint-<platform>-<arch>`, for
+macOS, Linux and Windows on x64 and arm64). Every [GitHub release](https://github.com/veksa/shallowlint/releases) also
+carries the six binaries, for machines without Node.js.
 
 ```bash
 npx shallowlint                  # check every TypeScript project under the current directory
@@ -82,14 +94,15 @@ the current `node_modules` into it and caches its findings by commit.
 In CI: `--format github` annotates the lines of a pull request, `--format sarif` is for code scanning (each result
 carries `baselineState` and the key as a fingerprint).
 
-The repository is also a GitHub Action. It builds shallowlint from its own source and checks the folder in `path`:
+The repository is also a GitHub Action. It builds the shallowlint binary from its own source with Go and checks the folder
+in `path`:
 
 ```yaml
 jobs:
   shallowlint:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # so the base commit is there
       - run: npm ci # the checker resolves imports through node_modules
@@ -99,7 +112,7 @@ jobs:
 ```
 
 Its inputs are `path` (default `.`), `base`, `format` (default `github`), `output` (a file for the report, e.g.
-SARIF to upload) and `node-version` (default `24`; it sets Node.js for the rest of the job too).
+SARIF to upload). Its `actions/setup-go` step puts Go on the `PATH` for the rest of the job.
 
 Configuration lives in `shallowlint.config.json` at the root, or under a `"shallowlint"` key in `package.json`. Every
 key is optional. Rules can be tuned but not turned off.
@@ -156,6 +169,70 @@ same text report as the CLI. `shallowlint_explain` takes `rule`. For Claude Code
 ```sh
 claude mcp add shallowlint -- npx shallowlint mcp
 ```
+
+## How it compares
+
+| Tool | Sees | Does not see |
+|---|---|---|
+| dependency-cruiser | file and folder edges, cycles, rules you declare; a good baseline (new / same / stale, `shrink-only`) | symbols, fields, interface width; no SARIF |
+| madge, skott | file cycles, orphans | everything else; no baseline |
+| knip, fallow | unused files, exports and dependencies, with plugins for entry points; fast (oxc); fallow has a baseline and SARIF | boundaries, depth |
+| Nx boundaries, Sheriff, eslint-plugin-boundaries | boundaries you declare; Sheriff treats `index.ts` as the public API | anything not declared; a deep import is either allowed or not |
+| ESLint / oxlint `import/no-cycle`, Biome | file cycles at each import | the whole graph; the ESLint rule is a known performance trap |
+| ts-arch, ArchUnitTS | architecture written as tests; cohesion and instability metrics | no baseline; slow |
+
+No other TypeScript tool measures how wide an interface is against how it is used, flags field writes from outside
+the owner, or finds parent–child tangles without a file cycle. None tells a cycle that breaks loading from a lazy one,
+or picks the cheapest edge to cut. None ships a ratchet that tracks a metric, or a gate for agents.
+
+### Cycles: accuracy
+
+A synthetic monorepo has 8 planted cycles: 5 at load time, 3 through lazy imports. It also has 3 look-alikes that are
+not cycles at run time: imports of types only, and imports TypeScript erases. Only shallowlint, dependency-cruiser (by
+default), dpdm `-T` and fallow get all 11 cases right, at 2k and at 25k files. The rest:
+
+- madge, dpdm, skott and oxlint by default count type imports as edges. They report the look-alikes, plus 68 (2k) or
+  about 904 (25k) extra cycles in the clean part of the code.
+- madge and skott with types off, oxlint, Biome and ESLint `import-x` skip only `import type`. They report a value
+  import that TypeScript erases because its names are only used as types.
+- knip and oxlint miss a cycle through `import()`. Biome and skott do not resolve a tsconfig path that points to a
+  folder; Biome also misses `from '..'`. ESLint `import-x` timed out after 600 s at 25k files.
+
+On 20 real repositories (about 45k files) shallowlint, dependency-cruiser and fallow find the same 8 cycles and
+nothing else. Biome, ESLint and madge without types report 3 more, all through erased type imports. Tools that count
+types report 20 to 25 more, all type-only. knip stops on repositories without a root `package.json`, and skott misses
+a cycle through path aliases.
+
+### Speed and memory
+
+A cold `check --no-cache`, one run each on a shared machine, so read the order of magnitude:
+
+| Repository | shallowlint | shallowlint on Node (TS 6) | fallow | oxlint | Biome | dependency-cruiser | madge | dpdm | skott | knip | ESLint |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| monorepo, 24.8k files, 7 projects | 7.1 s / 2.3 GB | 15.4 s / 3.1 GB | 4.4 s / 0.7 GB | 0.6 s / 0.5 GB | 7.2 s / 1.0 GB | 27.7 s / 1.5 GB | 20.3 s / 1.2 GB | 11.0 s / 2.3 GB | 42.4 s / 0.8 GB | 16.7 s / 0.9 GB | 27.9 s / 2.6 GB |
+| full-stack monorepo, 4.3k files | 3.7 s / 1.8 GB | 14.9 s / 2.6 GB | 0.4 s / 0.3 GB | 0.4 s / 1.4 GB | 3.5 s / 1.9 GB | 38.2 s / 0.8 GB | 13.6 s / 1.7 GB | 5.2 s / 0.5 GB | 15.8 s / 0.6 GB | 10.5 s / 1.6 GB | 40.5 s / 4.0 GB |
+| React Native app, 1.4k files, 3 platforms | 2.8 s / 1.1 GB | 10.0 s / 2.2 GB | 0.3 s / 0.2 GB | 0.1 s / 0.4 GB | 2.6 s / 0.5 GB | 3.4 s / 0.5 GB | 3.3 s / 0.5 GB | 1.3 s / 0.5 GB | 29.3 s / 1.1 GB | 94.3 s / 4.0 GB | 8.0 s / 1.2 GB |
+| package monorepo, 570 files | 0.7 s / 0.4 GB | 3.1 s / 1.2 GB | 0.2 s / 0.1 GB | 0.2 s / 0.5 GB | 0.3 s / 0.3 GB | 11.5 s / 0.3 GB | 7.9 s / 0.2 GB | 5.0 s / 0.2 GB | 15.6 s / 0.3 GB | 0.8 s / 0.4 GB | 5.7 s / 2.2 GB |
+
+shallowlint is faster than the JavaScript graph tools (dependency-cruiser, madge, skott, ESLint). It is slower than
+the Rust tools (fallow, oxlint, Biome) and uses more memory than most, because it builds the full type checker: the
+symbol-level rules and the split between load-time and lazy references need it. From the cache, an unchanged
+repository costs a fraction of this.
+
+## Limitations
+
+- **It runs its own TypeScript 7 compiler**, not the `typescript` your project installs. TypeScript 7 changed a few
+  things. It no longer reads `baseUrl`, so shallowlint maps a lone `baseUrl` to a `"*"` path. It resolves
+  `moduleResolution: node10` as `bundler`, and it warns about options it removed, such as `target: es3`.
+- **A property of a union type** points to the declaration in one member of the union, in TypeScript 7's order of
+  members. For `a.mode` on `A | B` the reference goes to `A.mode` or to `B.mode`, not to both.
+- **Memory follows the program size.** The checker holds every syntax tree of a project: about 2.3 GB for a
+  24.8k-file monorepo.
+- **Packages resolve through `node_modules`.** Install dependencies before a check, in CI too. `shallowlint model`
+  lists the imports that do not resolve.
+- **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
+  turned off.
+- **TypeScript and JavaScript only.**
 
 ## Inspired by
 
