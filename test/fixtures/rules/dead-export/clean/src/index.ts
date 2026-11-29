@@ -1,2 +1,4 @@
+import { render } from './render';
+
 export * from './greet';
-export { render } from './render';
+export { render };

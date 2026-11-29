@@ -266,6 +266,26 @@ func TestDecoratorMetadataKeepsTypeImportsOnlyInAFileWithDecorators(t *testing.T
 	})
 }
 
+func TestAnImportExportedAgainIsAReexport(t *testing.T) {
+	equal(t, "imports", imports(buildAt(t, fixture(t, "rules/dead-export/clean"))), []string{
+		"src -> src/greet value reexport",
+		"src -> src/render value reexport",
+		"src/frame.test -> src/frame value",
+		"src/render -> src/frame value",
+	})
+}
+
+func TestANamespaceIsAnItemThatUsesWhatItsBodyUses(t *testing.T) {
+	m := buildAt(t, fixture(t, "rules/dead-export/fires"))
+	equal(t, "AppAction", references(m, "AppAction"), []string{"src/app/start.ts:6 read"})
+	equal(t, "Reason", references(m, "Reason"), []string{"src/app/action.ts:6 type"})
+	for _, reference := range m.References {
+		if strings.HasPrefix(reference.Target, "src/app/reason.ts:") && (reference.From == nil || !strings.HasPrefix(*reference.From, "src/app/action.ts:")) {
+			t.Errorf("Reason is used from %v, not from the namespace", reference.From)
+		}
+	}
+}
+
 func TestWebConfigAndNativeConfigInOneFolder(t *testing.T) {
 	root := fixture(t, "split")
 	equal(t, "projects", projectFiles(discoverAt(t, root)), []string{

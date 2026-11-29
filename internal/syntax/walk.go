@@ -236,7 +236,17 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 			}
 		}
 	case ast.KindModuleDeclaration:
-		return
+		// A namespace (`namespace Actions { … }`) is one item: what its body uses, it uses. An ambient module
+		// (`declare module 'x'`) or `declare global` declares nothing of this module.
+		id := node.Name()
+		if id == nil || id.Kind != ast.KindIdentifier || modifierFlags(node)&ast.ModifierFlagsAmbient != 0 {
+			return
+		}
+		position := w.start(id)
+		w.addItem(newItem(position, id.Text(), "namespace", w.exportedName(id.Text(), exported)), -1)
+		if body := node.Body(); body != nil {
+			w.within(position, func() { w.visit(body) })
+		}
 	default:
 		w.visit(node)
 	}

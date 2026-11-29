@@ -648,6 +648,13 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					}
 					id := file + ":" + strconv.Itoa(fact.Position) + ">" + to
 					if existing, ok := imports[id]; ok {
+						// `import {a} from './a'; export {a}` is one edge that re-exports what it imports.
+						if fact.Reexport {
+							existing.Reexport = true
+							if kind == syntax.ImportValue {
+								existing.Kind = kind
+							}
+						}
 						if !slices.Contains(existing.Platforms, mp) {
 							existing.Platforms = append(existing.Platforms, mp)
 						}
