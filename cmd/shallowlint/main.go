@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/veksa/shallowlint"
@@ -296,7 +297,7 @@ func discoverOrFail(root string, cfg config.Config, io Io) *discover.Workspace {
 	if len(workspace.Projects) > 0 || frontend.Found(frontendOptions(workspace, cfg, false)) {
 		return workspace
 	}
-	io.Err("no TypeScript, Kotlin or Swift projects found under " + workspace.Root + "\n")
+	io.Err("no TypeScript, Kotlin, Swift, Rust or Go projects found under " + workspace.Root + "\n")
 	for _, diagnostic := range workspace.Diagnostics {
 		io.Err("warning: " + diagnostic + "\n")
 	}
@@ -373,6 +374,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 
 func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache bool) frontend.Options {
 	options := frontend.Options{Root: workspace.Root, Files: workspace.Files.Files, Excluded: config.GlobMatcher(cfg.Exclude)}
+	options.Generated = generatedReason(workspace, cfg)
 	if cache {
 		options.CacheDir = build.CacheDir(workspace.Root)
 		if options.CacheDir == "" {
@@ -384,6 +386,33 @@ func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache boo
 		}
 	}
 	return options
+}
+
+// generatedReason tells why a file of a language shallowlint reads itself is generated: the config's globs, then
+// .gitattributes, asked of git once, on first use.
+func generatedReason(workspace *discover.Workspace, cfg config.Config) func(string) string {
+	byConfig := config.GlobMatcher(cfg.Generated)
+	marked := sync.OnceValue(func() map[string]bool {
+		var sources []string
+		for _, file := range workspace.Files.Files {
+			for _, d := range frontend.All {
+				if d.Read != nil && slices.Contains(d.Sources, path.Ext(file)) {
+					sources = append(sources, file)
+					break
+				}
+			}
+		}
+		return discover.MarkedGenerated(workspace.Files, sources)
+	})
+	return func(file string) string {
+		if byConfig(file) {
+			return "config"
+		}
+		if marked()[file] {
+			return "linguist-generated"
+		}
+		return ""
+	}
 }
 
 func describeModel(m *model.Model, seconds float64, fromCache bool, resolved int) string {

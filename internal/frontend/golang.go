@@ -1,0 +1,38 @@
+package frontend
+
+import (
+	"sync"
+
+	"github.com/veksa/shallowlint/internal/golang"
+)
+
+var toolchain = sync.OnceValue(golang.FindToolchain)
+
+// readGo reads Go modules with package golang and writes its records as a frontend's output.
+func readGo(options Options, projects []Project) (*Output, error) {
+	input := golang.Input{Root: options.Root, Generated: options.Generated, Toolchain: toolchain()}
+	for _, project := range projects {
+		input.Projects = append(input.Projects, golang.Project{Dir: project.Dir, Files: project.Files})
+	}
+	result, err := golang.Read(input)
+	if err != nil {
+		return nil, err
+	}
+	return outputOf(result), nil
+}
+
+func outputOf(result *golang.Result) *Output {
+	output := &Output{
+		Protocol: Protocol, Frontend: "go", Backend: "go/types", Modules: result.Modules, Items: result.Items,
+		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics,
+		Generated: result.Generated, UnresolvedImports: result.UnresolvedImports,
+	}
+	for _, project := range result.Projects {
+		output.Projects = append(output.Projects, struct {
+			Config string `json:"config"`
+			Dir    string `json:"dir"`
+			Files  int    `json:"files"`
+		}{project.Config, project.Dir, project.Files})
+	}
+	return output
+}

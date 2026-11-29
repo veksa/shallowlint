@@ -264,3 +264,66 @@ exports[`rust module-cycle > fires where it should, with a stable message 1`] = 
 shallowlint: 0 errors, 1 warning
 "
 `;
+
+exports[`go field-leak > fires where it should, with a stable message 1`] = `
+"error[field-leak]: Engine.Load is changed outside engine: 1 place in 1 module
+  --> engine/engine.go:6:2
+   = note: Steer writes it at control/pilot.go:10:4
+   = note: still kept inside: ticks
+   = help: give engine an operation that makes the change, and keep Load inside
+   = key: field-leak:engine/engine.go#Engine.Load
+
+error[field-leak]: Engine.Speed is changed outside engine: 1 place in 1 module
+  --> engine/engine.go:5:2
+   = note: Steer writes it at control/pilot.go:9:4
+   = note: still kept inside: ticks
+   = help: give engine an operation that makes the change, and keep Speed inside
+   = key: field-leak:engine/engine.go#Engine.Speed
+
+error[field-leak]: Meter.Value is read outside engine: 2 places in 2 modules
+  --> engine/engine.go:17:2
+   = note: Steer reads it at control/pilot.go:13:11
+   = note: Limit reads it at plan/plan.go:10:44
+   = note: still kept inside: limit
+   = help: ask Meter for what the callers need instead of handing out Value
+   = key: field-leak:engine/engine.go#Meter.Value
+
+error[field-leak]: Gauge.Level is changed outside engine: 1 place in 1 module
+  --> engine/gauge.go:5:2
+   = note: Steer writes it at control/pilot.go:11:4
+   = help: give engine an operation that makes the change, and keep Level inside
+   = key: field-leak:engine/gauge.go#Gauge.Level
+
+error[field-leak]: Plan.Steps is changed outside plan/: 1 place in 1 module
+  --> plan/plan.go:7:2
+   = note: Steer writes it at control/pilot.go:12:4
+   = help: give plan/ an operation that makes the change, and keep Steps inside
+   = key: field-leak:plan/plan.go#Plan.Steps
+
+shallowlint: 5 errors, 0 warnings
+"
+`;
+
+exports[`go shallow-module > fires where it should, with a stable message 1`] = `
+"error[shallow-module]: draw uses 8 exports of shapes/, which hides 0
+  --> shapes/shapes.go:4:6
+   = note: uses: Circle, Fill, Hexagon, Outline, Shade, Square, Stroke, Triangle
+   = note: hides nothing
+   = help: find the two or three operations draw really needs and let shapes/ do the rest
+   = key: shallow-module:shapes/<-draw
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`go module-cycle > fires where it should, with a stable message 1`] = `
+"error[module-cycle]: 2 modules import each other: billing, orders
+  --> orders/orders.go:4:1
+   = note: billing -> orders at billing/billing.go:3 uses Order
+   = note: orders -> billing at orders/orders.go:4
+   = help: cut orders -> billing: 1 reference
+   = key: module-cycle:billing+orders
+
+shallowlint: 1 error, 0 warnings
+"
+`;

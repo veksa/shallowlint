@@ -80,6 +80,8 @@ func merge(d Descriptor, m *model.Model, output *Output) {
 		}
 		m.Imports = append(m.Imports, edge)
 	}
+	m.Generated = append(m.Generated, output.Generated...)
+	m.UnresolvedImports = append(m.UnresolvedImports, output.UnresolvedImports...)
 	m.Diagnostics = append(m.Diagnostics, output.Diagnostics...)
 }
 
