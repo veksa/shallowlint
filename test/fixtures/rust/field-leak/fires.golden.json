@@ -1,4 +1,4 @@
-{"protocol":1,"frontend":"shallowlint-rust 0.1.1","backend":"syn 2.0.117","projects":[
+{"protocol":1,"frontend":"shallowlint-rust 0.0.0","backend":"syn 2.0.117","projects":[
 {"config":"Cargo.toml","dir":"","files":5}
 ],"modules":[
 {"id":"src","parent":null,"files":["src/lib.rs"],"project":"Cargo.toml"},

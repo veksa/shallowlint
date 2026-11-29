@@ -24,6 +24,7 @@ class GoldenTest {
     private val fixtures: Path = Paths.get(System.getProperty("shallowlint.fixtures") ?: error("shallowlint.fixtures is not set"))
     private val update = System.getProperty("shallowlint.update").orEmpty().isNotEmpty()
     private val quiet = PrintStream(OutputStream.nullOutputStream())
+    private val version = Regex("\"frontend\":\"shallowlint-kotlin [^\"]*\"")
 
     private fun hasMarker(dir: Path) = MARKERS.any { dir.resolve(it).exists() }
 
@@ -44,7 +45,8 @@ class GoldenTest {
         val failed = ArrayList<String>()
         for (case in cases) {
             val args = listOf("--root", case.toString()) + projects(case).flatMap { listOf("--project", it) }
-            val output = run(parse(args.toTypedArray()), quiet)
+            // The frontend's version is written as 0.0.0: a release bumps the version, not the goldens.
+            val output = run(parse(args.toTypedArray()), quiet).replaceFirst(version, "\"frontend\":\"shallowlint-kotlin 0.0.0\"")
             val golden = case.resolveSibling("${case.name}.golden.json")
             if (update) {
                 golden.writeText(output + "\n")

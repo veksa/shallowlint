@@ -57,7 +57,9 @@ final class GoldenTest: XCTestCase {
         XCTAssertGreaterThanOrEqual(all.count, 7, "found \(all.count) cases under \(fixtures.path)")
         var failed: [String] = []
         for caseDir in all {
-            let output = model(caseDir) + "\n"
+            // The frontend's version is written as 0.0.0: a release bumps the version, not the goldens.
+            let output = model(caseDir).replacingOccurrences(
+                of: "\"frontend\":\"shallowlint-swift \(frontendVersion)\"", with: "\"frontend\":\"shallowlint-swift 0.0.0\"") + "\n"
             let golden = caseDir.deletingLastPathComponent().appendingPathComponent(caseDir.lastPathComponent + ".golden.json")
             if update {
                 try output.write(to: golden, atomically: true, encoding: .utf8)

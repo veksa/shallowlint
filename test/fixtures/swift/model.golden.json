@@ -1,4 +1,4 @@
-{"protocol":1,"frontend":"shallowlint-swift 0.1.1","backend":"swift-syntax 604.0.0","projects":[
+{"protocol":1,"frontend":"shallowlint-swift 0.0.0","backend":"swift-syntax 604.0.0","projects":[
 {"config":"app/Demo.xcodeproj","dir":"app","files":4},
 {"config":"kit/Package.swift","dir":"kit","files":2},
 {"config":"pod/DemoPod.podspec","dir":"pod","files":2}

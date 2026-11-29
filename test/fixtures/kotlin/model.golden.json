@@ -1,4 +1,4 @@
-{"protocol":1,"frontend":"shallowlint-kotlin 0.1.1","backend":"kotlin-fir 2.4.21","projects":[
+{"protocol":1,"frontend":"shallowlint-kotlin 0.0.0","backend":"kotlin-fir 2.4.21","projects":[
 {"config":"app/build.gradle.kts","dir":"app","files":5}
 ],"modules":[
 {"id":"app","parent":null,"files":[],"project":"app/build.gradle.kts"},

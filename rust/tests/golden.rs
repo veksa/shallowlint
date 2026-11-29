@@ -71,10 +71,11 @@ fn projects(files: &[String]) -> Vec<String> {
     owned
 }
 
+/// The model of a case, with the frontend's version written as 0.0.0: a release bumps the version, not the goldens.
 fn model(case: &Path) -> String {
     let files = files(case);
     let (world, out) = shallowlint_rust::analyze(case, &projects(&files), &files);
-    shallowlint_rust::emit::model(&world, &out)
+    shallowlint_rust::emit::model(&world, &out).replacen(shallowlint_rust::emit::FRONTEND, "shallowlint-rust 0.0.0", 1)
 }
 
 #[test]
