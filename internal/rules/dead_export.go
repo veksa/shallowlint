@@ -585,13 +585,20 @@ func deadFileFinding(file string, group []*deadItem) Finding {
 			notes = append(notes, note(fmt.Sprintf("%s is used only by tests: %s", entry.item.Name, listed(entry.tests, 4))))
 		}
 	}
-	notes = append(notes, help("delete the file"), help(entryHelp))
+	message := fmt.Sprintf("nothing in %s is used: its %d exports are dead (%s)", file, len(group), listed(names, 6))
+	if counts["test-only"] == len(group) {
+		// A fixture or a helper only tests use: it belongs with them.
+		message = fmt.Sprintf("%s is used only by tests: its %d exports (%s)", file, len(group), listed(names, 6))
+		notes = append(notes, help("move it to the tests that use it, or delete it with them"))
+	} else {
+		notes = append(notes, help("delete the file"), help(entryHelp))
+	}
 	first := group[0].item
 	return Finding{
 		Rule:     DeadExport,
 		Key:      "dead-export:" + file,
 		Severity: "warning",
-		Message:  fmt.Sprintf("nothing in %s is used: its %d exports are dead (%s)", file, len(group), listed(names, 6)),
+		Message:  message,
 		File:     file,
 		Line:     first.Line,
 		Column:   first.Column,

@@ -2,6 +2,7 @@ package rules
 
 import (
 	"regexp"
+	"slices"
 
 	"github.com/veksa/shallowlint/internal/model"
 )
@@ -40,6 +41,8 @@ type facts struct {
 	tests   map[string]bool
 	// imports are the import edges, for the facts drawn from them on demand.
 	imports []model.ImportEdge
+	// started are the files something starts or loads by itself (model.Entries): never a test helper.
+	started map[string]bool
 	files   map[string][]string
 	helpers map[string]bool
 	shapes  map[string]bool
@@ -60,6 +63,12 @@ func buildFacts(m *model.Model) *facts {
 	}
 	f.all = m.ItemList()
 	f.imports = m.Imports
+	if m.Entries != nil {
+		f.started = map[string]bool{}
+		for _, file := range slices.Concat(m.Entries.Files, m.Entries.Surface) {
+			f.started[file] = true
+		}
+	}
 	f.files = make(map[string][]string, len(m.Modules))
 	for _, item := range f.all {
 		if _, ok := f.items[item.Key]; !ok {
@@ -183,24 +192,55 @@ func (f *facts) isTest(file string) bool {
 }
 
 // isTestHelper: a module only tests import — a fixture builder, a fake, a test server — named by what uses it, not by
-// its path. A module nothing imports is not one, and neither is a test itself.
+// its path. It may be imported by another helper too (a fixture built from another fixture): a module tests reach
+// whose every importer is a test or a helper. A module nothing imports is not one, and neither is a test itself.
 func (f *facts) isTestHelper(module string) bool {
 	if f.helpers == nil {
-		f.helpers = map[string]bool{}
-		fromCode := map[string]bool{}
+		importers := map[string][]*model.ImportEdge{}
+		uses := map[string][]string{}
+		var pending []string
+		reached := map[string]bool{}
 		for i := range f.imports {
 			edge := &f.imports[i]
 			if edge.From == edge.To {
 				continue
 			}
-			if f.isTest(edge.File) {
-				f.helpers[edge.To] = true
-			} else {
-				fromCode[edge.To] = true
+			importers[edge.To] = append(importers[edge.To], edge)
+			uses[edge.From] = append(uses[edge.From], edge.To)
+			if f.isTest(edge.File) && !reached[edge.To] {
+				reached[edge.To] = true
+				pending = append(pending, edge.To)
 			}
 		}
-		for to := range fromCode {
-			delete(f.helpers, to)
+		for len(pending) > 0 {
+			module := pending[len(pending)-1]
+			pending = pending[:len(pending)-1]
+			for _, to := range uses[module] {
+				if !reached[to] {
+					reached[to] = true
+					pending = append(pending, to)
+				}
+			}
+		}
+		// Drop every reached module that is started or that some code imports, until none is left: what stays only tests
+		// and helpers use.
+		for module := range reached {
+			if slices.ContainsFunc(f.files[module], func(file string) bool { return f.started[file] }) {
+				delete(reached, module)
+			}
+		}
+		f.helpers = reached
+		for changed := true; changed; {
+			changed = false
+			for module := range f.helpers {
+				for _, edge := range importers[module] {
+					if !f.isTest(edge.File) && !f.helpers[edge.From] {
+						delete(f.helpers, module)
+						changed = true
+						break
+					}
+				}
+			}
 		}
 	}
 	return f.helpers[module] && !f.moduleIsTest(module)
