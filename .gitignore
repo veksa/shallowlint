@@ -3,3 +3,4 @@ dist/
 kotlin/.gradle/
 kotlin/build/
 swift/.build/
+rust/target/

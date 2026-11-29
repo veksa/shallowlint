@@ -1,0 +1,21 @@
+use crate::engine::{Engine, Point, Settings};
+
+pub struct Cursor {
+    at: Point,
+}
+
+impl Cursor {
+    /// A value kept in a field of `self` is the cursor's own state.
+    pub fn shift(&mut self) {
+        self.at.x += 1;
+    }
+}
+
+pub fn steer(engine: &mut Engine, point: Point) -> i32 {
+    engine.set_speed(3);
+    let mut settings = Settings { verbose: false };
+    settings.verbose = true;
+    let mut copy = point;
+    copy.y = 2;
+    point.x + copy.y + i32::from(settings.verbose)
+}

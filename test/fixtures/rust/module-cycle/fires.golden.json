@@ -1,0 +1,19 @@
+{"protocol":1,"frontend":"shallowlint-rust 0.1.1","backend":"syn 2.0.117","projects":[
+{"config":"Cargo.toml","dir":"","files":3}
+],"modules":[
+{"id":"src","parent":null,"files":["src/lib.rs"],"project":"Cargo.toml"},
+{"id":"src/alpha","parent":"src","files":["src/alpha.rs"],"project":"Cargo.toml"},
+{"id":"src/beta","parent":"src","files":["src/beta.rs"],"project":"Cargo.toml"}
+],"items":[
+{"key":"src/alpha.rs:76","name":"alpha_default","kind":"function","module":"src/alpha","file":"src/alpha.rs","line":2,"column":8,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"src/beta.rs:10","name":"BASE","kind":"variable","module":"src/beta","file":"src/beta.rs","line":1,"column":11,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
+{"key":"src/beta.rs:33","name":"twice","kind":"function","module":"src/beta","file":"src/beta.rs","line":3,"column":8,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}
+],"references":[
+{"target":"src/beta.rs:10","from":"src/alpha.rs:76","module":"src/alpha","file":"src/alpha.rs","line":3,"column":18,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]},
+{"target":"src/alpha.rs:76","from":"src/beta.rs:33","module":"src/beta","file":"src/beta.rs","line":4,"column":19,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]}
+],"imports":[
+{"from":"src/alpha","to":"src/beta","kind":"value","reexport":false,"specifier":"src/beta","file":"src/alpha.rs","line":3,"platforms":[null]},
+{"from":"src/beta","to":"src/alpha","kind":"value","reexport":false,"specifier":"src/alpha","file":"src/beta.rs","line":4,"platforms":[null]}
+],"diagnostics":[
+]}
+

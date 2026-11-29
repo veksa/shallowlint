@@ -1,0 +1,25 @@
+[package]
+name = "shallowlint-rust"
+version = "0.1.1"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "The Rust frontend of shallowlint: reads Cargo packages with syn and prints their part of the model."
+
+[lib]
+name = "shallowlint_rust"
+path = "src/lib.rs"
+
+[[bin]]
+name = "shallowlint-rust"
+path = "src/main.rs"
+
+[dependencies]
+syn = { version = "=2.0.117", default-features = false, features = ["full", "parsing", "printing"] }
+proc-macro2 = { version = "1.0.106", default-features = false, features = ["span-locations"] }
+toml = { version = "0.8.23", default-features = false, features = ["parse"] }
+
+[profile.release]
+strip = true
+lto = true
+codegen-units = 1
