@@ -406,7 +406,7 @@ func generatedReason(workspace *discover.Workspace, cfg config.Config) func(stri
 		var sources []string
 		for _, file := range workspace.Files.Files {
 			for _, d := range frontend.All {
-				if d.Read != nil && slices.Contains(d.Sources, path.Ext(file)) {
+				if slices.Contains(d.Sources, path.Ext(file)) {
 					sources = append(sources, file)
 					break
 				}
@@ -415,6 +415,9 @@ func generatedReason(workspace *discover.Workspace, cfg config.Config) func(stri
 		return discover.MarkedGenerated(workspace.Files, sources)
 	})
 	return func(file string) string {
+		if reason := discover.GeneratedByPath(file); reason != "" {
+			return reason
+		}
 		if byConfig(file) {
 			return "config"
 		}

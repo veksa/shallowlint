@@ -57,8 +57,9 @@ error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outsi
   TypeScript compiler, the one TypeScript 7 ships. npm installs only the binary for your platform. It is two to four
   times faster than the earlier build on the TypeScript 6 JavaScript API: 7 s instead of 15 s on a 24.8k-file
   monorepo.
-- **Generated code is skipped.** `*.d.ts` files, files marked `@generated` or `DO NOT EDIT`, and the globs you list
-  are not read.
+- **Generated code is skipped.** `*.d.ts` files, files marked `@generated` or `DO NOT EDIT`, `linguist-generated`
+  files, the globs you list, and in every language `*.generated.*`, `*.pb.swift`, `*.pb.go`, `*_pb2.py` and
+  `generated`, `__generated__` and `__proto-generator` folders are left out of the model.
 - **Adopt it gradually.** Record today's findings in a baseline and fail CI only on new or worse ones.
 - **CI output.** Exit codes, rustc-style messages, JSON, GitHub annotations and SARIF for code scanning.
 
@@ -365,7 +366,8 @@ library's parser and type checker (`go/parser`, `go/types`).
 - **Tests**: `_test.go` files are read as `go test` builds them — the in-package ones with the package, the external
   `_test` package against that build — and marked as tests.
 - **Left out**: `testdata/`, `vendor/`, folders starting with `_` or `.`, and generated files (a
-  `// Code generated … DO NOT EDIT.` header, the config's `generated` globs, `linguist-generated`).
+  `// Code generated … DO NOT EDIT.` header, `*.pb.go`, the default list above, the config's `generated` globs,
+  `linguist-generated`).
 - **The mapping**: a struct is a class — a data shape when a field has a serialization tag (`json`, `yaml`, `db`, …) or every field is exported;
   an interface is an interface, abstract with its methods; any other named type or alias is a type. Methods belong
   to their receiver's type in whichever file they are. An embedded field is a field named after its type, and the

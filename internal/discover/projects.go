@@ -76,11 +76,13 @@ type Workspace struct {
 }
 
 var (
-	configNames     = map[string]bool{"tsconfig.json": true, "jsconfig.json": true}
-	otherConfig     = regexp.MustCompile(`^tsconfig\.[\w-]+\.json$`)
-	sourcePattern   = regexp.MustCompile(`\.(?:[cm]?tsx?|[cm]?jsx?)$`)
-	declaration     = regexp.MustCompile(`\.d\.[cm]?ts$|\.d\.[^/]+\.ts$`)
-	generatedPath   = regexp.MustCompile(`(?:^|/)(?:__generated__|generated|\.generated)(?:/|$)|\.(?:generated|gen)\.[cm]?[jt]sx?$`)
+	configNames   = map[string]bool{"tsconfig.json": true, "jsconfig.json": true}
+	otherConfig   = regexp.MustCompile(`^tsconfig\.[\w-]+\.json$`)
+	sourcePattern = regexp.MustCompile(`\.(?:[cm]?tsx?|[cm]?jsx?)$`)
+	declaration   = regexp.MustCompile(`\.d\.[cm]?ts$|\.d\.[^/]+\.ts$`)
+	// generatedPath is the default list of generated files, for every language: generated folders, `*.generated.*`,
+	// `*.gen.ts`, and protoc's output (`*.pb.swift`, `*.pb.go`, `*_pb2.py`).
+	generatedPath   = regexp.MustCompile(`(?:^|/)(?:__generated__|__proto-generator|generated|\.generated)(?:/|$)|\.generated\.[^/]+$|\.gen\.[cm]?[jt]sx?$|\.pb\.(?:swift|go)$|_pb2(?:_grpc)?\.pyi?$`)
 	platformPattern = regexp.MustCompile(`\.(ios|android|native|web)\.[cm]?[jt]sx?$`)
 )
 
