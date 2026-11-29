@@ -46,7 +46,7 @@ func walk(root string) []string {
 			if folder != "" {
 				relative = folder + "/" + name
 			}
-			// Node's Dirent: a symlink is neither a file nor a folder.
+			// A symlink is neither a file nor a folder: it is not followed.
 			switch {
 			case entry.Type().IsDir():
 				if !skippedFolders[name] {

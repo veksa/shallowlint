@@ -19,7 +19,7 @@ const chunk = 1 << 20
 var marshaler = reflect.TypeFor[json.Marshaler]()
 
 // WriteJSON writes the model exactly as `JSON.stringify(model, null, 2)` would, about a megabyte at a time, with no
-// trailing newline. Nil slices are written as `[]`, as the TypeScript model has no null lists.
+// trailing newline. Nil slices are written as `[]`: the model has no null lists.
 func WriteJSON(w io.Writer, m *model.Model) error {
 	out := bufio.NewWriterSize(w, chunk)
 	value := reflect.ValueOf(*m)

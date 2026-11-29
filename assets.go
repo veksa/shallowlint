@@ -12,7 +12,7 @@ var manifest []byte
 //go:embed docs/rules
 var docs embed.FS
 
-// Version is the package version from package.json, as the Node build reads it.
+// Version is the package version from package.json, the one npm publishes.
 var Version = func() string {
 	var parsed struct{ Version string }
 	if json.Unmarshal(manifest, &parsed) != nil {

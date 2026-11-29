@@ -45,7 +45,7 @@ const Protocol = 1
 
 // Descriptor tells shallowlint how to find and run the frontend of a language.
 type Descriptor struct {
-	// Language names the language in the model's projects: "kotlin".
+	// Language names the language in the model's projects: "kotlin", "swift", "python", "rust", "go".
 	Language string
 	// Noun is what the projects are called in messages: "Gradle project".
 	Noun string

@@ -1,4 +1,4 @@
-// Command shallowlint is the Go build of the CLI: the same commands, output and exit codes as dist/bin.js.
+// Command shallowlint is the CLI: check, model, explain, agents-md, init, hook and mcp.
 package main
 
 import (
@@ -89,7 +89,7 @@ func main() {
 
 func readAll(r io.Reader) ([]byte, error) { return io.ReadAll(r) }
 
-// run guards a command: an unexpected failure is reported and exits 1, as an uncaught error does in Node.
+// run guards a command: an unexpected failure is reported and exits 1.
 func run(argv []string, io Io) (code int) {
 	defer func() {
 		if failure := recover(); failure != nil {

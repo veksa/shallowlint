@@ -1,5 +1,5 @@
 // Package build builds the model: it reads every owned file's facts, resolves references and imports once per
-// platform, and merges the passes so a reference seen on iOS and Android is one reference. It ports src/model/build.ts.
+// platform, and merges the passes so a reference seen on iOS and Android is one reference.
 package build
 
 import (

@@ -15,7 +15,7 @@ var dataDecorators = map[string]bool{
 	"IsArray": true, "ValidateNested": true, "Table": true, "Model": true,
 }
 
-// testFile is the test-file pattern of the model build (src/model/build.ts).
+// testFile is the test-file pattern the model build uses too (internal/build).
 var testFile = regexp.MustCompile(`(?:^|/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e)/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$`)
 
 // isTestFile: tests, mocks and stories use a module's internals on purpose, so they are not callers for the rules.
@@ -39,7 +39,7 @@ type facts struct {
 	tops    map[string]*model.Item
 	tests   map[string]bool
 	shapes  map[string]bool
-	// languages is the language of each module's project: "kotlin", "go"; "" for TypeScript.
+	// languages is the language of each module's project: "kotlin", "swift", "rust", "go", "python"; "" for TypeScript.
 	languages map[string]string
 }
 

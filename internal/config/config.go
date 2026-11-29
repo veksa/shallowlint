@@ -17,8 +17,8 @@ import (
 	"github.com/veksa/shallowlint/internal/jsjson"
 )
 
-// Config is the whole configuration. Its JSON form (field order included) is the one the TypeScript build writes,
-// as it is part of the cache key of a revision's findings.
+// Config is the whole configuration. Its JSON form (field order included) is part of the cache key of a revision's
+// findings.
 type Config struct {
 	// HeldInMind is how many exports a caller can keep in mind before a module counts as shallow for it.
 	HeldInMind int `json:"heldInMind"`
@@ -76,7 +76,7 @@ func fail(format string, args ...any) error { return &ConfigError{fmt.Sprintf(fo
 // LoadedConfig is a configuration and where it came from.
 type LoadedConfig struct {
 	Config Config
-	// Source is the file it came from, relative to the root, or "" for the defaults (null in TypeScript).
+	// Source is the file it came from, relative to the root, or "" for the defaults.
 	Source string
 }
 

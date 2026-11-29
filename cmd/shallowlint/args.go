@@ -7,7 +7,7 @@ import (
 	"github.com/veksa/shallowlint/internal/jsjson"
 )
 
-// optionSpec is one option as node:util parseArgs knows it.
+// optionSpec is one option: its long name, its one-letter name, and whether it takes a value.
 type optionSpec struct {
 	long   string
 	short  byte
@@ -71,7 +71,8 @@ type token struct {
 	consumed bool
 }
 
-// parseArgs is node:util parseArgs with strict: true and allowPositionals: true, messages included.
+// parseArgs reads the options strictly, with positionals allowed: an unknown option, a missing value or a value given
+// to a flag is an error, worded as Node's util.parseArgs words it.
 func parseArgs(argv []string) (parsedArgs, error) {
 	result := parsedArgs{flags: map[string]bool{}, strings: map[string]string{}}
 	var tokens []token

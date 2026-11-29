@@ -1,5 +1,6 @@
 // Package model holds the model the rules read: modules, the items they declare, who refers to which item and how,
-// and the imports between modules. It is plain data, written as JSON exactly as the TypeScript build writes it.
+// and the imports between modules. It is plain data; its JSON form is what `shallowlint model --json` prints and what
+// the frontends write.
 package model
 
 import (
@@ -124,7 +125,8 @@ type ProjectSummary struct {
 	Presets   []string   `json:"presets"`
 	Platforms []Platform `json:"platforms"`
 	Files     int        `json:"files"`
-	// Language is the project's language when an external frontend read it: "kotlin". Empty for TypeScript.
+	// Language is the project's language when a frontend other than TypeScript's read it: "kotlin", "swift", "rust",
+	// "go", "python". Empty for TypeScript and JavaScript.
 	Language string `json:"language,omitempty"`
 }
 

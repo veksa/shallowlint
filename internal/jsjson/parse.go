@@ -1,5 +1,6 @@
 // Package jsjson reads and writes JSON the way JavaScript does: JSON.parse with V8's error messages and the key order
-// of a JavaScript object, and JSON.stringify's output, so files and messages match the TypeScript build byte for byte.
+// of a JavaScript object, and JSON.stringify's output, so the config's errors, the baseline and the JSON output read
+// as they would from a JavaScript tool.
 package jsjson
 
 import (

@@ -11,7 +11,8 @@ import (
 	"github.com/veksa/shallowlint/internal/model"
 )
 
-// stateFile is the Go build's own: the Node build's state.bin is a V8 serialization it cannot read.
+// stateFile is the cache's state. It is not called state.bin: a file of that name, left in the same folder by builds
+// before 0.1.0, holds another format and is never read.
 const stateFile = "state.go.bin"
 
 // CacheDir is the cache folder, or "" when the repository has no node_modules to keep it in.

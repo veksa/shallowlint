@@ -22,7 +22,7 @@ type Note struct {
 	Text string `json:"text"`
 }
 
-// Finding is one problem a rule found. The JSON field order is the TypeScript one.
+// Finding is one problem a rule found. The JSON field order is part of the output format: keep it.
 type Finding struct {
 	Rule RuleID `json:"rule"`
 	// Key is structural and survives edits: no line numbers.
