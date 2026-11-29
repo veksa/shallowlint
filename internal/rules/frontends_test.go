@@ -12,16 +12,16 @@ import (
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
-// The Kotlin cases are the golden models of test/fixtures/kotlin/<rule>/{fires,clean}, which the Kotlin frontend's
-// own tests keep in step with its output (kotlin/src/test).
-func kotlinFindings(t *testing.T, rule rules.RuleID, side string) []rules.Finding {
+// The cases of the external frontends are the golden models of test/fixtures/<language>/<rule>/{fires,clean}, which
+// each frontend's own tests keep in step with its output (kotlin/src/test, swift/Tests).
+func frontendFindings(t *testing.T, d frontend.Descriptor, rule rules.RuleID, side string) []rules.Finding {
 	t.Helper()
-	file := filepath.Join("..", "..", "test", "fixtures", "kotlin", string(rule), side+".golden.json")
+	file := filepath.Join("..", "..", "test", "fixtures", d.Language, string(rule), side+".golden.json")
 	data, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := frontend.ModelOf(frontend.Kotlin, "/demo", data)
+	m, err := frontend.ModelOf(d, "/demo", data)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -34,30 +34,33 @@ func kotlinFindings(t *testing.T, rule rules.RuleID, side string) []rules.Findin
 	return findings
 }
 
-func TestKotlinRulesFireAndStayQuiet(t *testing.T) {
+func TestFrontendRulesFireAndStayQuiet(t *testing.T) {
 	expected := snapshots(t)
-	for _, rule := range []rules.RuleID{rules.FieldLeak, rules.ShallowModule, rules.ModuleCycle} {
-		t.Run(string(rule), func(t *testing.T) {
-			findings := kotlinFindings(t, rule, "fires")
-			if len(findings) == 0 {
-				t.Fatal("no findings")
-			}
-			got := report.FormatFindings(findings)
-			want, ok := expected["kotlin "+string(rule)+" > fires where it should, with a stable message"]
-			if !ok && os.Getenv("SHALLOWLINT_UPDATE") != "" {
-				record(t, "kotlin "+string(rule)+" > fires where it should, with a stable message", got)
-				want, ok = got, true
-			}
-			if !ok {
-				t.Fatalf("no snapshot (record it with SHALLOWLINT_UPDATE=1); the text is:\n%s", got)
-			}
-			if got != want {
-				t.Errorf("text differs from the snapshot:\n%s\nwant:\n%s", got, want)
-			}
-			if clean := kotlinFindings(t, rule, "clean"); len(clean) != 0 {
-				t.Errorf("clean fixture has findings: %+v", clean)
-			}
-		})
+	for _, d := range frontend.All {
+		for _, rule := range []rules.RuleID{rules.FieldLeak, rules.ShallowModule, rules.ModuleCycle} {
+			t.Run(d.Language+" "+string(rule), func(t *testing.T) {
+				findings := frontendFindings(t, d, rule, "fires")
+				if len(findings) == 0 {
+					t.Fatal("no findings")
+				}
+				got := report.FormatFindings(findings)
+				name := d.Language + " " + string(rule) + " > fires where it should, with a stable message"
+				want, ok := expected[name]
+				if !ok && os.Getenv("SHALLOWLINT_UPDATE") != "" {
+					record(t, name, got)
+					want, ok = got, true
+				}
+				if !ok {
+					t.Fatalf("no snapshot (record it with SHALLOWLINT_UPDATE=1); the text is:\n%s", got)
+				}
+				if got != want {
+					t.Errorf("text differs from the snapshot:\n%s\nwant:\n%s", got, want)
+				}
+				if clean := frontendFindings(t, d, rule, "clean"); len(clean) != 0 {
+					t.Errorf("clean fixture has findings: %+v", clean)
+				}
+			})
+		}
 	}
 }
 

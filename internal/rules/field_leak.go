@@ -73,6 +73,8 @@ func fieldLeak(c *context) []Finding {
 			// An error's fields are what it is thrown to tell; a `$` field is a stream made to be subscribed to.
 			!strings.HasSuffix(extends, "Error") && !strings.HasSuffix(extends, "Exception") &&
 			!strings.HasSuffix(field.Name, "$") &&
+			// Observed state (Swift's @Observable and @Published) is made for views to read.
+			!slices.Contains(field.Decorators, "observed") &&
 			field.Kind == "field" &&
 			!field.Static &&
 			isPublic(field)

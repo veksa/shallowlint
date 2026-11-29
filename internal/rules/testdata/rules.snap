@@ -141,3 +141,77 @@ exports[`kotlin module-cycle > fires where it should, with a stable message 1`] 
 shallowlint: 1 error, 0 warnings
 "
 `;
+
+exports[`swift field-leak > fires where it should, with a stable message 1`] = `
+"error[field-leak]: Engine.Gauge.level is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+  --> Sources/Demo/engine/Engine.swift:17:13
+   = note: steer writes it at Sources/Demo/control/Pilot.swift:5:11
+   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep level inside
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.Gauge.level
+
+error[field-leak]: Engine.load is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+  --> Sources/Demo/engine/Engine.swift:5:18
+   = note: steer writes it at Sources/Demo/control/Pilot.swift:3:12
+   = note: still kept inside: ticks
+   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep load inside
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.load
+
+error[field-leak]: Engine.onStop is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+  --> Sources/Demo/engine/Engine.swift:7:9
+   = note: steer writes it at Sources/Demo/control/Pilot.swift:4:12
+   = note: still kept inside: ticks
+   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep onStop inside
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.onStop
+
+error[field-leak]: Engine.speed is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+  --> Sources/Demo/engine/Engine.swift:4:9
+   = note: steer writes it at Sources/Demo/control/Pilot.swift:2:12
+   = note: still kept inside: ticks
+   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep speed inside
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.speed
+
+error[field-leak]: Throttle.position is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+  --> Sources/Demo/engine/Engine.swift:32:9
+   = note: steer writes it at Sources/Demo/control/Pilot.swift:6:14
+   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep position inside
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Throttle.position
+
+error[field-leak]: Plan.steps is changed outside Sources/Demo/plan/Plan: 1 place in 1 module
+  --> Sources/Demo/plan/Plan.swift:3:9
+   = note: steer writes it at Sources/Demo/control/Pilot.swift:7:18
+   = help: give Sources/Demo/plan/Plan an operation that makes the change, and keep steps inside
+   = key: field-leak:Sources/Demo/plan/Plan.swift#Plan.steps
+
+error[field-leak]: Planner.plan is changed outside Sources/Demo/plan/Plan: 1 place in 1 module
+  --> Sources/Demo/plan/Plan.swift:11:9
+   = note: steer mutates it at Sources/Demo/control/Pilot.swift:7:13
+   = help: give Sources/Demo/plan/Plan an operation that makes the change, and keep plan inside
+   = key: field-leak:Sources/Demo/plan/Plan.swift#Planner.plan
+
+shallowlint: 7 errors, 0 warnings
+"
+`;
+
+exports[`swift shallow-module > fires where it should, with a stable message 1`] = `
+"error[shallow-module]: Sources/Demo/app/App uses 8 exports of Sources/Demo/tools, which hides 0
+  --> Sources/Demo/tools/Tools.swift:1:6
+   = note: uses: close, format, load, lock, open, parse, save, unlock
+   = note: hides nothing
+   = help: find the two or three operations Sources/Demo/app/App really needs and let Sources/Demo/tools do the rest
+   = key: shallow-module:Sources/Demo/tools<-Sources/Demo/app/App
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`swift module-cycle > fires where it should, with a stable message 1`] = `
+"warning[module-cycle]: a lazy import hides a cycle between 2 modules: Sources/Demo/alpha/Alpha, Sources/Demo/beta/Beta
+  --> Sources/Demo/beta/Beta.swift:3:1
+   = note: Sources/Demo/alpha/Alpha -> Sources/Demo/beta/Beta (lazy) at Sources/Demo/alpha/Alpha.swift:3 uses Beta
+   = note: Sources/Demo/beta/Beta -> Sources/Demo/alpha/Alpha (lazy) at Sources/Demo/beta/Beta.swift:3 uses alphaDefault
+   = help: cut Sources/Demo/beta/Beta -> Sources/Demo/alpha/Alpha: 1 reference
+   = key: module-cycle:Sources/Demo/alpha/Alpha+Sources/Demo/beta/Beta
+
+shallowlint: 0 errors, 1 warning
+"
+`;
