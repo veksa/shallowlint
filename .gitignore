@@ -1,6 +1,2 @@
 node_modules/
 dist/
-.yarn/*
-!.yarn/releases
-coverage/
-*.tsbuildinfo
