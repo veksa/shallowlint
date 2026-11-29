@@ -6,3 +6,8 @@ func steer(engine: Engine, gauge: Engine.Gauge, throttle: Throttle, planner: Pla
     throttle.position = 4
     planner.plan.steps = 5
 }
+
+// `load` is a `var`: reading it from several modules makes the engine's state an interface nobody designed.
+func watch(engine: Engine) -> Int {
+    engine.load + engine.load + engine.id + engine.id
+}

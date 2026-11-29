@@ -32,3 +32,17 @@ final class Record: Codable {
         label
     }
 }
+
+// A tank's capacity is a `let`: reading it from other modules is the tank's API, its use stays inside.
+final class Tank {
+    let capacity: Int
+    private var used = 0
+
+    init(capacity: Int) {
+        self.capacity = capacity
+    }
+
+    func burn() {
+        used += 1
+    }
+}

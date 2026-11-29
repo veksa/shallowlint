@@ -179,9 +179,8 @@ npm install --save-dev shallowlint @veksa/shallowlint-swift   # the same version
   Apple's frameworks and other packages are left out.
 - `SHALLOWLINT_SWIFT` points at a binary instead of the package. Without the frontend, Swift is skipped with one
   warning; `shallowlint model --json` lists the Swift projects with `"language": "swift"`.
-- How the rules read Swift — structs and enums, `internal`, `@Observable` and `@Published`, Expo `Prop` closures, lazy
-  globals — is in each
-  rule's docs (`shallowlint explain <rule>`).
+- How the rules read Swift — structs and enums, `internal`, `let` reads, `@Observable` and `@Published`, Expo `Prop`
+  closures, lazy globals — is in each rule's docs (`shallowlint explain <rule>`).
 
 ## Rust
 

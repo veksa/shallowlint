@@ -69,6 +69,9 @@ fixing it is one change in one place — an operation on the type that the modul
 - **Observed state is made to be read.** Reads of the stored properties of an `@Observable` class, and of `@Published`
   properties, do not count: views read them by design. Writes to them still count, a view's too: give the model an
   intent method (`model.select(item)`) and let the view call it.
+- **A `let` is read-only**: reading a `let` stored property from outside is not a leak, whatever the type — it can
+  never change behind the owner's back, as Kotlin's `val`. Reading a `var` still counts, a `private(set) var` too:
+  only its owner writes it, but it changes. Every write counts.
 - A closure property that another module assigns (`player.onFinish = { … }`) is a write like any other: pass the
   callback in the initializer or as a `let`, or hand out an `AsyncStream` of the events instead.
 - A write inside an Expo `Prop("name") { (view: V, value: T) in view.x = value }` closure does not count.

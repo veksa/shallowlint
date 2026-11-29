@@ -18,3 +18,7 @@ final class Session: ObservableObject {
         user = name
     }
 }
+
+func fill(tank: Tank) -> Int {
+    tank.capacity
+}

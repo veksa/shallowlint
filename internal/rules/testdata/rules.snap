@@ -162,23 +162,34 @@ shallowlint: 2 errors, 0 warnings
 
 exports[`swift field-leak > fires where it should, with a stable message 1`] = `
 "error[field-leak]: Engine.Gauge.level is changed by Sources/Demo/control/Pilot, outside Sources/Demo/engine/Engine: 1 place
-  --> Sources/Demo/engine/Engine.swift:17:13
+  --> Sources/Demo/engine/Engine.swift:23:13
    = note: steer writes it at Sources/Demo/control/Pilot.swift:5:11
    = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep level inside
    = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.Gauge<-Sources/Demo/control/Pilot
 
-error[field-leak]: 3 fields of Engine are changed by Sources/Demo/control/Pilot, outside Sources/Demo/engine/Engine: 3 places
+error[field-leak]: 3 fields of Engine are changed and read by Sources/Demo/control/Pilot, outside Sources/Demo/engine/Engine: 5 places
   --> Sources/Demo/engine/Engine.swift:4:9
    = note: fields: speed, load, onStop
    = note: steer writes speed at Sources/Demo/control/Pilot.swift:2:12
    = note: steer writes load at Sources/Demo/control/Pilot.swift:3:12
    = note: steer writes onStop at Sources/Demo/control/Pilot.swift:4:12
+   = note: watch reads load at Sources/Demo/control/Pilot.swift:12:12
+   = note: watch reads load at Sources/Demo/control/Pilot.swift:12:26
+   = note: also read by Sources/Demo/plan/Plan
    = note: still kept inside: ticks
    = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep speed, load, onStop inside
    = key: field-leak:Sources/Demo/engine/Engine.swift#Engine<-Sources/Demo/control/Pilot
 
+error[field-leak]: Engine.load is read by Sources/Demo/plan/Plan, outside Sources/Demo/engine/Engine: 1 place
+  --> Sources/Demo/engine/Engine.swift:5:18
+   = note: report reads it at Sources/Demo/plan/Plan.swift:19:12
+   = note: also read by Sources/Demo/control/Pilot
+   = note: still kept inside: ticks
+   = help: ask Engine for what Sources/Demo/plan/Plan needs instead of handing out load
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine<-Sources/Demo/plan/Plan
+
 error[field-leak]: Throttle.position is changed by Sources/Demo/control/Pilot, outside Sources/Demo/engine/Engine: 1 place
-  --> Sources/Demo/engine/Engine.swift:32:9
+  --> Sources/Demo/engine/Engine.swift:38:9
    = note: steer writes it at Sources/Demo/control/Pilot.swift:6:14
    = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep position inside
    = key: field-leak:Sources/Demo/engine/Engine.swift#Throttle<-Sources/Demo/control/Pilot
@@ -195,7 +206,7 @@ error[field-leak]: Planner.plan is changed by Sources/Demo/control/Pilot, outsid
    = help: give Sources/Demo/plan/Plan an operation that makes the change, and keep plan inside
    = key: field-leak:Sources/Demo/plan/Plan.swift#Planner<-Sources/Demo/control/Pilot
 
-shallowlint: 5 errors, 0 warnings
+shallowlint: 6 errors, 0 warnings
 "
 `;
 

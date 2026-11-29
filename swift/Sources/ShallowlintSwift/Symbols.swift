@@ -367,7 +367,8 @@ final class SymbolTable {
                     // An observed property runs the owner's code on every change, like a setter.
                     let observed = binding.accessorBlock != nil && !computed
                     let kind = inProtocol ? "field" : (computed || observed ? "accessor" : "field")
-                    let readonly = v.bindingSpecifier.text == "let" || mods.contains { $0.hasSuffix("(set)") } || (computed && !hasSetter)
+                    // Immutable: a `let`, or a computed property with no setter. A `private(set) var` still changes.
+                    let readonly = v.bindingSpecifier.text == "let" || (computed && !hasSetter)
                     let constant = isStatic && v.bindingSpecifier.text == "let" && binding.initializer.map { isLiteral($0.value) } == true
                     let key = emitItem(name: id.identifier.text, kind: kind, file: file,
                                        position: id.identifier.positionAfterSkippingLeadingTrivia, parent: parentKey,

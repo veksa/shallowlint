@@ -5,3 +5,7 @@ func steer(engine: Engine) -> Mode {
     record.label = "b"
     return .run
 }
+
+func range(tank: Tank) -> Int {
+    tank.capacity + tank.capacity
+}

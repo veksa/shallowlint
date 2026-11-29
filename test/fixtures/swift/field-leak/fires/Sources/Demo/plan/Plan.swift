@@ -14,3 +14,7 @@ final class Planner {
         plan.steps += 1
     }
 }
+
+func report(engine: Engine) -> Int {
+    engine.load + engine.id
+}

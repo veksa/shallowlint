@@ -154,11 +154,20 @@ func readsCount(facts *facts, owner, field *model.Item, shapeOrContract bool) bo
 		!strings.HasSuffix(field.Name, "$") &&
 		// Observed state (Swift's @Observable and @Published) is made for views to read.
 		!slices.Contains(field.Decorators, "observed") &&
-		// A Kotlin `val` is a getter: reading it is calling the class's public API.
-		!(field.Readonly && facts.languageOf(field.Module) == "kotlin") &&
+		!readIsAPI(facts.languageOf(field.Module), field) &&
 		field.Kind == "field" &&
 		!field.Static &&
 		isPublic(field)
+}
+
+// readIsAPI: the language makes reading this field part of the owner's interface by the way it is declared. A
+// Kotlin `val` is a getter, and a Swift `let` can never change: reading either is calling the class's API.
+func readIsAPI(language string, field *model.Item) bool {
+	switch language {
+	case "kotlin", "swift":
+		return field.Readonly
+	}
+	return false
 }
 
 // isErrorType: a class that extends `…Error` or `…Exception`, or a type its frontend marks an error (a Go type

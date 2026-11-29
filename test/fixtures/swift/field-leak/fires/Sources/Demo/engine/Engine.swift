@@ -5,6 +5,12 @@ final class Engine {
     internal var load = 0
     private var ticks = 0
     var onStop: (() -> Void)?
+    // A `let` never changes: reading it is the engine's API, wherever it is read.
+    let id: Int
+
+    init(id: Int) {
+        self.id = id
+    }
 
     func tick() {
         ticks += 1
