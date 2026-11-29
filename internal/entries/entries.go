@@ -157,6 +157,28 @@ func (s *scanner) scriptFiles(dir string, scripts map[string]string) {
 	}
 }
 
+// shellLike tells the files that run commands: shell scripts, Dockerfiles, Procfiles and Makefiles.
+func shellLike(base string) bool {
+	return strings.HasSuffix(base, ".sh") || strings.HasSuffix(base, ".bash") || base == "Procfile" || base == "Makefile" ||
+		base == "Dockerfile" || strings.HasPrefix(base, "Dockerfile.") || strings.HasSuffix(base, ".Dockerfile")
+}
+
+// runFiles adds the source files a command text names. Where the command runs is not known, so a path is read from
+// the text's folder and from each folder above it.
+func (s *scanner) runFiles(dir, text string) {
+	for _, match := range scriptPath.FindAllStringSubmatch(text, -1) {
+		for at := dir; ; at = path.Dir(at) {
+			if file := path.Clean(joinDir(at, match[1])); s.have[file] {
+				s.entryFiles = append(s.entryFiles, file)
+				break
+			}
+			if at == "." || at == "" || at == "/" {
+				break
+			}
+		}
+	}
+}
+
 // stringsOf collects the string values of a package.json field, nested objects and lists included.
 func stringsOf(value any) []string {
 	switch v := value.(type) {
@@ -253,6 +275,8 @@ var (
 func (s *scanner) manifest(file string) {
 	base := path.Base(file)
 	switch {
+	case shellLike(base) && !skipped(file):
+		s.runFiles(path.Dir(file), string(s.read(file)))
 	case base == "AndroidManifest.xml":
 		data := s.read(file)
 		for _, pattern := range []*regexp.Regexp{androidComponent, androidStartup} {
