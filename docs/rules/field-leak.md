@@ -24,7 +24,9 @@ fixing it is one change in one place — an operation on the type that the modul
   read it; each of them then gets its own finding, with a note naming the others. Turn off with
   `rules.field-leak.reads: false`. A getter is an accessor, not a field: reading it never counts, and neither does
   reading a field that can never be reassigned — a TypeScript `readonly`, a Kotlin `val`, a Swift `let`, a frozen
-  Python field — since it reads like a getter. Writes still count.
+  Python field — since it reads like a getter. Rust and Go have no such keyword, so there a field nothing in the code
+  assigns or mutates after the struct literal that built it reads the same way (a Rust `pub` field is handed out on
+  purpose and never counts either). Writes still count.
 - **Private names** used from another package: a module-level name the language marks private by convention (Python's
   `_name`) used outside the package that declares it — its folder and the folders below it. Languages whose compiler
   enforces privacy never reach this.
@@ -88,6 +90,9 @@ fixing it is one change in one place — an operation on the type that the modul
   purpose, like a Kotlin `val` getter: its reads do not count. Reads of a `pub(crate)`, `pub(super)` or `pub(in …)`
   field still count — they open it only to the code around it — and so does every write that is not to a value the
   function owns.
+- **A field nothing writes reads like a `val`.** Rust has no readonly field, so the code says it: when no code
+  assigns or mutates a field after the struct literal that built it (a device handle shared as `Arc<Gpu>`), its reads
+  do not count, `pub(crate)` or not. One write anywhere, in its own `impl` too, and its reads count again.
 - A struct or a union is a data shape when every field is `pub` (it is exposed as a record of its fields, whatever
   methods it has), when no inherent `impl` gives it a method that takes `self`, or when it derives `Copy`: it is copied
   by its fields, which are what it is. Deriving `PartialEq`, `Eq`, `Hash`, `Ord`, `Serialize` or `Deserialize` says
@@ -118,6 +123,8 @@ fixing it is one change in one place — an operation on the type that the modul
   elsewhere (`current := engine.Current()`) is not built, and writing through it counts.
 - A type that implements `error` is read like an error class: reading its fields (`err.RPM`) is what the error is
   returned to tell. Writes still count.
+- **A field nothing writes reads like a `val`**, as in Rust: when no code assigns or mutates it after the composite
+  literal that built it, its reads do not count. One write anywhere, in its own methods too, and they count again.
 - The fields of a struct type declared inside a function are not items.
 
 ## Python

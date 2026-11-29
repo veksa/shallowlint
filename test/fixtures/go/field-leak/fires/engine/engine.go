@@ -12,10 +12,12 @@ func (e *Engine) Tick() {
 	e.Speed++
 }
 
-// Meter is read from two packages: its Value is part of its state, not a designed contract.
+// Meter is read from two packages: its Value is state it changes itself, not a designed contract.
 type Meter struct {
 	Value int
 	limit int
 }
 
 func (m *Meter) Over() bool { return m.Value > m.limit }
+
+func (m *Meter) Add(n int) { m.Value += n }

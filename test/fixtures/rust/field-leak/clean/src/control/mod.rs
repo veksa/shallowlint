@@ -1,4 +1,4 @@
-use crate::engine::{Badge, Dial, Engine, Meter, Point, Settings};
+use crate::engine::{Badge, Dial, Engine, Meter, Point, Port, Settings};
 
 pub struct Cursor {
     at: Point,
@@ -26,6 +26,11 @@ pub fn preset(dial: &Dial, mut fresh: Dial) -> (Dial, Dial) {
     copy.level = 3;
     fresh.level = 4;
     (copy, fresh)
+}
+
+/// A field nothing changes after the port is built.
+pub fn send(port: &Port) -> u32 {
+    port.handle + port.handle
 }
 
 /// Reads of `pub` fields, and of a record's fields, are the types' API.

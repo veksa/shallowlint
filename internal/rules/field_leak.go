@@ -154,22 +154,39 @@ func readsCount(facts *facts, owner, field *model.Item, shapeOrContract bool) bo
 		!strings.HasSuffix(field.Name, "$") &&
 		// Observed state (Swift's @Observable and @Published) is made for views to read.
 		!slices.Contains(field.Decorators, "observed") &&
-		!readIsAPI(facts.languageOf(field.Module), field) &&
+		!readIsAPI(facts, field) &&
 		field.Kind == "field" &&
 		!field.Static &&
 		isPublic(field)
 }
 
-// readIsAPI: the language makes reading this field part of the owner's interface by the way it is declared. A
-// field that can never be reassigned (a TypeScript `readonly`, a Kotlin `val`, a Swift `let`, a frozen Python field)
-// reads like a getter: reading it is calling the class's API. A Rust field is private unless marked, so a `pub` one
-// is handed out on purpose; `pub(crate)` and `pub(super)` only open it to the code around it, and their reads still
-// count.
-func readIsAPI(language string, field *model.Item) bool {
+// readIsAPI: reading this field is part of the owner's interface. A field that can never be reassigned (a
+// TypeScript `readonly`, a Kotlin `val`, a Swift `let`, a frozen Python field) reads like a getter: reading it is
+// calling the class's API. A Rust field is private unless marked, so a `pub` one is handed out on purpose. Rust and Go
+// have no keyword for a field fixed at construction, so there the code says it: a field nothing writes after the
+// struct literal that built it is read the way a `val` is. A field anything changes keeps its reads counted, so
+// `pub(crate)` state that moves stays a leak.
+func readIsAPI(facts *facts, field *model.Item) bool {
 	if field.Readonly {
 		return true
 	}
-	return language == "rust" && field.Visibility == "public"
+	switch facts.languageOf(field.Module) {
+	case "rust":
+		return field.Visibility == "public" || neverWritten(facts, field)
+	case "go":
+		return neverWritten(facts, field)
+	}
+	return false
+}
+
+// neverWritten: no code assigns or mutates the field anywhere — struct literals are building it, not writing it.
+func neverWritten(facts *facts, field *model.Item) bool {
+	for _, reference := range facts.into[field.Key] {
+		if isWrite(reference) {
+			return false
+		}
+	}
+	return true
 }
 
 // isErrorType: a class that extends `…Error` or `…Exception`, or a type its frontend marks an error (a Go type

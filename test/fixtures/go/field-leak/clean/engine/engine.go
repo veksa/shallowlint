@@ -49,3 +49,14 @@ type Key struct {
 }
 
 func (k Key) String() string { return k.Unit }
+
+// Port is built once and never changed after: Go has no readonly field, so the code says it, and its Handle is read
+// like a getter.
+type Port struct {
+	Handle int
+	opened bool
+}
+
+func Open(handle int) *Port { return &Port{Handle: handle, opened: true} }
+
+func (p *Port) Open() bool { return p.opened }

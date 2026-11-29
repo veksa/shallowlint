@@ -61,6 +61,23 @@ impl Meter {
     }
 }
 
+/// Built once and never changed after: Rust has no readonly field, so the code says it, and the crate reads its
+/// `handle` like a getter.
+pub struct Port {
+    pub(crate) handle: u32,
+    opened: bool,
+}
+
+impl Port {
+    pub fn open(handle: u32) -> Self {
+        Port { handle, opened: true }
+    }
+
+    pub fn is_open(&self) -> bool {
+        self.opened
+    }
+}
+
 /// A record: every field is `pub`, so the type is exposed as its fields, whatever methods it has; the files of its
 /// folder share it.
 #[derive(Clone, PartialEq, Eq)]

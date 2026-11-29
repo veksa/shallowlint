@@ -34,5 +34,8 @@ func Configure() (*engine.Options, engine.Options) {
 // Stalled reads the error's fields.
 func Stalled(err *engine.StallError) bool { return err.RPM == 0 }
 
+// Send reads a field nothing changes after the port is built.
+func Send(p *engine.Port) int { return p.Handle + 1 }
+
 // Label reads a record's fields.
 func Label(k engine.Key) string { return k.Unit + string(rune(k.Slot)) }
