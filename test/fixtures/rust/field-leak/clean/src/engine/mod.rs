@@ -47,3 +47,34 @@ impl Dial {
         self.level += 1;
     }
 }
+
+/// A meter keeps its count to itself; its reading is `pub`, handed out on purpose.
+pub struct Meter {
+    pub reading: u32,
+    count: u32,
+}
+
+impl Meter {
+    pub fn record(&mut self, value: u32) {
+        self.reading = value;
+        self.count += 1;
+    }
+}
+
+/// A record: every field is `pub`, so the type is exposed as its fields, whatever methods it has; the files of its
+/// folder share it.
+#[derive(Clone, PartialEq, Eq)]
+pub struct Badge {
+    pub id: u32,
+    pub name: String,
+}
+
+impl Badge {
+    pub fn new(id: u32, name: String) -> Self {
+        Badge { id, name }
+    }
+
+    pub fn label(&self) -> String {
+        format!("{}:{}", self.id, self.name)
+    }
+}

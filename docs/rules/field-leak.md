@@ -82,10 +82,16 @@ fixing it is one change in one place — an operation on the type that the modul
 
 - `pub(crate)`, `pub(super)` and `pub(in …)` count as public, as Kotlin's `internal` does; a field without `pub` is
   private.
-- A struct or a union is a data shape when no inherent `impl` gives it a method that takes `self`, or when it derives
-  `Copy`: it is copied by its fields, which are what it is. Deriving `PartialEq`, `Eq`, `Hash`, `Ord`, `Serialize` or
-  `Deserialize` says nothing of the kind — a type with behaviour derives them too. An enum is always one; a trait is
-  read like a TypeScript interface.
+- **Reading a `pub` field is the type's API.** A field is private unless marked, so a `pub` one is handed out on
+  purpose, like a Kotlin `val` getter: its reads do not count. Reads of a `pub(crate)`, `pub(super)` or `pub(in …)`
+  field still count — they open it only to the code around it — and so does every write that is not to a value the
+  function owns.
+- A struct or a union is a data shape when every field is `pub` (it is exposed as a record of its fields, whatever
+  methods it has), when no inherent `impl` gives it a method that takes `self`, or when it derives `Copy`: it is copied
+  by its fields, which are what it is. Deriving `PartialEq`, `Eq`, `Hash`, `Ord`, `Serialize` or `Deserialize` says
+  nothing of the kind — a type with behaviour derives them too. An enum is always one; a trait is read like a
+  TypeScript interface. As every data shape, a record belongs to its folder: writes from the modules of the same folder
+  do not count, writes from further away do.
 - Methods attach to their type from every `impl`, in any file of the crate.
 - Filling in a value the function holds is building it: a local it owns, or a value kept in a field of `self`
   (`self.size.width = …` changes the type's own state, not the size's).

@@ -235,35 +235,50 @@ shallowlint: 0 errors, 1 warning
 `;
 
 exports[`rust field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: Account.balance is changed by src/control, outside src/engine: 1 place
-  --> src/engine/mod.rs:33:9
-   = note: steer writes it at src/control/mod.rs:7:13
+"error[field-leak]: Reading.unit is changed by src/control, outside src/engine: 1 place
+  --> src/engine/meter/mod.rs:4:9
+   = note: calibrate writes it at src/control/mod.rs:19:13
+   = note: still kept inside: value
+   = help: give src/engine an operation that makes the change, and keep unit inside
+   = key: field-leak:src/engine/meter/mod.rs#Reading<-src/control
+
+error[field-leak]: Account.balance is changed by src/control, outside src/engine: 1 place
+  --> src/engine/mod.rs:37:9
+   = note: steer writes it at src/control/mod.rs:8:13
+   = note: still kept inside: id
    = help: give src/engine an operation that makes the change, and keep balance inside
    = key: field-leak:src/engine/mod.rs#Account<-src/control
 
-error[field-leak]: 2 fields of Engine are changed by src/control, outside src/engine: 2 places
-  --> src/engine/mod.rs:2:9
+error[field-leak]: 2 fields of Engine are changed and read by src/control, outside src/engine: 4 places
+  --> src/engine/mod.rs:4:9
    = note: fields: speed, load
-   = note: steer writes speed at src/control/mod.rs:4:12
-   = note: steer writes load at src/control/mod.rs:5:12
+   = note: steer writes speed at src/control/mod.rs:5:12
+   = note: steer writes load at src/control/mod.rs:6:12
+   = note: watch reads load at src/control/mod.rs:14:12
+   = note: watch reads load at src/control/mod.rs:14:26
+   = note: also read by src/tests
    = note: still kept inside: ticks
    = help: give src/engine an operation that makes the change, and keep speed, load inside
    = key: field-leak:src/engine/mod.rs#Engine<-src/control
 
-error[field-leak]: Engine.speed is changed by src/tests, outside src/engine: 1 place
-  --> src/engine/mod.rs:2:9
-   = note: reset writes it at src/tests/mod.rs:5:12
+error[field-leak]: 2 fields of Engine are changed and read by src/tests, outside src/engine: 2 places
+  --> src/engine/mod.rs:4:9
+   = note: fields: speed, load
+   = note: reset writes speed at src/tests/mod.rs:5:12
+   = note: report reads load at src/tests/mod.rs:9:12
+   = note: also read by src/control
    = note: still kept inside: ticks
-   = help: give src/engine an operation that makes the change, and keep speed inside
+   = help: give src/engine an operation that makes the change, and keep speed, load inside
    = key: field-leak:src/engine/mod.rs#Engine<-src/tests
 
 error[field-leak]: Gauge.level is changed by src/control, outside src/engine: 1 place
-  --> src/engine/mod.rs:20:9
-   = note: steer writes it at src/control/mod.rs:6:11
+  --> src/engine/mod.rs:22:9
+   = note: steer writes it at src/control/mod.rs:7:11
+   = note: still kept inside: bumps
    = help: give src/engine an operation that makes the change, and keep level inside
    = key: field-leak:src/engine/mod.rs#Gauge<-src/control
 
-shallowlint: 4 errors, 0 warnings
+shallowlint: 5 errors, 0 warnings
 "
 `;
 

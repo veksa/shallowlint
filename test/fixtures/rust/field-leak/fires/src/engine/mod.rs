@@ -1,3 +1,5 @@
+pub mod meter;
+
 pub struct Engine {
     pub speed: u32,
     pub(crate) load: u32,
@@ -18,11 +20,13 @@ impl Engine {
 /// A gauge with behaviour: its level is its state, kept by its own methods.
 pub struct Gauge {
     pub level: u32,
+    bumps: u32,
 }
 
 impl Gauge {
     pub fn bump(&mut self) {
         self.level += 1;
+        self.bumps += 1;
     }
 }
 
@@ -31,10 +35,15 @@ impl Gauge {
 #[derive(Debug, PartialEq, Eq, Hash)]
 pub struct Account {
     pub balance: u32,
+    id: u32,
 }
 
 impl Account {
     pub fn deposit(&mut self, amount: u32) {
         self.balance += amount;
+    }
+
+    pub fn id(&self) -> u32 {
+        self.id
     }
 }

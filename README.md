@@ -204,9 +204,8 @@ npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version 
   model's diagnostics count the macro calls it skipped and name each `include!` of build output.
 - `SHALLOWLINT_RUST` points at a binary instead of the package. Without the frontend, Rust is skipped with one
   warning; `shallowlint model --json` lists the Rust projects with `"language": "rust"`.
-- How the rules read Rust — `pub(crate)`, value structs, owned values, `impl` blocks in other files, why every cycle
-  is lazy — is in
-  each rule's docs (`shallowlint explain <rule>`).
+- How the rules read Rust — `pub` reads, all-`pub` records, `pub(crate)`, value structs, owned values, `impl` blocks
+  in other files, why every cycle is lazy — is in each rule's docs (`shallowlint explain <rule>`).
 
 ## Go
 

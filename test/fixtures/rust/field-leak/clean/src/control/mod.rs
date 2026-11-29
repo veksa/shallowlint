@@ -1,4 +1,4 @@
-use crate::engine::{Dial, Engine, Point, Settings};
+use crate::engine::{Badge, Dial, Engine, Meter, Point, Settings};
 
 pub struct Cursor {
     at: Point,
@@ -26,4 +26,10 @@ pub fn preset(dial: &Dial, mut fresh: Dial) -> (Dial, Dial) {
     copy.level = 3;
     fresh.level = 4;
     (copy, fresh)
+}
+
+/// Reads of `pub` fields, and of a record's fields, are the types' API.
+pub fn glance(meter: &Meter, badge: &mut Badge) -> u32 {
+    badge.id = meter.reading;
+    meter.reading + badge.id + badge.name.len() as u32
 }

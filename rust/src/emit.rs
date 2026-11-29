@@ -31,6 +31,17 @@ fn module_id(w: &World, module: ModId) -> String {
 /// is. Comparing, hashing or serializing says nothing of the kind: an object with state derives them too.
 const VALUE_DERIVES: &[&str] = &["Copy"];
 
+/// A struct or union whose fields are all `pub`: fields are private by default, so making every one public exposes
+/// the type as a record of its fields, whatever methods it also has.
+fn all_fields_pub(src: Src) -> bool {
+    let fields = match src {
+        Src::Item(Item::Struct(s)) => &s.fields,
+        Src::Item(Item::Union(u)) => return u.fields.named.iter().all(|f| matches!(f.vis, syn::Visibility::Public(_))),
+        _ => return false,
+    };
+    !fields.is_empty() && fields.iter().all(|f| matches!(f.vis, syn::Visibility::Public(_)))
+}
+
 fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Struct | Kind::Union => "class",
@@ -203,6 +214,7 @@ pub fn model(w: &World, out: &Out) -> String {
             Kind::Struct | Kind::Union => {
                 info.map(|i| i.self_methods == 0 && !i.behaviour_trait).unwrap_or(true)
                     || tree::derives(attrs).iter().any(|name| VALUE_DERIVES.contains(&name.as_str()))
+                    || all_fields_pub(d.src)
             }
             _ => false,
         };
