@@ -35,6 +35,13 @@ jobs:
       - run: go build -o dist/ ./cmd/shallowlint
       - run: dist/shallowlint model test/fixtures/native --no-cache
       - run: dist/shallowlint check test/fixtures/monorepo --no-cache
+      # Go through the CLI: the model, and a fixture that must fire.
+      - name: The CLI reads Go
+        run: |
+          dist/shallowlint model test/fixtures/go/model --no-cache | tee model.txt
+          grep -q 'go.mod' model.txt
+          if dist/shallowlint check test/fixtures/go/field-leak/fires --no-cache; then exit 1; fi
+          dist/shallowlint check test/fixtures/go/field-leak/clean --no-cache
 
   npm:
     name: npm packages
