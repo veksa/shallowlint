@@ -1,0 +1,22 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+		A1000000000000000000000A /* DemoApp */ = {isa = PBXFileSystemSynchronizedRootGroup; exceptions = (E1000000000000000000000A /* Exceptions for "DemoApp" folder in "DemoApp" target */, ); path = DemoApp; sourceTree = "<group>"; };
+		A2000000000000000000000A /* DemoAppTests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = DemoAppTests; sourceTree = "<group>"; };
+		B1000000000000000000000A /* Bridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1000000000000000000000A /* Bridge.swift */; };
+		E1000000000000000000000A /* Exceptions for "DemoApp" folder in "DemoApp" target */ = {isa = PBXFileSystemSynchronizedBuildFileExceptionSet; membershipExceptions = (Preview.swift, ); target = T1000000000000000000000A /* DemoApp */; };
+		F1000000000000000000000A /* Bridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Bridge.swift; sourceTree = "<group>"; };
+		G0000000000000000000000A = {isa = PBXGroup; children = (A1000000000000000000000A /* DemoApp */, A2000000000000000000000A /* DemoAppTests */, G1000000000000000000000A /* Legacy */, ); sourceTree = "<group>"; };
+		G1000000000000000000000A /* Legacy */ = {isa = PBXGroup; children = (F1000000000000000000000A /* Bridge.swift */, ); path = Legacy; sourceTree = "<group>"; };
+		P1000000000000000000000A /* Sources */ = {isa = PBXSourcesBuildPhase; files = (B1000000000000000000000A /* Bridge.swift in Sources */, ); };
+		P2000000000000000000000A /* Sources */ = {isa = PBXSourcesBuildPhase; files = (); };
+		R1000000000000000000000A /* Project object */ = {isa = PBXProject; mainGroup = G0000000000000000000000A; targets = (T1000000000000000000000A /* DemoApp */, T2000000000000000000000A /* DemoAppTests */, ); };
+		T1000000000000000000000A /* DemoApp */ = {isa = PBXNativeTarget; buildPhases = (P1000000000000000000000A /* Sources */, ); fileSystemSynchronizedGroups = (A1000000000000000000000A /* DemoApp */, ); name = DemoApp; productType = "com.apple.product-type.application"; };
+		T2000000000000000000000A /* DemoAppTests */ = {isa = PBXNativeTarget; buildPhases = (P2000000000000000000000A /* Sources */, ); fileSystemSynchronizedGroups = (A2000000000000000000000A /* DemoAppTests */, ); name = DemoAppTests; productType = "com.apple.product-type.bundle.unit-test"; };
+	};
+	rootObject = R1000000000000000000000A /* Project object */;
+}

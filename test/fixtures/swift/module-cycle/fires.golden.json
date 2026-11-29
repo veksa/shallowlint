@@ -1,0 +1,24 @@
+{"protocol":1,"frontend":"shallowlint-swift 0.1.1","backend":"swift-syntax 604.0.0","projects":[
+{"config":"Package.swift","dir":"","files":2}
+],"modules":[
+{"id":"","parent":null,"files":[],"project":"Package.swift"},
+{"id":"Sources","parent":"","files":[],"project":"Package.swift"},
+{"id":"Sources/Demo","parent":"Sources","files":[],"project":"Package.swift"},
+{"id":"Sources/Demo/alpha","parent":"Sources/Demo","files":[],"project":"Package.swift"},
+{"id":"Sources/Demo/alpha/Alpha","parent":"Sources/Demo/alpha","files":["Sources/Demo/alpha/Alpha.swift"],"project":"Package.swift"},
+{"id":"Sources/Demo/beta","parent":"Sources/Demo","files":[],"project":"Package.swift"},
+{"id":"Sources/Demo/beta/Beta","parent":"Sources/Demo/beta","files":["Sources/Demo/beta/Beta.swift"],"project":"Package.swift"}
+],"items":[
+{"key":"Sources/Demo/alpha/Alpha.swift:146","name":"alphaDefault","kind":"variable","module":"Sources/Demo/alpha/Alpha","file":"Sources/Demo/alpha/Alpha.swift","line":3,"column":5,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"Sources/Demo/beta/Beta.swift:5","name":"Beta","kind":"enum","module":"Sources/Demo/beta/Beta","file":"Sources/Demo/beta/Beta.swift","line":1,"column":6,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
+{"key":"Sources/Demo/beta/Beta.swift:27","name":"base","kind":"field","module":"Sources/Demo/beta/Beta","file":"Sources/Demo/beta/Beta.swift","line":2,"column":16,"parent":"Sources/Demo/beta/Beta.swift:5","exported":true,"visibility":"internal","static":true,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
+{"key":"Sources/Demo/beta/Beta.swift:51","name":"twice","kind":"field","module":"Sources/Demo/beta/Beta","file":"Sources/Demo/beta/Beta.swift","line":3,"column":16,"parent":"Sources/Demo/beta/Beta.swift:5","exported":true,"visibility":"internal","static":true,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}
+],"references":[
+{"target":"Sources/Demo/beta/Beta.swift:5","from":"Sources/Demo/alpha/Alpha.swift:146","module":"Sources/Demo/alpha/Alpha","file":"Sources/Demo/alpha/Alpha.swift","line":3,"column":20,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]},
+{"target":"Sources/Demo/beta/Beta.swift:27","from":"Sources/Demo/alpha/Alpha.swift:146","module":"Sources/Demo/alpha/Alpha","file":"Sources/Demo/alpha/Alpha.swift","line":3,"column":25,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]},
+{"target":"Sources/Demo/alpha/Alpha.swift:146","from":"Sources/Demo/beta/Beta.swift:51","module":"Sources/Demo/beta/Beta","file":"Sources/Demo/beta/Beta.swift","line":3,"column":24,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]}
+],"imports":[
+{"from":"Sources/Demo/alpha/Alpha","to":"Sources/Demo/beta/Beta","kind":"value","reexport":false,"specifier":"Sources/Demo/beta/Beta","file":"Sources/Demo/alpha/Alpha.swift","line":3,"platforms":[null]},
+{"from":"Sources/Demo/beta/Beta","to":"Sources/Demo/alpha/Alpha","kind":"value","reexport":false,"specifier":"Sources/Demo/alpha/Alpha","file":"Sources/Demo/beta/Beta.swift","line":3,"platforms":[null]}
+],"diagnostics":[
+]}
