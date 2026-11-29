@@ -179,6 +179,26 @@ func (s *scanner) runFiles(dir, text string) {
 	}
 }
 
+// toolConfigFile tells the config of a known tool (`metro.config.js`, `vite.config.ts`): its quoted paths are files
+// the tool loads. A `billing.config.ts` of the code itself is not one.
+func toolConfigFile(base string) bool {
+	tool, rest, _ := strings.Cut(base, ".")
+	return toolConfigs[tool] && configScript.MatchString(rest)
+}
+
+var configScript = regexp.MustCompile(`^config\.[cm]?[jt]s$`)
+
+var quotedPath = regexp.MustCompile("['\"`](?:\\./)?([\\w@./-]+\\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs))['\"`]")
+
+// namedFiles adds the source files a config names in quotes, read from its folder.
+func (s *scanner) namedFiles(dir, text string) {
+	for _, match := range quotedPath.FindAllStringSubmatch(text, -1) {
+		if file := path.Clean(joinDir(dir, match[1])); s.have[file] {
+			s.entryFiles = append(s.entryFiles, file)
+		}
+	}
+}
+
 // stringsOf collects the string values of a package.json field, nested objects and lists included.
 func stringsOf(value any) []string {
 	switch v := value.(type) {
@@ -277,6 +297,10 @@ func (s *scanner) manifest(file string) {
 	switch {
 	case shellLike(base) && !skipped(file):
 		s.runFiles(path.Dir(file), string(s.read(file)))
+	case toolConfigFile(base) && !skipped(file):
+		// A bundler alias (`'node:zlib': 'src/browser/no-zlib.ts'`) or a test setup names the file it loads. A tsconfig
+		// path does not: the build already resolves imports through it.
+		s.namedFiles(path.Dir(file), string(s.read(file)))
 	case base == "AndroidManifest.xml":
 		data := s.read(file)
 		for _, pattern := range []*regexp.Regexp{androidComponent, androidStartup} {

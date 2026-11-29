@@ -40,3 +40,30 @@ func TestFilesAScriptRunsAreEntries(t *testing.T) {
 		t.Errorf("entry files = %v, want %v", got, want)
 	}
 }
+
+func TestFilesAToolConfigNamesAreEntries(t *testing.T) {
+	root := t.TempDir()
+	if err := os.WriteFile(filepath.Join(root, "metro.config.js"),
+		[]byte("const aliases = {'node:zlib': 'src/browser/no-zlib.ts', sink: `./src/no-sink.ts`};\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// A tsconfig path and a config of the code itself name files the build already resolves.
+	if err := os.WriteFile(filepath.Join(root, "tsconfig.json"),
+		[]byte(`{"compilerOptions": {"paths": {"@demo/feed": ["./src/feed/index.ts"]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "src", "billing"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(root, "src", "billing", "billing.config.ts"),
+		[]byte("// the lookups are `src/rows.ts`'s own\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	files := []string{"metro.config.js", "tsconfig.json", "src/browser/no-zlib.ts", "src/no-sink.ts", "src/feed/index.ts",
+		"src/billing/billing.config.ts", "src/rows.ts"}
+	got := Scan(root, files, nil).Files
+	want := []string{"metro.config.js", "src/billing/billing.config.ts", "src/browser/no-zlib.ts", "src/no-sink.ts"}
+	if !slices.Equal(got, want) {
+		t.Errorf("entry files = %v, want %v", got, want)
+	}
+}
