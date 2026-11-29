@@ -1,5 +1,5 @@
 name: shallowlint
-description: Architecture linter for TypeScript — shallow modules, leaky fields, import cycles and tangles, with a ratchet.
+description: Architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python — shallow modules, leaky fields, import cycles and tangles, with a ratchet.
 author: veksa
 branding:
   icon: layers

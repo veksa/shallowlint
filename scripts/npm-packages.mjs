@@ -26,6 +26,9 @@ import {fileURLToPath} from 'node:url';
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
+// What shallowlint is, for the description of every package that ships a part of it.
+const about = 'shallowlint, the architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python';
+
 // npm platform-arch → Go GOOS-GOARCH.
 export const platforms = {
   'darwin-arm64': 'darwin-arm64',
@@ -74,7 +77,8 @@ for (const [platform, goTarget] of Object.entries(platforms)) {
   const manifest = {
     name,
     version: pkg.version,
-    description: `The ${platform} binary of shallowlint.`,
+    description: `The ${platform} binary of ${about}.`,
+    keywords: pkg.keywords,
     license: pkg.license,
     author: pkg.author,
     homepage: pkg.homepage,
@@ -87,7 +91,7 @@ for (const [platform, goTarget] of Object.entries(platforms)) {
   fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(
     path.join(dir, 'README.md'),
-    `# ${name}\n\nThe ${platform} binary of [shallowlint](https://github.com/veksa/shallowlint). Install \`shallowlint\` instead.\n`,
+    `# ${name}\n\nThe ${platform} binary of [shallowlint](https://github.com/veksa/shallowlint), the architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python. Install \`shallowlint\` instead.\n`,
   );
   console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
 }
@@ -106,7 +110,8 @@ function kotlin() {
   const manifest = {
     name,
     version: pkg.version,
-    description: 'The Kotlin frontend of shallowlint: a jar that needs Java 17+.',
+    description: `The Kotlin frontend of ${about}: a jar that needs Java 17+.`,
+    keywords: pkg.keywords,
     license: pkg.license,
     author: pkg.author,
     homepage: pkg.homepage,
@@ -126,6 +131,7 @@ function swift() {
     author: pkg.author,
     homepage: pkg.homepage,
     repository: pkg.repository,
+    keywords: pkg.keywords,
   };
   const meta = '@veksa/shallowlint-swift';
   const optionalDependencies = {};
@@ -147,7 +153,7 @@ function swift() {
     const manifest = {
       name,
       ...common,
-      description: `The darwin-${cpu} binary of shallowlint's Swift frontend.`,
+      description: `The darwin-${cpu} binary of the Swift frontend of ${about}.`,
       os: ['darwin'],
       cpu: [cpu],
       files: ['bin'],
@@ -169,7 +175,7 @@ function swift() {
   const manifest = {
     name: meta,
     ...common,
-    description: "The Swift frontend of shallowlint: installs the macOS binary of this machine's architecture.",
+    description: `The Swift frontend of ${about}: installs the macOS binary of this machine's architecture.`,
     files: [],
     optionalDependencies,
     peerDependencies: {shallowlint: pkg.version},
@@ -187,6 +193,7 @@ function rust() {
     author: pkg.author,
     homepage: pkg.homepage,
     repository: pkg.repository,
+    keywords: pkg.keywords,
   };
   const cargo = fs.readFileSync(path.join(root, 'rust', 'Cargo.toml'), 'utf8');
   const cargoVersion = /^version = "([^"]*)"/m.exec(cargo)?.[1];
@@ -212,7 +219,7 @@ function rust() {
     const manifest = {
       name,
       ...common,
-      description: `The ${platform} binary of shallowlint's Rust frontend.`,
+      description: `The ${platform} binary of the Rust frontend of ${about}.`,
       os: [os],
       cpu: [cpu],
       files: ['bin'],
@@ -235,7 +242,7 @@ function rust() {
   const manifest = {
     name: meta,
     ...common,
-    description: "The Rust frontend of shallowlint: installs the binary of this machine's platform.",
+    description: `The Rust frontend of ${about}: installs the binary of this machine's platform.`,
     files: [],
     optionalDependencies,
     peerDependencies: {shallowlint: pkg.version},

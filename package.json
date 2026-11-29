@@ -1,7 +1,7 @@
 {
   "name": "shallowlint",
   "version": "0.1.1",
-  "description": "Architecture linter for TypeScript: finds shallow modules, leaky fields, import cycles and tangles.",
+  "description": "Architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python: finds shallow modules, leaky fields, import cycles and tangles.",
   "license": "MIT",
   "author": "Aleksandr Khizhnyi <mendler88@gmail.com>",
   "homepage": "https://github.com/veksa/shallowlint",
@@ -15,6 +15,12 @@
     "architecture",
     "modules",
     "typescript",
+    "javascript",
+    "kotlin",
+    "swift",
+    "rust",
+    "go",
+    "python",
     "monorepo",
     "react-native",
     "nestjs"
