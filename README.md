@@ -1,7 +1,7 @@
 # shallowlint
 
-An architecture linter for TypeScript. It finds code whose structure makes it hard to read and change: shallow
-modules, leaky fields, import cycles and tangles.
+An architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python. It finds code whose structure makes it
+hard to read and change: shallow modules, leaky fields, import cycles and tangles.
 
 It checks the shape of the code, not its style. ESLint and the type checker tell you if a line is wrong. shallowlint
 tells you when the modules around that line are badly cut.
@@ -23,10 +23,10 @@ of hiding the symptom.
 
 | Rule | What it flags |
 |---|---|
-| [`module-cycle`](docs/rules/module-cycle.md) | Modules that import each other in a circle. Type-only imports do not count; a circle closed only by lazy imports is a warning. |
-| [`tangle`](docs/rules/tangle.md) | Items in a parent module and a child module that use each other, even with no import cycle. |
-| [`field-leak`](docs/rules/field-leak.md) | A field written outside the module that owns it, or an object's field read across several modules: one finding per type and module that reaches in. |
-| [`shallow-module`](docs/rules/shallow-module.md) | A caller that uses more of a module's exports than it can keep in mind, while the module hides less than that. |
+| [`module-cycle`](https://github.com/veksa/shallowlint/blob/main/docs/rules/module-cycle.md) | Modules that import each other in a circle. Type-only imports do not count; a circle closed only by lazy imports is a warning. |
+| [`tangle`](https://github.com/veksa/shallowlint/blob/main/docs/rules/tangle.md) | Items in a parent module and a child module that use each other, even with no import cycle. |
+| [`field-leak`](https://github.com/veksa/shallowlint/blob/main/docs/rules/field-leak.md) | A field written outside the module that owns it, or an object's field read across several modules: one finding per type and module that reaches in. |
+| [`shallow-module`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shallow-module.md) | A caller that uses more of a module's exports than it can keep in mind, while the module hides less than that. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -39,21 +39,25 @@ error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outsi
    = key: field-leak:src/queue/ring.ts#RunQueue<-src/sched/policy
 ```
 
-## Built for real TypeScript projects
+## Built for real projects
 
-- **Monorepos.** It finds every `tsconfig.json` and checks each package separately: the server, the web app and the
-  mobile app in one repository are separate projects.
-- **Node and NestJS servers, React and React Native clients.** Every reference goes through the TypeScript type
+- **Six languages, one report.** TypeScript and JavaScript, Go and Python are built in; Kotlin, Swift and Rust come
+  with an opt-in frontend package (see [Languages](#languages)). The rules are the same for all of them, and each
+  rule's docs say how it reads each language.
+- **Monorepos.** It finds every project under the folder — a `tsconfig.json`, a Gradle project, a Swift package or
+  Xcode project, a Cargo package, a Go module, a Python project — and checks each separately: the server, the web app
+  and the mobile app in one repository are separate projects.
+- **Node and NestJS servers, React and React Native clients.** Every TypeScript reference goes through the type
   checker, so path aliases, `index.ts` barrels, `.tsx` and platform files (`.ios.ts`, `.android.ts`, `.native.ts`)
   resolve the same way they do in your build.
 - **One native binary on the TypeScript 7 compiler.** shallowlint is written in Go on top of the Go port of the
   TypeScript compiler, the one TypeScript 7 ships. npm installs only the binary for your platform. It is two to four
   times faster than the earlier build on the TypeScript 6 JavaScript API: 7 s instead of 15 s on a 24.8k-file
   monorepo.
-- **Generated code is skipped.** `*.d.ts` files, files marked `@generated` or `DO NOT EDIT`, and the folders you list
+- **Generated code is skipped.** `*.d.ts` files, files marked `@generated` or `DO NOT EDIT`, and the globs you list
   are not read.
 - **Adopt it gradually.** Record today's findings in a baseline and fail CI only on new or worse ones.
-- **CI output.** Exit codes, rustc-style messages and SARIF for code scanning.
+- **CI output.** Exit codes, rustc-style messages, JSON, GitHub annotations and SARIF for code scanning.
 
 ## Usage
 
@@ -66,15 +70,83 @@ macOS, Linux and Windows on x64 and arm64). Every [GitHub release](https://githu
 carries the six binaries, for machines without Node.js.
 
 ```bash
-npx shallowlint                  # check every TypeScript project under the current directory
+npx shallowlint                  # check every project under the current directory
 npx shallowlint path/to/repo     # check another folder
 npx shallowlint --json           # findings as JSON (also --format sarif | github)
 npx shallowlint model            # print the modules, items and imports shallowlint sees
 ```
 
-Exit codes: `0` clean, warnings only or nothing new; `1` new or worse errors; `2` usage, config or git error. The
-last build is kept in `node_modules/.cache/shallowlint`: the next run asks the compiler only about the files an edit
-can reach, so an unchanged repository costs seconds; `--no-cache` skips the cache.
+### Commands and options
+
+| Command | What it does |
+|---|---|
+| `shallowlint [check] [path]` | Check every project under `path` (default: the current directory). `check` is the default command. |
+| `shallowlint model [path] [--json]` | Print the projects, modules, items and references shallowlint sees, and the imports that did not resolve; `--json` prints the whole model. |
+| `shallowlint explain <rule>` | Print a rule's docs. |
+| `shallowlint agents-md` | Print the block for `AGENTS.md` or `CLAUDE.md` (see [For agents](#for-agents)). |
+| `shallowlint init --claude [path]` | Add the gate's hooks to `.claude/settings.json` (see [A gate for Claude Code](#a-gate-for-claude-code)). |
+| `shallowlint hook session-start\|stop [path]` | The gate itself, run by Claude Code hooks with the hook's JSON on stdin. |
+| `shallowlint mcp` | Serve the check and explain tools over MCP on stdio (see [MCP](#mcp)). |
+
+| Option | What it does |
+|---|---|
+| `--format <f>` | `text` (default), `json`, `sarif` or `github` (workflow annotations). |
+| `--json` | The same as `--format json`; with `model`, the whole model as JSON. |
+| `--all` | Text: list the findings the baseline covers too. |
+| `--baseline <file>` | Read and write the baseline here instead of `.shallowlint-baseline.json` at the root. |
+| `--update-baseline` | Record the current findings as the baseline and exit 0. |
+| `--shrink` | Drop stale keys and lower improved metrics in the baseline, never add any; then check. Not with `--update-baseline`. |
+| `--base <rev>` | Compare with the findings of a git revision instead of the baseline file. |
+| `--no-cache` | Build the model afresh and do not store it. |
+| `--claude` | `init`: write the Claude Code hooks. |
+| `-h`, `--help` / `-v`, `--version` | Show the help or the version. |
+
+**Exit codes:** `0` clean, warnings only, or nothing new or worse than the baseline; `1` new or worse errors (also an
+unexpected internal failure); `2` usage, config or git error, or no project found under the path.
+
+### Output
+
+The text report prints one block per finding (as in [Rules](#rules)) and a summary line. `--format json` prints the
+same findings as an object: the version, what they were compared with (the baseline file, `rev:<rev>` for `--base`,
+or `null`), each finding with its `status` against it (`new`, `worse`, `known` or `better`) and the metric recorded
+there (`was`), and the baseline keys that no longer fire (`stale`, each with its `key` and `metric`):
+
+```json
+{
+  "version": "0.1.1",
+  "baseline": ".shallowlint-baseline.json",
+  "findings": [
+    {
+      "rule": "field-leak",
+      "key": "field-leak:src/queue/ring.ts#RunQueue<-src/report",
+      "severity": "error",
+      "message": "RunQueue.items is read by src/report, outside src/queue/ring: 2 places",
+      "file": "src/queue/ring.ts",
+      "line": 2,
+      "column": 3,
+      "notes": [
+        { "kind": "note", "text": "show reads it at src/report.ts:4:16" },
+        { "kind": "note", "text": "count reads it at src/report.ts:8:16" },
+        { "kind": "note", "text": "also read by src/sched/policy" },
+        { "kind": "note", "text": "still kept inside: #size, limit" },
+        { "kind": "help", "text": "ask RunQueue for what src/report needs instead of handing out items" }
+      ],
+      "metric": 2,
+      "status": "worse",
+      "was": 1
+    }
+  ],
+  "stale": []
+}
+```
+
+`--format github` prints `::error` and `::warning` workflow commands, and `--format sarif` a SARIF 2.1.0 log.
+
+**Cache.** The last build is kept in `node_modules/.cache/shallowlint`: the next run asks the TypeScript compiler
+only about the files an edit can reach, so an unchanged repository costs seconds. The other languages' models are
+cached by the content of their files, in the same folder or, for a repository without `node_modules`, in the user's
+cache folder (`shallowlint/<hash of the path>` under `~/Library/Caches`, `~/.cache` or `%LocalAppData%`).
+`--no-cache` skips the cache.
 
 ### Adopting it in a codebase that already has findings
 
@@ -91,7 +163,9 @@ worse. With a baseline the text output lists only the new and worse findings (`-
 that no longer fire. `--base` checks the revision out into a temporary git worktree under `.git/shallowlint/`, links
 the current `node_modules` into it and caches its findings by commit.
 
-In CI: `--format github` annotates the lines of a pull request, `--format sarif` is for code scanning (each result
+### In CI
+
+`--format github` annotates the lines of a pull request, `--format sarif` is for code scanning (each result
 carries `baselineState` and the key as a fingerprint).
 
 The repository is also a GitHub Action. It builds the shallowlint binary from its own source with Go and checks the folder
@@ -114,8 +188,16 @@ jobs:
 Its inputs are `path` (default `.`), `base`, `format` (default `github`), `output` (a file for the report, e.g.
 SARIF to upload). Its `actions/setup-go` step puts Go on the `PATH` for the rest of the job.
 
+The action builds only the main binary: TypeScript, Go and Python need nothing more. Kotlin, Swift and Rust are read
+when their frontend packages are in the repository's `devDependencies` (so `npm ci` installs them into
+`node_modules`) or when the `SHALLOWLINT_*` variables point at them; Kotlin needs Java 17+ on the runner, and Swift a
+macOS runner. Without them those languages are skipped with a warning.
+
+### Configuration
+
 Configuration lives in `shallowlint.config.json` at the root, or under a `"shallowlint"` key in `package.json`. Every
-key is optional. Rules can be tuned but not turned off.
+key is optional; an unknown key is an error (exit 2), except `$schema` at the top. Rules can be tuned but not turned
+off.
 
 ```json
 {
@@ -130,12 +212,49 @@ key is optional. Rules can be tuned but not turned off.
 }
 ```
 
+| Key | Default | Meaning |
+|---|---|---|
+| `heldInMind` | `7` | How many exports a caller can keep in mind (`shallow-module`). |
+| `exclude` | `[]` | Globs of files not to read at all. |
+| `generated` | `[]` | Globs of generated files: read so that references into them resolve, but left out of the model and never reported. |
+| `rules.field-leak.reads` | `true` | Report reads, not only writes. |
+| `rules.field-leak.minPlaces` | `2` | Places, over all outside modules, a field must be read in before its reads count. |
+| `rules.field-leak.minModules` | `2` | Outside modules a field must be read from before its reads count. |
+| `rules.tangle.minItems` | `2` | Items needed on each side of a tangle. |
+| `rules.shallow-module.types` | `false` | Count uses only as types. |
+
 Globs: `**` crosses folders, a trailing `/` means everything inside, and a pattern without `/` matches at any depth.
+
+## Languages
+
+| Language | Install | Needs | A project is |
+|---|---|---|---|
+| TypeScript, JavaScript | built in | the project's `node_modules` installed | a folder with a `tsconfig.json` |
+| Go | built in | nothing (the module cache for a fuller model) | a folder with a `go.mod` |
+| Python | built in | nothing | a folder with a `pyproject.toml`, `setup.py`, `setup.cfg` or `Pipfile`; loose scripts are one more |
+| Kotlin | `@veksa/shallowlint-kotlin` | Java 17+ | a Gradle project |
+| Swift | `@veksa/shallowlint-swift` | macOS | a `Package.swift`, an `.xcodeproj` or a `.podspec` |
+| Rust | `@veksa/shallowlint-rust` | macOS or Linux (arm64, x64), or Windows x64 | a Cargo package |
+
+All of them land in one report and one model. A frontend package is installed next to `shallowlint` in the same
+version; shallowlint finds it through its variable below, in a `node_modules` above the repository, beside its own
+package, or (Swift and Rust) as `shallowlint-swift` or `shallowlint-rust` on `PATH`. A missing frontend skips its
+language with one warning; a frontend that speaks another protocol is refused with a message to install the same
+version of both. `shallowlint model` lists every project with its language.
+
+| Variable | What it does |
+|---|---|
+| `SHALLOWLINT_BINARY` | The `npx shallowlint` launcher runs this binary instead of the platform package's. |
+| `SHALLOWLINT_KOTLIN_JAR` | The Kotlin frontend's jar, instead of the package. |
+| `SHALLOWLINT_KOTLIN_CLASSPATH` | A file of classpath entries, one per line, for Kotlin references into libraries. |
+| `SHALLOWLINT_JAVA_OPTS` | JVM options for the Kotlin frontend, replacing the heap shallowlint picks (`-Xmx4g`). |
+| `SHALLOWLINT_SWIFT` | The Swift frontend's binary, instead of the package. |
+| `SHALLOWLINT_RUST` | The Rust frontend's binary, instead of the package. |
 
 ## Kotlin
 
-shallowlint checks the Kotlin of Gradle projects too, in the same report as the TypeScript, when its Kotlin frontend
-is installed next to it:
+shallowlint checks the Kotlin of Gradle projects too, in the same report as the other languages, when its Kotlin
+frontend is installed next to it:
 
 ```bash
 npm install --save-dev shallowlint @veksa/shallowlint-kotlin   # the same version as shallowlint
@@ -275,7 +394,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from
-[docs/rules](docs/rules).
+[docs/rules](https://github.com/veksa/shallowlint/tree/main/docs/rules).
 
 ### A gate for Claude Code
 
@@ -301,6 +420,8 @@ claude mcp add shallowlint -- npx shallowlint mcp
 ```
 
 ## How it compares
+
+TypeScript has the most tools to compare with, so the comparison is there.
 
 | Tool | Sees | Does not see |
 |---|---|---|
@@ -351,22 +472,27 @@ repository costs a fraction of this.
 
 ## Limitations
 
-- **It runs its own TypeScript 7 compiler**, not the `typescript` your project installs. TypeScript 7 changed a few
-  things. It no longer reads `baseUrl`, so shallowlint maps a lone `baseUrl` to a `"*"` path. It resolves
-  `moduleResolution: node10` as `bundler`, and it warns about options it removed, such as `target: es3`.
-- **A property of a union type** points to the declaration in one member of the union, in TypeScript 7's order of
-  members. For `a.mode` on `A | B` the reference goes to `A.mode` or to `B.mode`, not to both.
-- **Memory follows the program size.** The checker holds every syntax tree of a project: about 2.3 GB for a
-  24.8k-file monorepo.
-- **Packages resolve through `node_modules`.** Install dependencies before a check, in CI too. `shallowlint model`
-  lists the imports that do not resolve.
+- **TypeScript: it runs its own TypeScript 7 compiler**, not the `typescript` your project installs. TypeScript 7
+  changed a few things. It no longer reads `baseUrl`, so shallowlint maps a lone `baseUrl` to a `"*"` path. It
+  resolves `moduleResolution: node10` as `bundler`, and it warns about options it removed, such as `target: es3`.
+- **TypeScript: a property of a union type** points to the declaration in one member of the union, in TypeScript 7's
+  order of members. For `a.mode` on `A | B` the reference goes to `A.mode` or to `B.mode`, not to both.
+- **TypeScript: memory follows the program size.** The checker holds every syntax tree of a project: about 2.3 GB for
+  a 24.8k-file monorepo.
+- **TypeScript packages resolve through `node_modules`.** Install dependencies before a check, in CI too.
+  `shallowlint model` lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
 - **TypeScript, JavaScript, Go, Python and, with their frontends, Kotlin, Swift and Rust.** Other JVM languages
   are not read: Java sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no
   references there.
 - **Go is read for one platform per package**, and the fields of a struct type declared inside a function are not
-  items.
+  items. An import that is not on disk stays unresolved.
+- **Kotlin, Swift and Rust see only the repository.** References into libraries, Apple's frameworks, the standard
+  library and crates.io are left out (a Kotlin classpath can be given). Kotlin needs Java 17+, Swift needs macOS, and
+  Rust macros are not expanded.
+- **Python follows the types the code states.** An attribute of an object whose type is not stated or inferred from
+  an annotation, a constructor call, a return value or `self` gives no reference.
 
 ## Inspired by
 
@@ -375,8 +501,8 @@ repository costs a fraction of this.
   those ideas automatically.
 - **[deterministic-machines/deslop-please](https://github.com/deterministic-machines/deslop-please)**, a linter for
   Rust built on the same ideas. The rule set and the report format follow it. shallowlint is a separate implementation
-  for TypeScript and shares no code with it.
+  for TypeScript, Kotlin, Swift, Rust, Go and Python, and shares no code with it.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](https://github.com/veksa/shallowlint/blob/main/LICENSE)
