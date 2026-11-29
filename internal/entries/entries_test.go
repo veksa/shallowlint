@@ -67,3 +67,20 @@ func TestFilesAToolConfigNamesAreEntries(t *testing.T) {
 		t.Errorf("entry files = %v, want %v", got, want)
 	}
 }
+
+func TestPythonFilesThatReadTheCommandLineAtModuleLevelAreEntries(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("fix.py", "import sys\n\npath = sys.argv[1]\nprint(path)\n")
+	write("bake.py", "import argparse\nparser = argparse.ArgumentParser()\nargs = parser.parse_args()\n")
+	write("lib.py", "import sys\n\ndef run():\n    return sys.argv[1:]\n\n# sys.argv is read by run\n")
+	got := Scan(root, []string{"bake.py", "fix.py", "lib.py"}, nil).Files
+	want := []string{"bake.py", "fix.py"}
+	if !slices.Equal(got, want) {
+		t.Errorf("entry files = %v, want %v", got, want)
+	}
+}

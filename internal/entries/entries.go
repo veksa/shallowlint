@@ -404,6 +404,9 @@ var (
 		"detox": true, "storybook": true, "commitlint": true, "lint-staged": true, "svgo": true, "oxlint": true,
 	}
 	pythonMain = regexp.MustCompile(`(?m)^if\s+__name__\s*==\s*["']__main__["']\s*:`)
+	// pythonArgv is module-level code (not indented) that reads the command line: `path = sys.argv[1]`,
+	// `args = parser.parse_args()`. With no main guard, the file is run as a script (`python x.py`, `blender --python`).
+	pythonArgv = regexp.MustCompile(`(?m)^[^\s#].*(?:\bsys\.argv\b|\.parse_args\(|\.parse_known_args\()`)
 )
 
 // byName tells an entry file by its name and place.
@@ -448,7 +451,7 @@ func (s *scanner) byName(file string, projects []model.ProjectSummary) {
 		}
 	case ".py":
 		entry = base == "__main__.py" || base == "manage.py" || base == "wsgi.py" || base == "asgi.py" || base == "setup.py" ||
-			base == "conftest.py" || pythonMain.Match(s.read(file))
+			base == "conftest.py" || pythonMain.Match(s.read(file)) || pythonArgv.Match(s.read(file))
 	case ".rs":
 		entry = base == "main.rs" || base == "build.rs" || slices.Contains(parts, "bin") ||
 			slices.Contains(parts, "examples") || slices.Contains(parts, "benches")
