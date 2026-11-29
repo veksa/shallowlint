@@ -109,6 +109,9 @@ type Workspace struct {
 // OpenWorkspace opens a workspace over root. globals: the files, relative to root, that may declare global names.
 // texts: file texts already read, by path relative to root.
 func OpenWorkspace(root string, packages []discover.PackageFolder, globals map[string]bool, texts map[string]string) *Workspace {
+	// The compiler asks the disk with forward slashes (C:/repo/src/a.ts on Windows); the overlay and every lookup by
+	// root + "/" + file must spell the root the same way.
+	root = tspath.NormalizePath(root)
 	cwd, _ := os.Getwd()
 	fs := bundled.WrapFS(cachedvfs.From(newOverlay(osvfs.FS(), root, packages, texts)))
 	return &Workspace{
