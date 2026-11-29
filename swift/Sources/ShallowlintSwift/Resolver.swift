@@ -49,6 +49,9 @@ class Resolver: SyntaxVisitor {
     var genericsStack: [[String: TypeSyntax?]] = []
     var returnStack: [TRef?] = []
     var depth = 0
+    // Closures of an Expo `Prop(...)` declaration the walk is inside: their writes set the view from the prop.
+    var propClosures = 0
+    var propClosureIds: Set<SyntaxIdentifier> = []
     var memo: [SyntaxIdentifier: TRef?] = [:]
     var references: [MReference] = []
     var stats = Stats()
@@ -61,7 +64,7 @@ class Resolver: SyntaxVisitor {
 
     func run(_ file: SourceFile) {
         self.file = file
-        scopes = []; typeStack = []; fromStack = []; genericsStack = []; returnStack = []; depth = 0
+        scopes = []; typeStack = []; fromStack = []; genericsStack = []; returnStack = []; depth = 0; propClosures = 0; propClosureIds = []
         walk(file.tree)
     }
 

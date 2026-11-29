@@ -37,6 +37,8 @@ struct MReference {
     var column: Int
     var access: String
     var inFunction: Bool
+    // inDecorator: a write inside an Expo `Prop(...)` closure, the declaration that wires a view prop.
+    var inDecorator: Bool = false
     var onLocal: Bool
     var jsx: Bool
     var handedOver: Bool
@@ -212,7 +214,7 @@ extension MModel {
                         w.field("column", r.column)
                         w.field("access", r.access)
                         w.field("inFunction", r.inFunction)
-                        w.field("inDecorator", false)
+                        w.field("inDecorator", r.inDecorator)
                         w.field("onLocal", r.onLocal)
                         w.field("jsx", r.jsx)
                         w.field("handedOver", r.handedOver)

@@ -120,6 +120,10 @@ final class Walker: Resolver {
         var callNode: FunctionCallExprSyntax?
         if let call = node.parent?.as(FunctionCallExprSyntax.self) { callNode = call }
         else if let call = node.parent?.parent?.parent?.as(FunctionCallExprSyntax.self) { callNode = call }
+        if let call = callNode, call.calledExpression.as(DeclReferenceExprSyntax.self)?.baseName.text == "Prop" {
+            propClosures += 1
+            propClosureIds.insert(node.id)
+        }
         if let call = callNode, let m = call.calledExpression.as(MemberAccessExprSyntax.self), let base = m.base,
            closureOverElements.contains(m.declName.baseName.text) {
             let t = infer(base)
@@ -151,7 +155,10 @@ final class Walker: Resolver {
         returnStack.append(nil)
         return .visitChildren
     }
-    override func visitPost(_ node: ClosureExprSyntax) { depth -= 1; scopes.removeLast(); returnStack.removeLast() }
+    override func visitPost(_ node: ClosureExprSyntax) {
+        depth -= 1; scopes.removeLast(); returnStack.removeLast()
+        if propClosureIds.remove(node.id) != nil { propClosures -= 1 }
+    }
 
     override func visit(_ node: ForStmtSyntax) -> SyntaxVisitorContinueKind {
         let element = elementOf(infer(node.sequence))
@@ -215,6 +222,7 @@ final class Walker: Resolver {
         let eager = depth == 0 && typeStack.isEmpty && file.isMain
         references.append(MReference(target: target, from: fromStack.last ?? nil, module: file.module, file: file.path,
                                      line: line, column: column, access: access, inFunction: !eager,
+                                     inDecorator: propClosures > 0 && (access == "write" || access == "mutate"),
                                      onLocal: onLocal, jsx: jsx, handedOver: handedOver))
         stats.references += 1
     }

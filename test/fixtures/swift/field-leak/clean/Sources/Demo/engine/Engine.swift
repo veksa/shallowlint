@@ -1,6 +1,8 @@
 final class Engine {
     private var speed = 0
     private(set) var runs = 0
+    // Written only by a view module's Prop closure: the declaration that wires a view prop.
+    var throttle = 0
 
     func tick() -> Snapshot {
         speed += 1
