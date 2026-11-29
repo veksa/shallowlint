@@ -312,13 +312,17 @@ func globRegex(_ glob: String) -> NSRegularExpression? {
 func podTarget(root: String, podspec: String, swiftFiles: [String]) -> Target? {
     guard let text = try? String(contentsOfFile: join(root, podspec), encoding: .utf8) else { return nil }
     let dir = parent(podspec)
+    // Every `source_files =` of the spec and its subspecs, which CocoaPods builds into one module: an array, or one
+    // or more comma-separated strings that may run over several lines.
     func globs(_ key: String) -> [String] {
-        guard let range = text.range(of: "\\.\(key)\\s*=\\s*(\\[[^\\]]*\\]|['\"][^'\"]*['\"])",
-                                     options: .regularExpression) else { return [] }
-        let value = String(text[range])
-        let regex = try! NSRegularExpression(pattern: "['\"]([^'\"]*)['\"]")
-        return regex.matches(in: value, range: NSRange(value.startIndex..., in: value))
-            .map { String(value[Range($0.range(at: 1), in: value)!]) }
+        let assignment = try! NSRegularExpression(
+            pattern: "\\.\(key)\\s*=\\s*(\\[[^\\]]*\\]|['\"][^'\"]*['\"](?:\\s*,\\s*['\"][^'\"]*['\"])*)")
+        let literal = try! NSRegularExpression(pattern: "['\"]([^'\"]*)['\"]")
+        return assignment.matches(in: text, range: NSRange(text.startIndex..., in: text)).flatMap { match in
+            let value = String(text[Range(match.range(at: 1), in: text)!])
+            return literal.matches(in: value, range: NSRange(value.startIndex..., in: value))
+                .map { String(value[Range($0.range(at: 1), in: value)!]) }
+        }
     }
     let includes = globs("source_files").compactMap(globRegex)
     let excludes = globs("exclude_files").compactMap(globRegex)

@@ -113,6 +113,27 @@ final class GoldenTest: XCTestCase {
         ])
     }
 
+    func testAPodIsOneModuleOfAllItsSubspecsSourceFiles() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("pod-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try """
+        Pod::Spec.new do |s|
+          s.name = 'Demo'
+          s.subspec 'Core' do |core|
+            core.source_files = 'Core.swift', 'Link.swift',
+                                'Dht/Format.swift'
+          end
+          s.subspec 'Module' do |mod|
+            mod.source_files = ['Module.swift']
+          end
+        end
+        """.write(to: root.appendingPathComponent("Demo.podspec"), atomically: true, encoding: .utf8)
+        let files = ["Core.swift", "Link.swift", "Dht/Format.swift", "Module.swift", "Scratch.swift"]
+        let target = try XCTUnwrap(podTarget(root: root.path, podspec: "Demo.podspec", swiftFiles: files))
+        XCTAssertEqual(target.files, ["Core.swift", "Link.swift", "Dht/Format.swift", "Module.swift"])
+    }
+
     func testOptionsFollowTheProtocol() throws {
         let options = try parseOptions(["--root", "/r", "--project", "", "--project", "a/./b", "--files-from", "-"]) {
             "a/b/X.swift\n\na/b/Y.swift\n"
