@@ -238,9 +238,11 @@ func (e *emitter) declareType(s *source, spec *ast.TypeSpec, typeKeys map[string
 				item.Extends = &embedded
 			}
 			item.DataShape = isTagged(t) || allExported(t)
+			item.Supertypes = embeddedTypes(t.Fields)
 		case *ast.InterfaceType:
 			item.Kind = "interface"
 			item.Abstract = true
+			item.Supertypes = embeddedTypes(t.Methods)
 		}
 	}
 	key := e.add(s, spec.Name, item)
@@ -313,6 +315,47 @@ func embeddedName(expr ast.Expr) *ast.Ident {
 			return nil
 		}
 	}
+}
+
+// embeddedTypes lists the types a struct or interface embeds, as written and without type arguments: `Base`,
+// `sync.Mutex`. An interface's union constraints (`~int | ~string`) are not types it embeds.
+func embeddedTypes(fields *ast.FieldList) []string {
+	if fields == nil {
+		return nil
+	}
+	var names []string
+	for _, field := range fields.List {
+		if len(field.Names) > 0 {
+			continue
+		}
+		expr := field.Type
+		for {
+			switch t := expr.(type) {
+			case *ast.StarExpr:
+				expr = t.X
+				continue
+			case *ast.IndexExpr:
+				expr = t.X
+				continue
+			case *ast.IndexListExpr:
+				expr = t.X
+				continue
+			case *ast.ParenExpr:
+				expr = t.X
+				continue
+			}
+			break
+		}
+		switch t := expr.(type) {
+		case *ast.Ident:
+			names = append(names, t.Name)
+		case *ast.SelectorExpr:
+			if pkg, ok := t.X.(*ast.Ident); ok {
+				names = append(names, pkg.Name+"."+t.Sel.Name)
+			}
+		}
+	}
+	return names
 }
 
 func firstEmbedded(st *ast.StructType) string {

@@ -376,3 +376,16 @@ func TestInterfaceMembersAndParameterDecoratorsAreReferences(t *testing.T) {
 		}
 	}
 }
+
+func TestSupertypesAreTheHeritageNamesAsWritten(t *testing.T) {
+	facts := ReadFacts("a.ts", lines(
+		"class Sub extends Base<T> implements Port, ns.Store<T> {}",
+		"class Mixed extends Mixin(Base) implements Port {}",
+		"interface Wide extends Port, ns.Store<T> {}",
+		"class Plain {}",
+	))
+	equal(t, "Sub", item(facts, "Sub").Supertypes, []string{"Base", "Port", "ns.Store"})
+	equal(t, "Mixed", item(facts, "Mixed").Supertypes, []string{"Port"})
+	equal(t, "Wide", item(facts, "Wide").Supertypes, []string{"Port", "ns.Store"})
+	equal(t, "Plain", item(facts, "Plain").Supertypes, []string(nil))
+}

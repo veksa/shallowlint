@@ -122,6 +122,9 @@ pub struct TypeInfo {
     /// Implements a trait that is behaviour rather than a value's plumbing (Display, From, Serialize…).
     pub behaviour_trait: bool,
     pub error: bool,
+    /// Every trait the type implements, the standard library's and crates' too; for a trait, its supertraits: paths
+    /// as written, without generic arguments.
+    pub supertypes: Vec<String>,
 }
 
 pub struct UseEntry {
@@ -1376,6 +1379,12 @@ impl World {
                     info.trait_assoc.entry(name).or_default().push(def);
                 }
             }
+            if let Some((_, path, _)) = &item.trait_ {
+                let written = written_path(path);
+                if !info.supertypes.contains(&written) {
+                    info.supertypes.push(written);
+                }
+            }
             if let Some(name) = &trait_name {
                 if name == "Error" {
                     info.error = true;
@@ -1398,8 +1407,10 @@ impl World {
             let Src::Item(Item::Trait(t)) = self.defs[def].src else { continue };
             let module = self.defs[def].module;
             let mut supers = vec![];
+            let mut written = vec![];
             for bound in &t.supertraits {
                 if let syn::TypeParamBound::Trait(tb) = bound {
+                    written.push(written_path(&tb.path));
                     let segments: Vec<String> = tb.path.segments.iter().map(|s| s.ident.to_string()).collect();
                     for d in self.resolve_path(module, tb.path.leading_colon.is_some(), &segments, Ns::Type) {
                         if self.defs[d].kind == Kind::Trait && d != def {
@@ -1408,7 +1419,9 @@ impl World {
                     }
                 }
             }
-            self.types.entry(def).or_default().traits = supers;
+            let info = self.types.entry(def).or_default();
+            info.traits = supers;
+            info.supertypes = written;
         }
     }
 
@@ -1492,5 +1505,16 @@ fn flatten_use(
                 flatten_use(t, prefix, out, file);
             }
         }
+    }
+}
+
+/// A path as the source writes it, without generic arguments: `fmt::Display`, `Iterator`.
+fn written_path(path: &syn::Path) -> String {
+    let segments: Vec<String> = path.segments.iter().map(|s| s.ident.to_string()).collect();
+    let joined = segments.join("::");
+    if path.leading_colon.is_some() {
+        format!("::{joined}")
+    } else {
+        joined
     }
 }

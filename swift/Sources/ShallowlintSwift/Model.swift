@@ -26,6 +26,8 @@ struct MItem {
     var constant: Bool
     var extends: String?
     var dataShape: Bool
+    /// The types the declaration and its extensions inherit from or conform to, as written, without generic arguments.
+    var supertypes: [String] = []
 }
 
 struct MReference {
@@ -202,6 +204,7 @@ extension MModel {
                         w.field("constant", i.constant)
                         w.field("extends", i.extends)
                         if i.dataShape { w.field("dataShape", true) }
+                        if !i.supertypes.isEmpty { w.array("supertypes") { w in for s in i.supertypes { w.value(s) } } }
                     }
                 }
             }

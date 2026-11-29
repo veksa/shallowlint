@@ -247,6 +247,9 @@ pub fn model(w: &World, out: &Out) -> String {
         if data_shape {
             rec.bool("dataShape", true);
         }
+        if let Some(info) = info.filter(|i| !i.supertypes.is_empty()) {
+            rec.strs("supertypes", &info.supertypes);
+        }
         rec.end();
         items.push(ItemRec { file: file.rel.clone(), offset, text: r });
     }

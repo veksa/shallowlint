@@ -750,6 +750,13 @@ func (b *builder) finish(c *class) {
 	extends := ""
 	for _, baseExpr := range c.def.Bases {
 		name := shortName(baseExpr)
+		written := baseExpr
+		if subscript, ok := written.(*parser.Subscript); ok {
+			written = subscript.Value
+		}
+		if text := dotted(written); text != "" {
+			it.model.Supertypes = append(it.model.Supertypes, text)
+		}
 		if extends == "" && name != "" && name != "object" && name != "Generic" && name != "ABC" && name != "Protocol" {
 			extends = name
 		}

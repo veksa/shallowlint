@@ -85,7 +85,7 @@ class Item(
     val key: String, val name: String, val kind: String, val module: String, val file: String, val line: Int,
     val column: Int, val parent: String?, val exported: Boolean, val visibility: String, val static: Boolean,
     val readonly: Boolean, val decorators: List<String>, val constructorLogic: Boolean, val constant: Boolean,
-    val extends: String?, val abstract: Boolean, val dataShape: Boolean,
+    val extends: String?, val abstract: Boolean, val dataShape: Boolean, val supertypes: List<String> = emptyList(),
 )
 
 class Reference(
@@ -223,7 +223,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         source: KtSourceElement, src: Source, name: String, kind: String, parent: String?, exported: Boolean,
         visibility: String, static: Boolean = false, readonly: Boolean = false, decorators: List<String> = emptyList(),
         constructorLogic: Boolean = false, constant: Boolean = false, extends: String? = null, abstract: Boolean = false,
-        dataShape: Boolean = false,
+        dataShape: Boolean = false, supertypes: List<String> = emptyList(),
     ): String {
         val offset = nameOffset(source)
         val key = "${src.rel}:$offset"
@@ -231,11 +231,20 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         val (line, column) = src.position(offset)
         val item = Item(
             key, name, kind, src.module, src.rel, line, column, parent, exported, visibility, static, readonly,
-            decorators, constructorLogic, constant, extends, abstract, dataShape,
+            decorators, constructorLogic, constant, extends, abstract, dataShape, supertypes,
         )
         items += item
         itemByKey[key] = item
         return key
+    }
+
+    /**
+     * The supertypes a class lists, as written and without type arguments: `Package`, `AttributeConverter`,
+     * `java.io.Serializable`. The implicit `Any` and `Enum` are not written, so not listed.
+     */
+    private fun supertypesOf(declaration: FirRegularClass): List<String> = declaration.superTypeRefs.mapNotNull { typeRef ->
+        val user = ((typeRef as? FirResolvedTypeRef)?.delegatedTypeRef ?: typeRef) as? FirUserTypeRef
+        user?.qualifier?.joinToString(".") { it.name.asString() }
     }
 
     /** The class a class extends: the one its constructors delegate to, not an interface it implements. */
@@ -274,7 +283,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     d.declarations.any { it is FirConstructor && !it.isPrimary && it.body?.statements?.isNotEmpty() == true }
                 val key = add(
                     d.source!!, src, d.name.asString(), kind, parent, shown, visibility(status.visibility),
-                    decorators = annotations, constructorLogic = logic, extends = superclassOf(d),
+                    decorators = annotations, constructorLogic = logic, extends = superclassOf(d), supertypes = supertypesOf(d),
                     abstract = status.modality == Modality.ABSTRACT || status.modality == Modality.SEALED || d.classKind == ClassKind.INTERFACE,
                     dataShape = status.isData || status.isInline || annotations.any { it in DATA_ANNOTATIONS },
                 )
@@ -557,6 +566,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                 field("extends", item.extends)
                 if (item.abstract) field("abstract", true)
                 if (item.dataShape) field("dataShape", true)
+                if (item.supertypes.isNotEmpty()) array("supertypes") { item.supertypes.forEach { value(it) } }
             }
         }
         array("references") {

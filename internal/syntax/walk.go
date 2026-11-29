@@ -156,6 +156,7 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 		item.Decorators = decoratorNames(node)
 		item.ConstructorLogic = hasConstructorLogic(node)
 		item.Extends = superName(node)
+		item.Supertypes = supertypesOf(node)
 		item.Abstract = modifierFlags(node)&ast.ModifierFlagsAbstract != 0
 		w.addItem(item, -1)
 		w.classBody(node, position, isExported)
@@ -163,7 +164,9 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 		id := node.Name()
 		position := w.start(id)
 		isExported := w.exportedName(id.Text(), exported)
-		w.addItem(newItem(position, id.Text(), "interface", isExported), -1)
+		item := newItem(position, id.Text(), "interface", isExported)
+		item.Supertypes = supertypesOf(node)
+		w.addItem(item, -1)
 		w.typeMembers(node.Members(), position, isExported)
 		w.within(position, func() {
 			w.inType(func() {

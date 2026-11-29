@@ -462,6 +462,54 @@ func superName(class *ast.Node) *string {
 	return nil
 }
 
+// supertypesOf lists the types a class or interface names in its `extends` and `implements` clauses, as written and
+// without type arguments: `Base`, `ns.Port`. A class that extends a call (`extends Mixin(Base)`) names none there.
+func supertypesOf(node *ast.Node) []string {
+	var clauses []*ast.Node
+	if node.Kind == ast.KindInterfaceDeclaration {
+		clauses = nodes(node.AsInterfaceDeclaration().HeritageClauses)
+	} else {
+		clauses = nodes(node.ClassLikeData().HeritageClauses)
+	}
+	var names []string
+	for _, clause := range clauses {
+		if isReparsed(clause) {
+			continue
+		}
+		for _, t := range nodes(clause.AsHeritageClause().Types) {
+			var name *ast.Node
+			switch t.Kind {
+			case ast.KindExpressionWithTypeArguments:
+				name = unwrap(t.Expression())
+			case ast.KindTypeReference:
+				name = t.AsTypeReferenceNode().TypeName
+			}
+			if text, ok := entityName(name); ok {
+				names = append(names, text)
+			}
+		}
+	}
+	return names
+}
+
+// entityName is the dotted text of `a`, `a.b` or `a.B` as a name or a property access.
+func entityName(n *ast.Node) (string, bool) {
+	if n == nil {
+		return "", false
+	}
+	switch n.Kind {
+	case ast.KindIdentifier:
+		return n.Text(), true
+	case ast.KindQualifiedName:
+		left, ok := entityName(n.AsQualifiedName().Left)
+		return left + "." + n.AsQualifiedName().Right.Text(), ok
+	case ast.KindPropertyAccessExpression:
+		left, ok := entityName(unwrap(n.Expression()))
+		return left + "." + n.Name().Text(), ok && n.Name().Kind == ast.KindIdentifier
+	}
+	return "", false
+}
+
 // calleeName is the name a call calls: `produce` in `produce(…)`, `case` in `builder.case(…)`.
 func calleeName(call *ast.Node) string {
 	callee := unwrap(call.Expression())

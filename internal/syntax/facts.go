@@ -67,6 +67,8 @@ type ItemFact struct {
 	Constant         bool    `json:"constant"`
 	Extends          *string `json:"extends"`
 	Abstract         bool    `json:"abstract,omitempty"`
+	// Supertypes are the types a class or interface extends or implements, as written.
+	Supertypes []string `json:"supertypes,omitempty"`
 }
 
 type FileFacts struct {

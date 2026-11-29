@@ -154,6 +154,13 @@ final class ItemStore {
         if items[item.key] == nil { order.append(item.key); items[item.key] = item }
     }
 
+    /// Adds the types an extension conforms its type to.
+    func addSupertypes(_ names: [String], to key: String) {
+        guard var item = items[key] else { return }
+        for name in names where !item.supertypes.contains(name) { item.supertypes.append(name) }
+        items[key] = item
+    }
+
     /// Marks observed state: the stored properties of an @Observable class and @Published ones are there for views to
     /// read.
     func markObserved() {
@@ -225,14 +232,15 @@ final class SymbolTable {
 
     func emitItem(name: String, kind: String, file: SourceFile, position: AbsolutePosition, parent: String?,
                   mods: [String], attrs: [String], isStatic: Bool, readonly: Bool, constructorLogic: Bool = false,
-                  constant: Bool = false, extends: String? = nil, dataShape: Bool = false) -> String {
+                  constant: Bool = false, extends: String? = nil, dataShape: Bool = false,
+                  supertypes: [String] = []) -> String {
         let key = file.key(position)
         let (line, column) = file.lineColumn(position)
         let (vis, exported) = visibility(mods)
         store.add(MItem(key: key, name: name, kind: kind, module: file.module, file: file.path, line: line, column: column,
                         parent: parent, exported: exported, visibility: vis, static: isStatic, readonly: readonly,
                         decorators: attrs, constructorLogic: constructorLogic, constant: constant,
-                        extends: extends, dataShape: dataShape))
+                        extends: extends, dataShape: dataShape, supertypes: supertypes))
         return key
     }
 
@@ -333,7 +341,8 @@ final class SymbolTable {
         t.key = emitItem(name: t.name, kind: itemKind, file: file, position: name.positionAfterSkippingLeadingTrivia,
                          parent: outer?.key, mods: modList, attrs: attributeNames(attrs!), isStatic: false,
                          readonly: false, constructorLogic: constructorLogic, constant: constant, extends: extends,
-                         dataShape: itemKind == "class" && coded)
+                         dataShape: itemKind == "class" && coded,
+                         supertypes: (inheritance?.inheritedTypes ?? []).flatMap { writtenTypes($0.type) })
         if let members { collectMembers(members, into: t, file: file, inProtocol: kind == "protocol", extensionKey: nil) }
         return t
     }
@@ -457,6 +466,9 @@ final class SymbolTable {
         }
         guard let t else { return }
         for i in ext.inheritanceClause?.inheritedTypes ?? [] { t.inherit(i.type, lexical: t.outer) }
+        if let key = extensionKey ?? t.key {
+            store.addSupertypes((ext.inheritanceClause?.inheritedTypes ?? []).flatMap { writtenTypes($0.type) }, to: key)
+        }
         extensionKeys[ext.id] = extensionKey ?? t.key
         declTypes[ext.id] = t
         collectMembers(ext.memberBlock, into: t, file: file, inProtocol: false, extensionKey: extensionKey)
@@ -464,6 +476,17 @@ final class SymbolTable {
 }
 
 let codableNames: Set<String> = ["Codable", "Encodable", "Decodable"]
+
+/// The names an inheritance clause entry writes, without generic arguments: `Codable`, `Foundation.NSObject`, both
+/// sides of `A & B`, `Sendable` in `@unchecked Sendable` and `P` in `any P`.
+func writtenTypes(_ type: TypeSyntax) -> [String] {
+    if let t = type.as(IdentifierTypeSyntax.self) { return [t.name.text] }
+    if let t = type.as(MemberTypeSyntax.self) { return writtenTypes(t.baseType).map { "\($0).\(t.name.text)" } }
+    if let t = type.as(AttributedTypeSyntax.self) { return writtenTypes(t.baseType) }
+    if let t = type.as(SomeOrAnyTypeSyntax.self) { return writtenTypes(t.constraint) }
+    if let t = type.as(CompositionTypeSyntax.self) { return t.elements.flatMap { writtenTypes($0.type) } }
+    return []
+}
 
 func isPlainAssignment(_ item: CodeBlockItemSyntax) -> Bool {
     if let e = item.item.as(InfixOperatorExprSyntax.self), e.operator.is(AssignmentExprSyntax.self) { return true }

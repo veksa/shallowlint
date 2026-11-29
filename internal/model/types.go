@@ -81,6 +81,10 @@ type Item struct {
 	// class with a persistence or serialization annotation, a Python dataclass, NamedTuple or TypedDict. TypeScript
 	// reads none.
 	DataShape bool `json:"dataShape,omitempty"`
+	// Supertypes are the types a type declares it extends, implements or conforms to, as its source names them and
+	// without type arguments: TypeScript `extends` and `implements`, Kotlin and Swift supertype lists, Python bases,
+	// Go embedded types, the traits a Rust type implements and a trait's supertraits.
+	Supertypes []string `json:"supertypes,omitempty"`
 }
 
 type Reference struct {
