@@ -77,10 +77,51 @@ final class TypeInfo {
     var aliasOf: TypeSyntax?
     var generics: [String: TypeSyntax?] = [:]
     var isPublic = false
-    var resolvedInherited: [TRef]?
-    var isViewCache: Bool?
+    private var resolvedInherited: [TRef]?
+    private var isViewCache: Bool?
     init(name: String, kind: String) { self.name = name; self.kind = kind }
     var qualified: String { outer.map { $0.qualified + "." + name } ?? name }
+
+    /// A type outside the repository, known only by name.
+    var isExternal: Bool { kind == "external" }
+    var isAlias: Bool { kind == "typealias" }
+    var isStruct: Bool { kind == "struct" }
+    /// Copied on assignment: a struct or an enum.
+    var isValueType: Bool { kind == "struct" || kind == "enum" }
+
+    func members(named name: String) -> [MemberInfo] { members[name] ?? [] }
+
+    /// Adds an inheritance clause an extension declares: the supertypes resolve again.
+    func inherit(_ type: TypeSyntax, lexical: TypeInfo?) {
+        inherited.append((type, lexical))
+        resolvedInherited = nil
+        isViewCache = nil
+    }
+
+    /// The types it inherits from, resolved once with resolve(syntax, lexical context, generics).
+    func supertypes(_ resolve: (TypeSyntax, TypeInfo?, [String: TypeSyntax?]) -> TRef?) -> [TRef] {
+        if let r = resolvedInherited { return r }
+        resolvedInherited = []
+        let r = inherited.compactMap { resolve($0.0, $0.1, generics) }
+        resolvedInherited = r
+        return r
+    }
+
+    /// A SwiftUI view: it conforms to View itself or through one of its supertypes.
+    func isView(_ resolve: (TypeSyntax, TypeInfo?, [String: TypeSyntax?]) -> TRef?) -> Bool {
+        if let c = isViewCache { return c }
+        isViewCache = false
+        var value = false
+        for r in supertypes(resolve) {
+            switch r {
+            case .external(let n) where n == "View" || n == "SwiftUI.View": value = true
+            case .nominal(let s) where s.isView(resolve): value = true
+            default: break
+            }
+        }
+        isViewCache = value
+        return value
+    }
 }
 
 final class MemberInfo {
@@ -107,10 +148,23 @@ final class MemberInfo {
 
 /// Items of every target, by key; the first target to declare an item wins.
 final class ItemStore {
-    var items: [String: MItem] = [:]
-    var order: [String] = []
+    private(set) var items: [String: MItem] = [:]
+    private(set) var order: [String] = []
     func add(_ item: MItem) {
         if items[item.key] == nil { order.append(item.key); items[item.key] = item }
+    }
+
+    /// Marks observed state: the stored properties of an @Observable class and @Published ones are there for views to
+    /// read.
+    func markObserved() {
+        for key in order {
+            guard var item = items[key], item.kind == "field", !item.static, let parent = item.parent,
+                  let owner = items[parent] else { continue }
+            if owner.decorators.contains("Observable") || item.decorators.contains("Published") {
+                item.decorators.append("observed")
+                items[key] = item
+            }
+        }
     }
 }
 
@@ -142,14 +196,24 @@ final class SymbolTable {
     var topTypes: [String: TypeInfo] = [:]
     var globals: [String: [MemberInfo]] = [:]
     var declTypes: [SyntaxIdentifier: TypeInfo] = [:]
-    var declMembers: [SyntaxIdentifier: MemberInfo] = [:]
+    private var declMembers: [SyntaxIdentifier: MemberInfo] = [:]
     /// Extension declarations and the item that stands for an extension of an external type.
     var extensionKeys: [SyntaxIdentifier: String] = [:]
-    var imported: [SymbolTable] = []
+    /// The repository targets its files import.
+    private(set) var imported: [SymbolTable] = []
     var pendingExtensions: [(ExtensionDeclSyntax, SourceFile)] = []
 
     init(target: Target, files: [SourceFile], store: ItemStore) {
         self.target = target; self.files = files; self.store = store
+    }
+
+    /// The member a declaration declares: a function, an init, a property's binding.
+    func member(declaredBy id: SyntaxIdentifier) -> MemberInfo? { declMembers[id] }
+
+    /// Links the targets its files import, out of every table by target name.
+    func link(_ tables: [String: SymbolTable]) {
+        let imports = Set(files.flatMap(\.imports))
+        imported = imports.sorted().compactMap { tables[$0] }.filter { $0 !== self }
     }
 
     func build() {
@@ -391,7 +455,7 @@ final class SymbolTable {
             if t!.key == nil { t!.key = extensionKey }
         }
         guard let t else { return }
-        for i in ext.inheritanceClause?.inheritedTypes ?? [] { t.inherited.append((i.type, t.outer)); t.resolvedInherited = nil }
+        for i in ext.inheritanceClause?.inheritedTypes ?? [] { t.inherit(i.type, lexical: t.outer) }
         extensionKeys[ext.id] = extensionKey ?? t.key
         declTypes[ext.id] = t
         collectMembers(ext.memberBlock, into: t, file: file, inProtocol: false, extensionKey: extensionKey)

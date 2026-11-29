@@ -93,35 +93,23 @@ public func buildModel(_ options: Options, log: (String) -> Void = { _ in }) -> 
     }
     var byName: [String: SymbolTable] = [:]
     for table in tables where byName[table.target.name] == nil { byName[table.target.name] = table }
-    for table in tables {
-        let imports = Set(table.files.flatMap(\.imports))
-        table.imported = imports.sorted().compactMap { byName[$0] }.filter { $0 !== table }
-    }
+    for table in tables { table.link(byName) }
 
     var references: [MReference] = []
     var seen = Set<String>()
     var stats = Stats()
-    for table in tables {
-        let walker = Walker(table: table)
-        for file in table.files { walker.run(file) }
-        for r in walker.references where seen.insert("\(r.target)|\(r.file)|\(r.line)|\(r.column)").inserted {
+    // A test target's references are not callers for the rules.
+    for table in tables where !table.target.isTest {
+        let (found, counted) = Walker(table: table).walk()
+        for r in found where seen.insert("\(r.target)|\(r.file)|\(r.line)|\(r.column)").inserted {
             references.append(r)
         }
-        stats.add(walker.stats)
+        stats.add(counted)
     }
-
-    // Observed state: the stored properties of an @Observable class and @Published ones are there for views to read.
-    for key in store.order {
-        guard var item = store.items[key], item.kind == "field", !item.static, let parent = item.parent,
-              let owner = store.items[parent] else { continue }
-        if owner.decorators.contains("Observable") || item.decorators.contains("Published") {
-            item.decorators.append("observed")
-            store.items[key] = item
-        }
-    }
+    store.markObserved()
 
     // Modules: each file without its extension, and the folders above it up to the outermost project folder.
-    let modelFiles = Set(tables.flatMap { $0.files.map(\.path) }).sorted()
+    let modelFiles = Set(tables.flatMap { $0.target.files }).sorted()
     let projectDirs = projects.map(\.dir)
     func projectOf(_ file: String) -> Project? {
         projects.filter { under(file, $0.dir) }.max { $0.dir.count < $1.dir.count }
@@ -167,7 +155,7 @@ public func buildModel(_ options: Options, log: (String) -> Void = { _ in }) -> 
     }
 
     var counts: [String: Int] = [:]
-    for table in tables { counts[table.target.dir, default: 0] += table.files.count }
+    for table in tables { counts[table.target.dir, default: 0] += table.target.files.count }
     var diagnostics: [String] = []
     if modelFiles.isEmpty { diagnostics.append("swift: no Swift sources found in the projects' targets") }
     let model = MModel(

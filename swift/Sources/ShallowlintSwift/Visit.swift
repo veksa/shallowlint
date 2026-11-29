@@ -2,19 +2,33 @@ import Foundation
 import SwiftSyntax
 
 final class Walker: Resolver {
+    /// How deep the walk is in function bodies, accessors and closures: 0 is a file's top level or a type's body.
+    private var depth = 0
+    // Closures of an Expo `Prop(...)` declaration the walk is inside: their writes set the view from the prop.
+    private var propClosures = 0
+    private var propClosureIds: Set<SyntaxIdentifier> = []
+    /// `if let` and `while let` bindings, kept for the body they live in.
+    private var pendingBindings: [SyntaxIdentifier: [String: Local]] = [:]
+    private var references: [MReference] = []
+    private var stats = Stats()
+
+    /// Walks every file of the target: the references it found, and the counts for the open questions.
+    func walk() -> ([MReference], Stats) {
+        for file in table.files {
+            depth = 0; propClosures = 0; propClosureIds = []
+            run(file)
+        }
+        return (references, stats)
+    }
+
     // MARK: Declarations and scopes
 
     func enterType(_ node: some SyntaxProtocol) {
         let t = table.declTypes[node.id]
-        typeStack.append(t)
-        fromStack.append(table.extensionKeys[node.id] ?? t?.key)
-        genericsStack.append(t?.generics ?? [:])
-        staticStack.append(false)
+        pushType(t, from: table.extensionKeys[node.id] ?? t?.key)
     }
 
-    func leaveType() {
-        typeStack.removeLast(); fromStack.removeLast(); genericsStack.removeLast(); staticStack.removeLast()
-    }
+    func leaveType() { popType() }
 
     override func visit(_ node: ClassDeclSyntax) -> SyntaxVisitorContinueKind { enterType(node); return .visitChildren }
     override func visitPost(_ node: ClassDeclSyntax) { leaveType() }
@@ -41,22 +55,12 @@ final class Walker: Resolver {
                        returns: TypeSyntax?, isStatic: Bool) {
         var gen: [String: TypeSyntax?] = [:]
         for p in g?.parameters ?? [] { gen[p.name.text] = p.inheritedType }
-        genericsStack.append(gen)
-        staticStack.append(isStatic)
-        let m = table.declMembers[id]
-        fromStack.append(m.map { $0.kind == "init" ? ($0.owner?.key ?? $0.key) : $0.key } ?? fromStack.last ?? nil)
-        var scope: [String: Local] = [:]
-        for p in params?.parameters ?? [] {
-            let name = (p.secondName ?? p.firstName).text
-            scope[name] = Local(type: convertHere(p.type), isParam: true)
-        }
-        scopes.append(scope)
-        returnStack.append(convertHere(returns))
+        // An init's code builds its type.
+        let key = table.member(declaredBy: id).map { $0.kind == "init" ? ($0.owner?.key ?? $0.key) : $0.key }
+        pushFunction(from: key, params: params, generics: gen, returns: returns, isStatic: isStatic)
     }
 
-    func leaveFunction() {
-        genericsStack.removeLast(); staticStack.removeLast(); fromStack.removeLast(); scopes.removeLast(); returnStack.removeLast()
-    }
+    func leaveFunction() { popFunction() }
 
     override func visit(_ node: FunctionDeclSyntax) -> SyntaxVisitorContinueKind {
         enterFunction(id: node.id, params: node.signature.parameterClause, generics: node.genericParameterClause,
@@ -81,15 +85,14 @@ final class Walker: Resolver {
     override func visitPost(_ node: DeinitializerDeclSyntax) { leaveFunction() }
 
     override func visit(_ node: PatternBindingSyntax) -> SyntaxVisitorContinueKind {
-        if let m = table.declMembers[node.id] {
-            fromStack.append(m.key)
-            if let v = node.parent?.parent?.as(VariableDeclSyntax.self) { staticStack.append(isStaticDecl(v.modifiers)) } else { staticStack.append(false) }
-            returnStack.append(typeOf(m, called: false, receiver: nil))
+        if let m = table.member(declaredBy: node.id) {
+            let isStatic = node.parent?.parent?.as(VariableDeclSyntax.self).map { isStaticDecl($0.modifiers) } ?? false
+            pushProperty(m, isStatic: isStatic)
         }
         return .visitChildren
     }
     override func visitPost(_ node: PatternBindingSyntax) {
-        if table.declMembers[node.id] != nil { fromStack.removeLast(); staticStack.removeLast(); returnStack.removeLast() }
+        if table.member(declaredBy: node.id) != nil { popProperty() }
     }
 
     override func visit(_ node: AccessorBlockSyntax) -> SyntaxVisitorContinueKind {
@@ -100,17 +103,17 @@ final class Walker: Resolver {
             scope["newValue"] = Local(type: t, isParam: true)
             scope["oldValue"] = Local(type: t, isParam: true)
         }
-        scopes.append(scope)
+        pushScope(scope)
         return .visitChildren
     }
-    override func visitPost(_ node: AccessorBlockSyntax) { depth -= 1; scopes.removeLast() }
+    override func visitPost(_ node: AccessorBlockSyntax) { depth -= 1; popScope() }
 
     override func visit(_ node: CodeBlockSyntax) -> SyntaxVisitorContinueKind {
         depth += 1
-        scopes.append(pendingBindings.removeValue(forKey: node.id) ?? [:])
+        pushScope(pendingBindings.removeValue(forKey: node.id) ?? [:])
         return .visitChildren
     }
-    override func visitPost(_ node: CodeBlockSyntax) { depth -= 1; scopes.removeLast() }
+    override func visitPost(_ node: CodeBlockSyntax) { depth -= 1; popScope() }
 
     override func visit(_ node: ClosureExprSyntax) -> SyntaxVisitorContinueKind {
         depth += 1
@@ -151,12 +154,11 @@ final class Walker: Resolver {
             }
         case nil: break
         }
-        scopes.append(scope)
-        returnStack.append(nil)
+        pushClosure(scope)
         return .visitChildren
     }
     override func visitPost(_ node: ClosureExprSyntax) {
-        depth -= 1; scopes.removeLast(); returnStack.removeLast()
+        depth -= 1; popClosure()
         if propClosureIds.remove(node.id) != nil { propClosures -= 1 }
     }
 
@@ -164,29 +166,17 @@ final class Walker: Resolver {
         let element = elementOf(infer(node.sequence))
         var scope: [String: Local] = [:]
         bind(node.pattern, element, into: &scope)
-        scopes.append(scope)
+        pushScope(scope)
         return .visitChildren
     }
-    override func visitPost(_ node: ForStmtSyntax) { scopes.removeLast() }
-
-    func bind(_ pattern: PatternSyntax, _ type: TRef?, into scope: inout [String: Local]) {
-        if let id = pattern.as(IdentifierPatternSyntax.self) { scope[id.identifier.text] = Local(type: type, isParam: false) }
-        else if let tuple = pattern.as(TuplePatternSyntax.self) {
-            for (i, el) in tuple.elements.enumerated() {
-                var t: TRef?
-                if case .tuple(let parts)? = type, i < parts.count { t = parts[i] }
-                bind(el.pattern, t, into: &scope)
-            }
-        } else if let b = pattern.as(ValueBindingPatternSyntax.self) { bind(b.pattern, type, into: &scope) }
-    }
+    override func visitPost(_ node: ForStmtSyntax) { popScope() }
 
     override func visitPost(_ node: VariableDeclSyntax) {
         // Locals: a declaration inside a function body.
         guard depth > 0, node.parent?.is(MemberBlockItemSyntax.self) == false else { return }
-        for binding in node.bindings where table.declMembers[binding.id] == nil {
+        for binding in node.bindings where table.member(declaredBy: binding.id) == nil {
             let t = binding.typeAnnotation.flatMap { convertHere($0.type) } ?? binding.initializer.flatMap { infer($0.value) }
-            if scopes.isEmpty { scopes.append([:]) }
-            bind(binding.pattern, t, into: &scopes[scopes.count - 1])
+            declare(binding.pattern, t)
         }
     }
 
@@ -208,19 +198,17 @@ final class Walker: Resolver {
             pendingBindings[body.id, default: [:]][name] = Local(type: t, isParam: false)
             return
         }
-        if scopes.isEmpty { scopes.append([:]) }
-        scopes[scopes.count - 1][name] = Local(type: t, isParam: false)
+        declare(name, t)
     }
 
     // MARK: References
 
     func record(_ target: String, at token: TokenSyntax, access: String, onLocal: Bool = false, jsx: Bool = false, handedOver: Bool = false) {
-        if table.target.isTest { return }
         let (line, column) = file.lineColumn(token.positionAfterSkippingLeadingTrivia)
         // Swift runs no file's code on load: globals and statics start on first use, members in an init. Only the
         // top-level code of main.swift runs at once.
-        let eager = depth == 0 && typeStack.isEmpty && file.isMain
-        references.append(MReference(target: target, from: fromStack.last ?? nil, module: file.module, file: file.path,
+        let eager = depth == 0 && outsideTypes && file.isMain
+        references.append(MReference(target: target, from: from, module: file.module, file: file.path,
                                      line: line, column: column, access: access, inFunction: !eager,
                                      inDecorator: propClosures > 0 && (access == "write" || access == "mutate"),
                                      onLocal: onLocal, jsx: jsx, handedOver: handedOver))
@@ -230,7 +218,7 @@ final class Walker: Resolver {
     func isValueType(_ t: TRef?) -> Bool {
         switch t {
         case .array?, .dict?, .tuple?: return true
-        case .nominal(let n)?: return n.kind == "struct" || n.kind == "enum"
+        case .nominal(let n)?: return n.isValueType
         default: return false
         }
     }
@@ -284,7 +272,7 @@ final class Walker: Resolver {
                 if d.baseName.tokenKind == .keyword(.self) || d.baseName.tokenKind == .keyword(.Self) { return true }
                 if let l = lookupLocal(n) { return !l.isParam }
                 if let first = n.first, first.isLowercase { return true }
-                return typeStack.contains { $0?.name == n }
+                return inside(typeNamed: n)
             }
             return false
         }
@@ -304,7 +292,7 @@ final class Walker: Resolver {
     }
 
     func emitType(_ t: TypeInfo, expr: ExprSyntax, token: TokenSyntax) {
-        guard let key = t.key, t.kind != "external" else { return }
+        guard let key = t.key, !t.isExternal else { return }
         var (acc, _) = access(of: expr) { false }
         if let call = expr.parent?.as(MemberAccessExprSyntax.self), call.declName.baseName.text == "init" { acc = "call" }
         record(key, at: token, access: acc, jsx: acc == "call" && isView(t), handedOver: acc == "read" && isHandedOver(expr))
@@ -334,11 +322,11 @@ final class Walker: Resolver {
 
     /// A struct built with its memberwise init: each labelled argument sets a stored field no reference records.
     func countMemberwise(_ t: TypeInfo, expr: ExprSyntax) {
-        guard t.kind == "struct", let call = expr.parent?.as(FunctionCallExprSyntax.self), call.calledExpression.id == expr.id
+        guard t.isStruct, let call = expr.parent?.as(FunctionCallExprSyntax.self), call.calledExpression.id == expr.id
         else { return }
         let labels = call.arguments.compactMap { $0.label?.text }
         if labels.isEmpty { return }
-        let inits = t.members["init"] ?? []
+        let inits = t.members(named: "init")
         if inits.contains(where: { $0.labels == labels }) { return }
         stats.memberwiseCalls += 1
         stats.memberwiseLabels += labels.count
@@ -351,7 +339,7 @@ final class Walker: Resolver {
         case .identifier, .dollarIdentifier: break
         case .keyword(.Self):
             // `Self.limit` and `Self(...)` use the enclosing type.
-            if let t = currentType, t.kind != "external" { emitType(t, expr: ExprSyntax(node), token: node.baseName) }
+            if let t = currentType, !t.isExternal { emitType(t, expr: ExprSyntax(node), token: node.baseName) }
             return .visitChildren
         default: return .visitChildren
         }
@@ -370,8 +358,7 @@ final class Walker: Resolver {
             emitMember(g, expr: ExprSyntax(node), token: node.baseName)
         case .local: stats.nameResolved += 1
         case .externalType: stats.nameResolved += 1
-        case .none:
-            debug.append("name \(file.path):\(file.lineColumn(node.positionAfterSkippingLeadingTrivia).0) \(node.baseName.text)")
+        case .none: break
         }
         return .visitChildren
     }
@@ -410,8 +397,6 @@ final class Walker: Resolver {
         if references.last?.line == file.lineColumn(node.declName.baseName.positionAfterSkippingLeadingTrivia).0,
            references.last?.column == file.lineColumn(node.declName.baseName.positionAfterSkippingLeadingTrivia).1 {
             stats.memberResolved += 1
-        } else if node.base != nil && receiver == nil {
-            debug.append("member \(file.path):\(file.lineColumn(node.positionAfterSkippingLeadingTrivia).0) \(node.trimmedDescription.prefix(80).replacingOccurrences(of: "\n", with: " "))")
         }
         return .visitChildren
     }
@@ -419,7 +404,7 @@ final class Walker: Resolver {
     override func visit(_ node: IdentifierTypeSyntax) -> SyntaxVisitorContinueKind {
         let name = node.name.text
         if generics[name] != nil || name == "Self" { return .visitChildren }
-        if let t = lookupTypeName(name, lexical: currentType), t.kind != "external", let key = t.key {
+        if let t = lookupTypeName(name, lexical: currentType), !t.isExternal, let key = t.key {
             record(key, at: node.name, access: "type")
         }
         return .visitChildren

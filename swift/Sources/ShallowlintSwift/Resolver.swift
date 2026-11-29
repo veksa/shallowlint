@@ -40,22 +40,15 @@ let closureOverElements: Set<String> = ["forEach", "map", "compactMap", "flatMap
 
 class Resolver: SyntaxVisitor {
     let table: SymbolTable
-    var file: SourceFile!
-    var scopes: [[String: Local]] = []
-    var typeStack: [TypeInfo?] = []
-    var pendingBindings: [SyntaxIdentifier: [String: Local]] = [:]
-    var staticStack: [Bool] = [false]
-    var fromStack: [String?] = []
-    var genericsStack: [[String: TypeSyntax?]] = []
-    var returnStack: [TRef?] = []
-    var depth = 0
-    // Closures of an Expo `Prop(...)` declaration the walk is inside: their writes set the view from the prop.
-    var propClosures = 0
-    var propClosureIds: Set<SyntaxIdentifier> = []
-    var memo: [SyntaxIdentifier: TRef?] = [:]
-    var references: [MReference] = []
-    var stats = Stats()
-    var debug: [String] = []
+    private(set) var file: SourceFile!
+    // What the walk is inside: changed only through the push and pop operations below.
+    private var scopes: [[String: Local]] = []
+    private var typeStack: [TypeInfo?] = []
+    private var staticStack: [Bool] = [false]
+    private var fromStack: [String?] = []
+    private var genericsStack: [[String: TypeSyntax?]] = []
+    private var returnStack: [TRef?] = []
+    private var memo: [SyntaxIdentifier: TRef?] = [:]
 
     init(table: SymbolTable) {
         self.table = table
@@ -64,8 +57,94 @@ class Resolver: SyntaxVisitor {
 
     func run(_ file: SourceFile) {
         self.file = file
-        scopes = []; typeStack = []; fromStack = []; genericsStack = []; returnStack = []; depth = 0; propClosures = 0; propClosureIds = []
+        scopes = []; typeStack = []; fromStack = []; genericsStack = []; returnStack = []
         walk(file.tree)
+    }
+
+    // MARK: What the walk is inside
+
+    /// The item the code being walked belongs to: its function, property or type.
+    var from: String? { fromStack.last ?? nil }
+
+    /// The walk is outside every type declaration.
+    var outsideTypes: Bool { typeStack.isEmpty }
+
+    /// One of the types the walk is inside is named name.
+    func inside(typeNamed name: String) -> Bool { typeStack.contains { $0?.name == name } }
+
+    func pushType(_ t: TypeInfo?, from key: String?) {
+        typeStack.append(t)
+        fromStack.append(key)
+        genericsStack.append(t?.generics ?? [:])
+        staticStack.append(false)
+    }
+
+    func popType() {
+        typeStack.removeLast(); fromStack.removeLast(); genericsStack.removeLast(); staticStack.removeLast()
+    }
+
+    /// Enters a function whose code belongs to key, or to the enclosing item when it has none: its generic parameters
+    /// come first, so its parameters' types resolve against them.
+    func pushFunction(from key: String?, params: FunctionParameterClauseSyntax?, generics: [String: TypeSyntax?],
+                      returns: TypeSyntax?, isStatic: Bool) {
+        genericsStack.append(generics)
+        staticStack.append(isStatic)
+        fromStack.append(key ?? from)
+        var scope: [String: Local] = [:]
+        for p in params?.parameters ?? [] {
+            let name = (p.secondName ?? p.firstName).text
+            scope[name] = Local(type: convertHere(p.type), isParam: true)
+        }
+        scopes.append(scope)
+        returnStack.append(convertHere(returns))
+    }
+
+    func popFunction() {
+        genericsStack.removeLast(); staticStack.removeLast(); fromStack.removeLast(); scopes.removeLast(); returnStack.removeLast()
+    }
+
+    /// Enters a stored or computed property: its accessors' code belongs to it.
+    func pushProperty(_ m: MemberInfo, isStatic: Bool) {
+        fromStack.append(m.key)
+        staticStack.append(isStatic)
+        returnStack.append(typeOf(m, called: false, receiver: nil))
+    }
+
+    func popProperty() { fromStack.removeLast(); staticStack.removeLast(); returnStack.removeLast() }
+
+    /// Enters a closure: its own parameters, and its own returns.
+    func pushClosure(_ scope: [String: Local]) {
+        scopes.append(scope)
+        returnStack.append(nil)
+    }
+
+    func popClosure() { scopes.removeLast(); returnStack.removeLast() }
+
+    func pushScope(_ scope: [String: Local] = [:]) { scopes.append(scope) }
+
+    func popScope() { scopes.removeLast() }
+
+    /// Declares the names a pattern binds in the innermost scope.
+    func declare(_ pattern: PatternSyntax, _ type: TRef?) {
+        if scopes.isEmpty { scopes.append([:]) }
+        bind(pattern, type, into: &scopes[scopes.count - 1])
+    }
+
+    /// Declares a local in the innermost scope.
+    func declare(_ name: String, _ type: TRef?) {
+        if scopes.isEmpty { scopes.append([:]) }
+        scopes[scopes.count - 1][name] = Local(type: type, isParam: false)
+    }
+
+    func bind(_ pattern: PatternSyntax, _ type: TRef?, into scope: inout [String: Local]) {
+        if let id = pattern.as(IdentifierPatternSyntax.self) { scope[id.identifier.text] = Local(type: type, isParam: false) }
+        else if let tuple = pattern.as(TuplePatternSyntax.self) {
+            for (i, el) in tuple.elements.enumerated() {
+                var t: TRef?
+                if case .tuple(let parts)? = type, i < parts.count { t = parts[i] }
+                bind(el.pattern, t, into: &scope)
+            }
+        } else if let b = pattern.as(ValueBindingPatternSyntax.self) { bind(b.pattern, type, into: &scope) }
     }
 
     // MARK: Type names
@@ -79,14 +158,14 @@ class Resolver: SyntaxVisitor {
     func lookupTypeName(_ name: String, lexical: TypeInfo?) -> TypeInfo? {
         var t = lexical
         while let current = t {
-            if current.name == name && current.outer == nil && current.kind != "external" { return current }
+            if current.name == name && current.outer == nil && !current.isExternal { return current }
             if let n = current.nested[name] { return n }
             // Nested types of supertypes are visible too.
             for case .nominal(let s) in inheritedOf(current) { if let n = s.nested[name] { return n } }
             t = current.outer
         }
         if let t = table.topTypes[name] { return t }
-        for other in table.imported { if let t = other.topTypes[name], t.isPublic || t.kind == "external" { return t } }
+        for other in table.imported { if let t = other.topTypes[name], t.isPublic || t.isExternal { return t } }
         return nil
     }
 
@@ -115,7 +194,7 @@ class Resolver: SyntaxVisitor {
             default: break
             }
             if let t = lookupTypeName(name, lexical: lexical) {
-                if t.kind == "typealias" {
+                if t.isAlias {
                     return convert(t.aliasOf, lexical: t.outer, generics: [:], depth: depth + 1)
                 }
                 return .nominal(t)
@@ -125,7 +204,7 @@ class Resolver: SyntaxVisitor {
         if let m = syntax.as(MemberTypeSyntax.self) {
             let base = convert(m.baseType, lexical: lexical, generics: generics, depth: depth + 1)
             if case .nominal(let b)? = base, let n = b.nested[m.name.text] {
-                if n.kind == "typealias" { return convert(n.aliasOf, lexical: n.outer, generics: [:], depth: depth + 1) }
+                if n.isAlias { return convert(n.aliasOf, lexical: n.outer, generics: [:], depth: depth + 1) }
                 return .nominal(n)
             }
             return .external(m.trimmedDescription)
@@ -157,26 +236,11 @@ class Resolver: SyntaxVisitor {
     var currentType: TypeInfo? { typeStack.last ?? nil }
 
     func inheritedOf(_ t: TypeInfo) -> [TRef] {
-        if let r = t.resolvedInherited { return r }
-        t.resolvedInherited = []
-        let r = t.inherited.compactMap { convert($0.0, lexical: $0.1, generics: t.generics) }
-        t.resolvedInherited = r
-        return r
+        t.supertypes { convert($0, lexical: $1, generics: $2) }
     }
 
     func isView(_ t: TypeInfo) -> Bool {
-        if let c = t.isViewCache { return c }
-        t.isViewCache = false
-        var value = false
-        for case let r in inheritedOf(t) {
-            switch r {
-            case .external(let n) where n == "View" || n == "SwiftUI.View": value = true
-            case .nominal(let s) where isView(s): value = true
-            default: break
-            }
-        }
-        t.isViewCache = value
-        return value
+        t.isView { convert($0, lexical: $1, generics: $2) }
     }
 
     // MARK: Members
@@ -184,10 +248,10 @@ class Resolver: SyntaxVisitor {
     /// Finds a member in a type, its extensions and its supertypes.
     func findMember(_ t: TypeInfo, _ name: String, isStatic: Bool?, labels: [String]?, seen: inout Set<ObjectIdentifier>) -> MemberInfo? {
         if !seen.insert(ObjectIdentifier(t)).inserted { return nil }
-        if t.kind == "typealias", case .nominal(let real)? = convert(t.aliasOf, lexical: t.outer, generics: [:]) {
+        if t.isAlias, case .nominal(let real)? = convert(t.aliasOf, lexical: t.outer, generics: [:]) {
             return findMember(real, name, isStatic: isStatic, labels: labels, seen: &seen)
         }
-        if let list = t.members[name], !list.isEmpty {
+        if case let list = t.members(named: name), !list.isEmpty {
             var candidates = list
             if let isStatic {
                 let filtered = candidates.filter { $0.isStatic == isStatic || $0.kind == "case" }
@@ -205,7 +269,7 @@ class Resolver: SyntaxVisitor {
         }
         // An external supertype the repository extends (`extension View { ... }`).
         for case .external(let n) in inheritedOf(t) {
-            if let e = table.topTypes[n], e.kind == "external", let m = findMember(e, name, isStatic: isStatic, labels: labels, seen: &seen) { return m }
+            if let e = table.topTypes[n], e.isExternal, let m = findMember(e, name, isStatic: isStatic, labels: labels, seen: &seen) { return m }
         }
         return nil
     }
@@ -216,7 +280,7 @@ class Resolver: SyntaxVisitor {
         switch type {
         case .nominal(let t): return findMember(t, name, isStatic: isStatic, labels: labels, seen: &seen)
         case .external(let n):
-            if let e = lookupTypeName(n, lexical: nil), e.kind == "external" { return findMember(e, name, isStatic: isStatic, labels: labels, seen: &seen) }
+            if let e = lookupTypeName(n, lexical: nil), e.isExternal { return findMember(e, name, isStatic: isStatic, labels: labels, seen: &seen) }
             return nil
         case .meta(let inner): return member(of: inner, name, isStatic: true, labels: labels)
         case .array:
@@ -295,7 +359,7 @@ class Resolver: SyntaxVisitor {
             if let m = findMember(t, name, isStatic: nil, labels: labels, seen: &seen) { return .member(m) }
             if name.hasPrefix("_"), let m = findMember(t, String(name.dropFirst()), isStatic: nil, labels: labels, seen: &seen) { return .member(m) }
         }
-        if let t = lookupTypeName(name, lexical: currentType), t.kind != "external" { return .type(t) }
+        if let t = lookupTypeName(name, lexical: currentType), !t.isExternal { return .type(t) }
         if let g = table.globals[name]?.first { return .global(g) }
         for other in table.imported { if let g = other.globals[name]?.first(where: \.isPublic) { return .global(g) } }
         if name.first?.isUppercase == true { return .externalType(name) }
@@ -321,7 +385,7 @@ class Resolver: SyntaxVisitor {
             case .local(let l): return l.type
             case .member(let m): return typeOf(m, called: false, receiver: currentType.map { .nominal($0) })
             case .type(let t):
-                if t.kind == "typealias", let r = convert(t.aliasOf, lexical: t.outer, generics: [:]) { return .meta(r) }
+                if t.isAlias, let r = convert(t.aliasOf, lexical: t.outer, generics: [:]) { return .meta(r) }
                 return .meta(.nominal(t))
             case .externalType(let n): return .meta(.external(n))
             case .global(let g): return typeOf(g, called: false, receiver: nil)
@@ -340,7 +404,7 @@ class Resolver: SyntaxVisitor {
             if name == "init", case .meta(let inner)? = receiver { return .function(inner) }
             if case .meta(let inner)? = receiver {
                 if case .nominal(let t) = inner, let n = t.nested[name] {
-                    if n.kind == "typealias", let r = convert(n.aliasOf, lexical: n.outer, generics: [:]) { return .meta(r) }
+                    if n.isAlias, let r = convert(n.aliasOf, lexical: n.outer, generics: [:]) { return .meta(r) }
                     return .meta(.nominal(n))
                 }
                 if let mem = member(of: inner, name, isStatic: true, labels: nil) { return typeOf(mem, called: false, receiver: inner) }
@@ -384,7 +448,7 @@ class Resolver: SyntaxVisitor {
             if let d = callee.as(DeclReferenceExprSyntax.self) {
                 switch resolveName(d.baseName.text, labels: callLabels(c)) {
                 case .type(let t):
-                    if t.kind == "typealias" { return convert(t.aliasOf, lexical: t.outer, generics: [:]) }
+                    if t.isAlias { return convert(t.aliasOf, lexical: t.outer, generics: [:]) }
                     return .nominal(t)
                 case .externalType(let n): return .external(n)
                 case .member(let m): return typeOf(m, called: true, receiver: currentType.map { .nominal($0) })
@@ -493,7 +557,7 @@ class Resolver: SyntaxVisitor {
         }
         if let initializer = parent.as(InitializerClauseSyntax.self), let binding = initializer.parent?.as(PatternBindingSyntax.self) {
             if let t = binding.typeAnnotation?.type { return convertHere(t) }
-            if let m = table.declMembers[binding.id] { return typeOf(m, called: false, receiver: nil) }
+            if let m = table.member(declaredBy: binding.id) { return typeOf(m, called: false, receiver: nil) }
             return nil
         }
         if let arg = parent.as(LabeledExprSyntax.self), let list = arg.parent?.as(LabeledExprListSyntax.self),
