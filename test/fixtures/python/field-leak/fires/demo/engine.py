@@ -23,3 +23,7 @@ class Meter:
         if value < 0:
             raise ValueError(value)
         self.value = value
+
+
+# A module-level private name: other packages ask for a public one.
+_registry: dict[str, int] = {}

@@ -1,6 +1,7 @@
 package python
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/model"
@@ -50,8 +51,33 @@ func (w *walker) emit(target *item, offset int, access string, c ctx, onLocal, h
 	if c.from != nil {
 		from := c.from.model.Key
 		reference.From = &from
+		// A subclass reaching a member its base declares is inside, as Kotlin's `protected` is.
+		// The class the code is in: a method's, or the class's own for code run in its body or its __init__.
+		in := c.from.owner
+		if c.from.cls != nil {
+			in = c.from.cls
+		}
+		reference.Subclass = target.owner != nil && in != nil && in != target.owner && derives(in, target.owner)
 	}
 	w.b.result.References = append(w.b.result.References, reference)
+}
+
+// derives: class c has base among its bases, at any depth.
+func derives(c, base *class) bool {
+	seen := map[*class]bool{}
+	queue := slices.Clone(c.bases)
+	for len(queue) > 0 {
+		next := queue[0]
+		queue = queue[1:]
+		if next == base {
+			return true
+		}
+		if !seen[next] {
+			seen[next] = true
+			queue = append(queue, next.bases...)
+		}
+	}
+	return false
 }
 
 func (w *walker) stmts(list []parser.Stmt, c ctx) {
@@ -551,10 +577,33 @@ func (w *walker) importStmt(n *parser.Import, c ctx) {
 			w.edge("package:"+strings.SplitN(alias.Name, ".", 2)[0], kind, false, alias.Name, n.Offset)
 			continue
 		}
+		// `import a.b.c` runs a/__init__.py and a/b/__init__.py first: a package whose __init__.py holds code
+		// is reached too.
+		for _, m := range mods[:len(mods)-1] {
+			if m.id != "" && m.file != nil && m.file.runs() {
+				w.edge(m.id, kind, false, alias.Name, n.Offset)
+			}
+		}
 		if target := mods[len(mods)-1]; target.id != "" {
 			w.edge(target.id, kind, false, alias.Name, n.Offset)
 		}
 	}
+}
+
+// runs: the file holds a statement beyond a docstring and pass.
+func (f *file) runs() bool {
+	for i, stmt := range f.tree.Body {
+		switch n := stmt.(type) {
+		case *parser.Pass:
+			continue
+		case *parser.ExprStmt:
+			if _, doc := n.Value.(*parser.Str); doc && i == 0 {
+				continue
+			}
+		}
+		return true
+	}
+	return false
 }
 
 func (w *walker) importFrom(n *parser.ImportFrom, c ctx) {
@@ -643,7 +692,7 @@ func (w *walker) alias(it *item, e parser.Expr, c ctx) {
 	sym := w.b.symbolOf(e, c.s)
 	if sym.item != nil && sym.item.model.Kind == "function" && sym.item != it {
 		key := sym.item.model.Key
-		it.model.ForwardsTo = &key
+		it.forwardsTo = &key
 	}
 }
 
@@ -706,6 +755,6 @@ func (w *walker) forwards(it *item, def *parser.FunctionDef, c ctx) {
 	}
 	if target != nil && target != it && (target.model.Kind == "function" || target.model.Kind == "method") {
 		key := target.model.Key
-		it.model.ForwardsTo = &key
+		it.forwardsTo = &key
 	}
 }

@@ -363,7 +363,9 @@ func (b *builder) collectItems() {
 			if it.hidden {
 				continue
 			}
-			b.result.Items = append(b.result.Items, it.model)
+			declared := it.model
+			declared.ForwardsTo = it.forwardsTo
+			b.result.Items = append(b.result.Items, declared)
 		}
 	}
 }

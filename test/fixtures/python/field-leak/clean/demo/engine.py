@@ -29,3 +29,7 @@ class Point(NamedTuple):
 
 class Options(TypedDict):
     label: str
+
+
+# A module-level private name is free to use inside its own package.
+_registry: dict[str, int] = {}

@@ -48,6 +48,8 @@ type item struct {
 	alias   *parser.TypeAlias
 	sources []source
 	hidden  bool
+	// forwardsTo is the item a forwarder calls on with its own parameters, found by the reference walk.
+	forwardsTo *model.DeclKey
 	// selfAssigned: a class-level field also assigned through self, which makes it an instance field.
 	selfAssigned bool
 	annotated    bool
@@ -110,10 +112,12 @@ func (b *builder) newItem(f *file, name string, offset int, kind string, owner *
 		Key: f.key(offset), Name: name, Kind: kind, Module: f.module, File: f.path, Line: line, Column: column,
 		Exported: true, Visibility: "public", Decorators: []string{},
 	}}
+	// `_x` is private by convention, in a class and in a module alike: field-leak reports a module's private
+	// name used outside its package.
+	it.model.Visibility = visibility(name)
 	if owner != nil {
 		parent := owner.item.model.Key
 		it.model.Parent = &parent
-		it.model.Visibility = visibility(name)
 	}
 	f.items = append(f.items, it)
 	return it
