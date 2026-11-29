@@ -231,11 +231,9 @@ func (w *Workspace) OpenProject(project *discover.Project, platform discover.Pla
 			roots = append(roots, name)
 		}
 	}
-	for _, fileName := range project.ProgramFiles {
-		if seen[fileName] {
-			continue
-		}
-		if declarationPattern.MatchString(fileName) || w.globals[discover.RelativeTo(w.root, fileName)] {
+	extra := project.Roots(w.root, func(file string) bool { return declarationPattern.MatchString(file) || w.globals[file] })
+	for _, fileName := range extra {
+		if !seen[fileName] {
 			seen[fileName] = true
 			roots = append(roots, fileName)
 		}

@@ -286,10 +286,8 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 	}
 	unownedSet := map[string]bool{}
 	for _, project := range workspace.Projects {
-		for _, fileName := range project.ProgramFiles {
-			if file := discover.RelativeTo(root, fileName); !owned[file] {
-				unownedSet[file] = true
-			}
+		for _, file := range project.Unowned(root, func(file string) bool { return owned[file] }) {
+			unownedSet[file] = true
 		}
 	}
 	unowned := make([]string, 0, len(unownedSet))

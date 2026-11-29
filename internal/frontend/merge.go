@@ -2,7 +2,6 @@ package frontend
 
 import (
 	"path"
-	"slices"
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/model"
@@ -30,8 +29,9 @@ func merge(d Descriptor, m *model.Model, output *Output) {
 		return module
 	}
 
+	var part model.Model
 	for _, project := range output.Projects {
-		m.Projects = append(m.Projects, model.ProjectSummary{
+		part.Projects = append(part.Projects, model.ProjectSummary{
 			Config: project.Config, Dir: project.Dir, Presets: []string{}, Platforms: []model.Platform{""},
 			Files: project.Files, Language: d.Language,
 		})
@@ -48,27 +48,21 @@ func merge(d Descriptor, m *model.Model, output *Output) {
 		if module.Files == nil {
 			module.Files = []string{}
 		}
-		m.Modules = append(m.Modules, module)
+		part.Modules = append(part.Modules, module)
 	}
-	slices.SortStableFunc(m.Modules, func(a, b model.Module) int {
-		if c := textorder.Compare(a.ID, b.ID); c != 0 {
-			return c
-		}
-		return textorder.CodeUnits(a.ID, b.ID)
-	})
 	for _, item := range output.Items {
 		item.Module = id(item.Module)
 		if item.Decorators == nil {
 			item.Decorators = []string{}
 		}
-		m.Items = append(m.Items, item)
+		part.Items = append(part.Items, item)
 	}
 	for _, reference := range output.References {
 		reference.Module = id(reference.Module)
 		if reference.Platforms == nil {
 			reference.Platforms = []model.Platform{""}
 		}
-		m.References = append(m.References, reference)
+		part.References = append(part.References, reference)
 	}
 	for _, edge := range output.Imports {
 		edge.From = id(edge.From)
@@ -78,11 +72,17 @@ func merge(d Descriptor, m *model.Model, output *Output) {
 		if edge.Platforms == nil {
 			edge.Platforms = []model.Platform{""}
 		}
-		m.Imports = append(m.Imports, edge)
+		part.Imports = append(part.Imports, edge)
 	}
-	m.Generated = append(m.Generated, output.Generated...)
-	m.UnresolvedImports = append(m.UnresolvedImports, output.UnresolvedImports...)
-	m.Diagnostics = append(m.Diagnostics, output.Diagnostics...)
+	part.Generated = output.Generated
+	part.UnresolvedImports = output.UnresolvedImports
+	part.Diagnostics = output.Diagnostics
+	m.Merge(part, func(a, b model.Module) int {
+		if c := textorder.Compare(a.ID, b.ID); c != 0 {
+			return c
+		}
+		return textorder.CodeUnits(a.ID, b.ID)
+	})
 }
 
 // ModelOf is the model of a frontend's output alone, as shallowlint would merge it into a repository with no

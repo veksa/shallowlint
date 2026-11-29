@@ -43,8 +43,8 @@ type Project struct {
 	// Dir is the folder of the config, relative to the root.
 	Dir    string
 	Parsed *tsoptions.ParsedCommandLine
-	// ProgramFiles is every file of the program, absolute.
-	ProgramFiles []string
+	// programFiles is every file of the program, absolute.
+	programFiles []string
 	// Files are the source files this project owns, relative to the root, sorted.
 	Files   []string
 	Package *PackageInfo
@@ -93,6 +93,30 @@ func IsDeclaration(file string) bool { return declaration.MatchString(file) }
 func IsSource(file string) bool { return sourcePattern.MatchString(file) }
 
 // RelativeTo is a path relative to root with forward slashes, as path.relative gives it.
+// Unowned is the program's files, relative to root, that owned says no project owns: what the program pulls in from
+// outside every project.
+func (p *Project) Unowned(root string, owned func(file string) bool) []string {
+	var files []string
+	for _, fileName := range p.programFiles {
+		if file := RelativeTo(root, fileName); !owned(file) {
+			files = append(files, file)
+		}
+	}
+	return files
+}
+
+// Roots is the program's files, absolute, whose path relative to root keep accepts: the roots a program opened on
+// fewer files still needs, such as its declaration files.
+func (p *Project) Roots(root string, keep func(file string) bool) []string {
+	var files []string
+	for _, fileName := range p.programFiles {
+		if keep(RelativeTo(root, fileName)) {
+			files = append(files, fileName)
+		}
+	}
+	return files
+}
+
 func RelativeTo(root, file string) string {
 	if len(file) > len(root)+1 && strings.HasPrefix(file, root) && file[len(root)] == '/' &&
 		!strings.Contains(file, "/.") && !strings.HasSuffix(file, "/") && !strings.Contains(file, "//") {
@@ -583,7 +607,7 @@ func Discover(root string, options Options) (*Workspace, error) {
 			ConfigPath:   d.config.configPath,
 			Dir:          d.dir,
 			Parsed:       d.config.parsed,
-			ProgramFiles: programFiles,
+			programFiles: programFiles,
 			Files:        files,
 			Package:      info,
 			Presets:      presets,
