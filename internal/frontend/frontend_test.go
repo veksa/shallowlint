@@ -156,7 +156,7 @@ func TestAFileModuleTakenByAnotherLanguageKeepsItsExtension(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	merge(Kotlin, m, output)
+	Merge(Kotlin, m, output)
 	var ids []string
 	for _, module := range m.Modules {
 		ids = append(ids, module.ID)

@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/frontend"
+	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
@@ -19,10 +20,13 @@ func frontendFindings(t *testing.T, d frontend.Descriptor, rule rules.RuleID, si
 	if err != nil {
 		t.Fatal(err)
 	}
-	m, err := frontend.ModelOf(d, "/demo", data)
+	// As shallowlint reads a repository with no TypeScript: the empty model, and the frontend's output merged into it.
+	output, err := frontend.Decode(d, data)
 	if err != nil {
 		t.Fatal(err)
 	}
+	m := model.Empty("0.0.0", "/demo", nil)
+	frontend.Merge(d, m, output)
 	var findings []rules.Finding
 	for _, finding := range rules.Run(m, fixtureConfig(t, filepath.Join("..", "..", "test", "fixtures", d.Language, string(rule), side))) {
 		if finding.Rule == rule {

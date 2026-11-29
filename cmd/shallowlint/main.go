@@ -366,14 +366,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	if len(workspace.Projects) > 0 {
 		result = build.Load(workspace, version, cache)
 	} else {
-		result = build.Cached{Model: &model.Model{
-			Version: version, Root: workspace.Root, Projects: []model.ProjectSummary{}, Modules: []model.Module{},
-			Items: []model.Item{}, References: []model.Reference{}, Imports: []model.ImportEdge{},
-			Generated: model.Ordered{}, UnresolvedImports: []string{}, Diagnostics: slices.Clone(workspace.Diagnostics),
-		}}
-		if result.Model.Diagnostics == nil {
-			result.Model.Diagnostics = []string{}
-		}
+		result = build.Cached{Model: model.Empty(version, workspace.Root, slices.Clone(workspace.Diagnostics))}
 	}
 	notes, fresh := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
 	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)

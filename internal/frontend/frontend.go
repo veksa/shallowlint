@@ -547,7 +547,7 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 		if err != nil {
 			return skippedNote(err.Error()), false
 		}
-		merge(d, m, output)
+		Merge(d, m, output)
 		return "", true
 	}
 	artifact := Locate(d, options.Root)
@@ -585,7 +585,7 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 	if options.Generated != nil {
 		dropGenerated(output, options.Generated)
 	}
-	merge(d, m, output)
+	Merge(d, m, output)
 	return "", fresh
 }
 

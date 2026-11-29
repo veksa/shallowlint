@@ -174,6 +174,19 @@ type Entries struct {
 	Libraries []string `json:"libraries,omitempty"`
 }
 
+// Empty is the model of a repository with no TypeScript, before the frontends add theirs: every list there and
+// empty, so it encodes as the TypeScript build's does.
+func Empty(version, root string, diagnostics []string) *Model {
+	if diagnostics == nil {
+		diagnostics = []string{}
+	}
+	return &Model{
+		Version: version, Root: root, Projects: []ProjectSummary{}, Modules: []Module{}, Items: []Item{},
+		References: []Reference{}, Imports: []ImportEdge{}, Generated: Ordered{}, UnresolvedImports: []string{},
+		Diagnostics: diagnostics,
+	}
+}
+
 // Merge adds part's records after the model's own and keeps the modules in order by compare.
 func (m *Model) Merge(part Model, compare func(a, b Module) int) {
 	m.Projects = append(m.Projects, part.Projects...)

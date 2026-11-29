@@ -8,10 +8,10 @@ import (
 	"github.com/veksa/shallowlint/internal/textorder"
 )
 
-// merge adds a frontend's records to the model. A folder module both sides have stays one module, owned by the
+// Merge adds a frontend's records to the model. A folder module both sides have stays one module, owned by the
 // project that had it first; a file module whose id another language already holds (Show.ts and Show.kt in one
 // folder) takes its extension, so the two never merge into one module.
-func merge(d Descriptor, m *model.Model, output *Output) {
+func Merge(d Descriptor, m *model.Model, output *Output) {
 	existing := map[string]bool{}
 	for _, module := range m.Modules {
 		existing[module.ID] = true
@@ -99,20 +99,4 @@ func merge(d Descriptor, m *model.Model, output *Output) {
 		}
 		return textorder.CodeUnits(a.ID, b.ID)
 	})
-}
-
-// ModelOf is the model of a frontend's output alone, as shallowlint would merge it into a repository with no
-// TypeScript: what the rules' tests read.
-func ModelOf(d Descriptor, root string, data []byte) (*model.Model, error) {
-	output, err := Decode(d, data)
-	if err != nil {
-		return nil, err
-	}
-	m := &model.Model{
-		Root: root, Projects: []model.ProjectSummary{}, Modules: []model.Module{}, Items: []model.Item{},
-		References: []model.Reference{}, Imports: []model.ImportEdge{}, Generated: model.Ordered{},
-		UnresolvedImports: []string{}, Diagnostics: []string{},
-	}
-	merge(d, m, output)
-	return m, nil
 }
