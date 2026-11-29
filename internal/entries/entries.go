@@ -330,8 +330,8 @@ func (s *scanner) pythonScripts(file string) {
 }
 
 var (
-	// entryStems are the files a tool starts at a project's root, its src/ or its app/.
-	entryStems = map[string]bool{"main": true, "index": true, "App": true, "app": true, "server": true}
+	// entryStems are the files a tool starts at a project's root, its src/ or its app/ (`proxy` is the Next.js 16 middleware).
+	entryStems = map[string]bool{"main": true, "index": true, "App": true, "app": true, "server": true, "proxy": true}
 	// toolFolders hold files run by hand.
 	toolFolders = map[string]bool{"scripts": true, "bin": true, "tools": true, "script": true, "_scripts": true}
 	// toolConfigs are the tools that load a config file by its name: `webpack.ts`, `metro.config.js`, `jest.setup.ts`.
@@ -396,7 +396,8 @@ func (s *scanner) byName(file string, projects []model.ProjectSummary) {
 		return
 	}
 	for _, part := range parts[:len(parts)-1] {
-		if toolFolders[part] && ext != ".rs" {
+		// A hidden folder (`.storybook`, `.github`) holds what a tool loads by itself.
+		if toolFolders[part] && ext != ".rs" || strings.HasPrefix(part, ".") && len(part) > 1 {
 			entry = true
 		}
 	}
