@@ -139,6 +139,11 @@ type builder struct {
 	classes     []*class
 	defItems    map[*parser.FunctionDef]*item
 	classDefs   map[*parser.ClassDef]*class
+	// dynamicNames are the attribute names code reads on values of no known type or through getattr; loads, the
+	// calls that load a package's modules by a built name.
+	dynamicNames map[string]bool
+	getattrNames map[string]bool
+	loads        []dynamicLoad
 }
 
 // Build reads the projects' files, relative to root, into the model. generated tells why a file is generated
@@ -150,7 +155,8 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 		scopes: map[any]*scope{}, resolved: map[*binding]symbol{}, annotations: map[parser.Expr]value{},
 		parsed: map[*parser.Str]parser.Expr{}, instances: map[*class]*typ{}, classTypes: map[*class]*typ{},
 		itemValues: map[*item]value{}, returns: map[*item]value{}, defItems: map[*parser.FunctionDef]*item{},
-		classDefs: map[*parser.ClassDef]*class{},
+		classDefs: map[*parser.ClassDef]*class{}, dynamicNames: map[string]bool{},
+		getattrNames: map[string]bool{},
 	}
 	for i := range projects {
 		project := &projects[i]
@@ -225,6 +231,7 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 			b.walkFile(f)
 		}
 	}
+	b.emitLoads()
 	b.collectItems()
 	return b.result
 }

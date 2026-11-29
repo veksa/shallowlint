@@ -1,0 +1,2 @@
+PLUGIN = "hello"
+ENABLED = True

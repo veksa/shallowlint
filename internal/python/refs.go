@@ -376,7 +376,12 @@ func (w *walker) name(n *parser.Name, c ctx, access string, handedOver bool) {
 }
 
 func (w *walker) attribute(n *parser.Attribute, c ctx, access string, onLocal, handedOver bool) []symbol {
-	syms := w.b.attribute(w.b.typeOf(n.Value, c.s), n.Attr)
+	receiver := w.b.typeOf(n.Value, c.s)
+	if len(receiver) == 0 {
+		// A value of no known type: it may be a module loaded by a built name (dynamic.go).
+		w.b.dynamicNames[n.Attr] = true
+	}
+	syms := w.b.attribute(receiver, n.Attr)
 	for _, sym := range syms {
 		if sym.item != nil {
 			w.emit(sym.item, n.AttrPos, access, c, onLocal, handedOver)
@@ -402,6 +407,7 @@ func (w *walker) expr(e parser.Expr, c ctx, access string, handedOver bool) {
 		onLocal := access != "read" && access != "call" && access != "type" && w.onLocal(n.Value, c)
 		w.attribute(n, c, access, onLocal, handedOver)
 	case *parser.Call:
+		w.noteDynamic(n, c)
 		receiverAccess := "read"
 		if attr, ok := n.Func.(*parser.Attribute); ok && mutators[attr.Attr] {
 			if len(w.b.attribute(w.b.typeOf(attr.Value, c.s), attr.Attr)) == 0 {

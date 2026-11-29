@@ -858,6 +858,12 @@ warning[dead-export]: nothing in demo/legacy.py is used: its 2 exports are dead 
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:demo/legacy.py
 
-shallowlint: 0 errors, 2 warnings
+warning[dead-export]: RETRIES is exported but never used
+  --> demo/plugins/hello.py:4:1
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:demo/plugins/hello.py#RETRIES
+
+shallowlint: 0 errors, 3 warnings
 "
 `;

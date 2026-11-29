@@ -109,6 +109,14 @@ What a published library hands to its users is alive, though nothing in the repo
 - A `#[cfg(test)]` module written inside a source file is read as test code: its uses never keep code alive, and an
   item only it uses is reported as used only by tests. Other `#[cfg(test)]` items are left out of the model.
 
+## Python
+
+- **Plugin packages.** Code that loads a package's modules by a name it builds —
+  `importlib.import_module(f"{__package__}.plugins.{name}")` or `"app.plugins." + name` — uses the public
+  module-level names of those modules that it reads by name: one read through `getattr(module, "NAME")` with a
+  literal, and the package's protocol — a name two of its modules or more define, read on a value of no known type
+  (`module.PLUGIN`). A name only one plugin defines and nothing reads by name is still dead.
+
 ## Config
 
 ```json

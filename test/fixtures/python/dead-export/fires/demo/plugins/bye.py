@@ -1,0 +1,2 @@
+PLUGIN = "bye"
+ENABLED = False
