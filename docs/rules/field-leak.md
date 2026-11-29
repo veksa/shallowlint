@@ -10,8 +10,8 @@ fixing it is one change in one place — an operation on the type that the modul
 - **Writes**: assigning a field (`queue.items = []`), changing it in place (`queue.items.push(1)`, `x.count++`,
   `delete x.key`) from outside the module that declares it. Always reported.
   - A data shape (an interface or type without methods, or a class without methods, private members or constructor
-    logic beyond `super(...)` and `this.x = value`, such as an error class) belongs to its folder: writes from files in the same folder are fine, so a reducer next to its state type
-    is not a leak.
+    logic beyond `super(...)` and `this.x = value`, such as an error class) belongs to its folder: writes from files
+    in the same folder are fine, so a reducer next to its state type is not a leak.
   - A call like `store.delete(key)` to a method the repository itself declares is a use of the store's interface, not a
     mutation of `store`.
   - Filling in an interface, a type or a data shape through a variable the function itself declares
@@ -22,7 +22,8 @@ fixing it is one change in one place — an operation on the type that the modul
 - **Reads**: reading a public field of a class with behaviour (methods, private state or constructor logic) in at least
   `minPlaces` places (default 2) across at least `minModules` modules (default 2), counted over all the modules that
   read it; each of them then gets its own finding, with a note naming the others. Turn off with
-  `rules.field-leak.reads: false`.
+  `rules.field-leak.reads: false`. A getter is an accessor, not a field: reading it never counts. In TypeScript a
+  `readonly` field is still a field, and its reads count.
 - **Private names** used from another package: a module-level name the language marks private by convention (Python's
   `_name`) used outside the package that declares it — its folder and the folders below it. Languages whose compiler
   enforces privacy never reach this.
