@@ -75,6 +75,9 @@ type Item struct {
 	Extends          *string  `json:"extends"`
 	// Abstract is a class or a class member declared `abstract`.
 	Abstract bool `json:"abstract,omitempty"`
+	// DataShape is a type that only carries data, as its language declares it: a Kotlin data or value class, or a
+	// class with a persistence or serialization annotation. TypeScript reads none.
+	DataShape bool `json:"dataShape,omitempty"`
 }
 
 type Reference struct {
@@ -112,6 +115,8 @@ type ProjectSummary struct {
 	Presets   []string   `json:"presets"`
 	Platforms []Platform `json:"platforms"`
 	Files     int        `json:"files"`
+	// Language is the project's language when an external frontend read it: "kotlin". Empty for TypeScript.
+	Language string `json:"language,omitempty"`
 }
 
 type Model struct {

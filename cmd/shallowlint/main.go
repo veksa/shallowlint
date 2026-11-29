@@ -2,6 +2,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -16,6 +18,7 @@ import (
 	"github.com/veksa/shallowlint/internal/build"
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/frontend"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/ratchet"
 	"github.com/veksa/shallowlint/internal/report"
@@ -205,7 +208,7 @@ func mainCommand(argv []string, io Io) int {
 		if workspace == nil {
 			return 2
 		}
-		loaded := build.Load(workspace, version, !parsed.flags["no-cache"])
+		loaded := loadModel(workspace, cfg, !parsed.flags["no-cache"])
 		if parsed.flags["json"] {
 			if err := report.WriteJSON(os.Stdout, loaded.Model); err != nil {
 				panic(err)
@@ -290,10 +293,10 @@ func discoverOrFail(root string, cfg config.Config, io Io) *discover.Workspace {
 	if err != nil {
 		panic(err)
 	}
-	if len(workspace.Projects) > 0 {
+	if len(workspace.Projects) > 0 || frontend.Found(frontendOptions(workspace, cfg, false)) {
 		return workspace
 	}
-	io.Err("no TypeScript projects found under " + workspace.Root + "\n")
+	io.Err("no TypeScript or Kotlin projects found under " + workspace.Root + "\n")
 	for _, diagnostic := range workspace.Diagnostics {
 		io.Err("warning: " + diagnostic + "\n")
 	}
@@ -314,10 +317,13 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 				return nil, err
 			}
 		}
-		if len(found.Projects) == 0 {
-			return []rules.Finding{}, nil
+		loaded := loadModel(found, cfg, cache)
+		if folder == root {
+			for _, note := range loaded.Notes {
+				io.Err("warning: " + note + "\n")
+			}
 		}
-		return rules.Run(build.Load(found, version, cache).Model, cfg), nil
+		return rules.Run(loaded.Model, cfg), nil
 	}
 	findings, err := analyse(options.cache, root)
 	if err != nil {
@@ -337,6 +343,47 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 		return nil, 2
 	}
 	return &result, 0
+}
+
+// loaded is a model with the notes of the frontends that could not run.
+type loaded struct {
+	build.Cached
+	Notes []string
+}
+
+// loadModel builds the TypeScript model, when the repository has TypeScript, and adds what the other languages'
+// frontends read.
+func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loaded {
+	var result build.Cached
+	if len(workspace.Projects) > 0 {
+		result = build.Load(workspace, version, cache)
+	} else {
+		result = build.Cached{FromCache: true, Model: &model.Model{
+			Version: version, Root: workspace.Root, Projects: []model.ProjectSummary{}, Modules: []model.Module{},
+			Items: []model.Item{}, References: []model.Reference{}, Imports: []model.ImportEdge{},
+			Generated: model.Ordered{}, UnresolvedImports: []string{}, Diagnostics: slices.Clone(workspace.Diagnostics),
+		}}
+		if result.Model.Diagnostics == nil {
+			result.Model.Diagnostics = []string{}
+		}
+	}
+	notes := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
+	return loaded{Cached: result, Notes: notes}
+}
+
+func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache bool) frontend.Options {
+	options := frontend.Options{Root: workspace.Root, Files: workspace.Files.Files, Excluded: config.GlobMatcher(cfg.Exclude)}
+	if cache {
+		options.CacheDir = build.CacheDir(workspace.Root)
+		if options.CacheDir == "" {
+			// A repository with no node_modules, as Gradle ones are: the user's cache, a folder per repository.
+			if dir, err := os.UserCacheDir(); err == nil {
+				sum := sha256.Sum256([]byte(workspace.Root))
+				options.CacheDir = filepath.Join(dir, "shallowlint", hex.EncodeToString(sum[:8]))
+			}
+		}
+	}
+	return options
 }
 
 func describeModel(m *model.Model, seconds float64, fromCache bool, resolved int) string {
