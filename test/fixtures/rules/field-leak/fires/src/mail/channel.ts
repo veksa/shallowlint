@@ -1,5 +1,5 @@
 export abstract class MailChannel {
-  abstract readonly name: string;
+  abstract name: string;
   protected sent = 0;
 
   count(): number {

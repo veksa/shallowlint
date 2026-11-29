@@ -22,8 +22,9 @@ fixing it is one change in one place — an operation on the type that the modul
 - **Reads**: reading a public field of a class with behaviour (methods, private state or constructor logic) in at least
   `minPlaces` places (default 2) across at least `minModules` modules (default 2), counted over all the modules that
   read it; each of them then gets its own finding, with a note naming the others. Turn off with
-  `rules.field-leak.reads: false`. A getter is an accessor, not a field: reading it never counts. In TypeScript a
-  `readonly` field is still a field, and its reads count.
+  `rules.field-leak.reads: false`. A getter is an accessor, not a field: reading it never counts, and neither does
+  reading a field that can never be reassigned — a TypeScript `readonly`, a Kotlin `val`, a Swift `let`, a frozen
+  Python field — since it reads like a getter. Writes still count.
 - **Private names** used from another package: a module-level name the language marks private by convention (Python's
   `_name`) used outside the package that declares it — its folder and the folders below it. Languages whose compiler
   enforces privacy never reach this.

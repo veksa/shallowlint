@@ -2,7 +2,7 @@
 
 exports[`field-leak > fires where it should, with a stable message 1`] = `
 "error[field-leak]: MailChannel.name is read by src/jobs/digest, outside src/mail/channel: 1 place
-  --> src/mail/channel.ts:2:21
+  --> src/mail/channel.ts:2:12
    = note: digestChannel reads it at src/jobs/digest.ts:4:18
    = note: also read by src/mail/label
    = note: still kept inside: sent
@@ -10,7 +10,7 @@ exports[`field-leak > fires where it should, with a stable message 1`] = `
    = key: field-leak:src/mail/channel.ts#MailChannel<-src/jobs/digest
 
 error[field-leak]: MailChannel.name is read by src/mail/label, outside src/mail/channel: 1 place
-  --> src/mail/channel.ts:2:21
+  --> src/mail/channel.ts:2:12
    = note: label reads it at src/mail/label.ts:4:25
    = note: also read by src/jobs/digest
    = note: still kept inside: sent

@@ -161,17 +161,15 @@ func readsCount(facts *facts, owner, field *model.Item, shapeOrContract bool) bo
 }
 
 // readIsAPI: the language makes reading this field part of the owner's interface by the way it is declared. A
-// Kotlin `val` is a getter, and a Swift `let` can never change: reading either is calling the class's API. A Rust
-// field is private unless marked, so a `pub` one is handed out on purpose; `pub(crate)` and `pub(super)` only open it
-// to the code around it, and their reads still count.
+// field that can never be reassigned (a TypeScript `readonly`, a Kotlin `val`, a Swift `let`, a frozen Python field)
+// reads like a getter: reading it is calling the class's API. A Rust field is private unless marked, so a `pub` one
+// is handed out on purpose; `pub(crate)` and `pub(super)` only open it to the code around it, and their reads still
+// count.
 func readIsAPI(language string, field *model.Item) bool {
-	switch language {
-	case "kotlin", "swift":
-		return field.Readonly
-	case "rust":
-		return field.Visibility == "public"
+	if field.Readonly {
+		return true
 	}
-	return false
+	return language == "rust" && field.Visibility == "public"
 }
 
 // isErrorType: a class that extends `…Error` or `…Exception`, or a type its frontend marks an error (a Go type
