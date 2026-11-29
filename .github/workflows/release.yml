@@ -2,7 +2,9 @@
 #   npm     shallowlint — the launcher — and @veksa/shallowlint-<platform>-<arch>, one binary each, which the
 #           launcher lists as optional dependencies; @veksa/shallowlint-kotlin, the Kotlin frontend's jar;
 #           @veksa/shallowlint-swift-darwin-<arch>, the Swift frontend's binaries (built on macOS), and
-#           @veksa/shallowlint-swift, which lists them as optional dependencies
+#           @veksa/shallowlint-swift, which lists them as optional dependencies;
+#           @veksa/shallowlint-rust-<platform>-<arch>, the Rust frontend's binaries (each built on its own runner), and
+#           @veksa/shallowlint-rust, which lists them as optional dependencies
 #   GitHub  a release with the six binaries and their SHA256SUMS
 # npm gets the versions staged, not published: a maintainer approves each with 2FA (`npm stage list shallowlint`,
 # `npm stage list @veksa/shallowlint-linux-x64` and so on, then `npm stage approve <id>`), and only then can they be
@@ -100,8 +102,80 @@ jobs:
             npm stage publish "./dist/npm/$package" --provenance --access public --tag "$DIST_TAG"
           done
 
+  rust-build:
+    name: rust ${{ matrix.platform }}
+    needs: checks
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          - {platform: darwin-arm64, os: macos-latest, target: aarch64-apple-darwin}
+          - {platform: darwin-x64, os: macos-latest, target: x86_64-apple-darwin}
+          # Static musl binaries: they run on any Linux, whatever its glibc.
+          - {platform: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl}
+          - {platform: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-musl}
+          - {platform: win32-x64, os: windows-latest, target: x86_64-pc-windows-msvc}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches the Rust frontend
+        run: grep -q "^version = \"$GITHUB_REF_NAME\"" rust/Cargo.toml
+      - run: sudo apt-get update && sudo apt-get install -y musl-tools
+        if: runner.os == 'Linux'
+      - run: rustup target add ${{ matrix.target }}
+      - run: cargo build --release --locked --target ${{ matrix.target }}
+        working-directory: rust
+      - run: |
+          exe="$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
+          mkdir -p "dist/rust/${{ matrix.platform }}"
+          cp "rust/target/${{ matrix.target }}/release/shallowlint-rust$exe" "dist/rust/${{ matrix.platform }}/"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-rust-${{ matrix.platform }}
+          path: dist/rust/
+          retention-days: 7
+
+  rust:
+    needs: rust-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: The tag matches package.json
+        run: test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: shallowlint-rust-*
+          path: dist/rust
+          merge-multiple: true
+      - run: node scripts/npm-packages.mjs rust
+      # Every platform must be there: the meta package lists them all.
+      - run: |
+          for platform in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-x64; do
+            test -d "dist/npm/rust-$platform"
+          done
+      - run: npm install --global npm@11
+      # The binaries first: the meta package is useless until they are there.
+      - name: Stage the packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        run: |
+          for package in rust-darwin-arm64 rust-darwin-x64 rust-linux-arm64 rust-linux-x64 rust-win32-x64 rust; do
+            npm stage publish "./dist/npm/$package" --provenance --access public --tag "$DIST_TAG"
+          done
+
   github:
-    needs: [npm, swift]
+    needs: [npm, swift, rust]
     runs-on: ubuntu-latest
     permissions:
       contents: write
