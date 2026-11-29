@@ -195,7 +195,7 @@ jobs:
       # Rust through the CLI, as a user gets it: the model, and a fixture that must fire.
       - name: The CLI runs the binary
         run: |
-          SHALLOWLINT_RUST="$PWD/rust/target/release/shallowlint-rust$([[ "$RUNNER_OS" == Windows ]] && echo .exe)"
+          SHALLOWLINT_RUST="$PWD/rust/target/release/shallowlint-rust$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
           export SHALLOWLINT_RUST
           dist/shallowlint model test/fixtures/rust/model --no-cache | tee model.txt
           grep -q 'crates/core/Cargo.toml' model.txt
