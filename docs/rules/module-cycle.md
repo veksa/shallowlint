@@ -44,6 +44,15 @@ inside a function body; a package-level variable built from one is a load-time u
 does not count. File by file, cycles
 inside a package would be common and harmless: they are not reported.
 
+## Python
+
+A module is a `.py` file; a package is its folder, through `__init__.py` when it has one. An `import` or `from … import`
+at module level runs when the module loads: a value edge. One inside a function runs only when the function is called,
+so it is lazy, as is a module-level import whose names are used only inside functions; a cycle closed only by them is a
+**warning** — the usual way Python code breaks a cycle, which still leaves the modules depending on each other.
+Imports under `if TYPE_CHECKING:` are type edges and do not count. `import a.b.c` gives one edge, to the deepest module
+of the repository it names.
+
 ## Why
 
 A cycle makes the modules one unit: you can't understand, test or move one without the others. At load time it shows

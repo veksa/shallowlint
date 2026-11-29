@@ -233,6 +233,32 @@ library's parser and type checker (`go/parser`, `go/types`).
 - **Speed**: about 0.7 s and 240 MB for this repository; 0.5 s to read the 540 Go files of typescript-go.
 - How the rules read Go is in each rule's docs (`shallowlint explain <rule>`).
 
+## Python
+
+shallowlint checks Python too, with nothing more to install: its Python frontend is built in.
+
+- **It reads the code, never runs it.** shallowlint parses every file with its own parser (Python 3.15 syntax, older
+  code too), resolves imports the way Python's finder does, and infers types from annotations, constructor calls,
+  return values and fields assigned through `self`. It needs no interpreter, no virtual environment and no installed
+  packages: names from outside the repository are packages, and an attribute whose receiver's type the code does not
+  state gives no reference. On 934 files of a real repository its references agree with pyright's go-to-definition at
+  100% precision and 99.7% recall, and builds in 0.15 s.
+- **Projects** are folders with a `pyproject.toml`, `setup.py`, `setup.cfg` or `Pipfile`; the `.py` files no project
+  owns are one more project at the root (`*.py`), as scripts are. A module is a `.py` file, a package its folder, with
+  or without `__init__.py`.
+- **Imports** resolve from the script's own folder, the folder above its top package, the project's folder and its
+  `src`, and the folders above the file — the places code is run from. Relative, star (honouring `__all__`) and
+  `TYPE_CHECKING` imports are read; an import inside a function is lazy.
+- `_name` is not exported (inside a class, private), `__name` is mangled (`#private`), and a literal `__all__` names
+  the exports. A dataclass, `NamedTuple`, `TypedDict`, `Enum` or pydantic model is a data shape, a `Protocol` an
+  interface, and a `@property` an accessor.
+- **Left out:** tests (`test`, `tests` and `testing` folders, `test_*.py`, `*_test.py`, `conftest.py`), migrations,
+  virtual environments, build output, notebooks, and generated files (`*_pb2.py`, Alembic versions, a `generated`
+  folder, a header comment such as `# Code generated … DO NOT EDIT`, the config's `generated` globs,
+  `linguist-generated`).
+- How the rules read Python — no `protected`, `self` fields, lazy imports, `TYPE_CHECKING` — is in each rule's docs
+  (`shallowlint explain <rule>`).
+
 ## For agents
 
 Add this to your `AGENTS.md` or `CLAUDE.md`:
@@ -333,8 +359,9 @@ repository costs a fraction of this.
   lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
-- **TypeScript, JavaScript, Go and, with their frontends, Kotlin, Swift and Rust.** Other JVM languages are not
-  read: Java sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no references there.
+- **TypeScript, JavaScript, Go, Python and, with their frontends, Kotlin, Swift and Rust.** Other JVM languages
+  are not read: Java sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no
+  references there.
 - **Go is read for one platform per package**, and the fields of a struct type declared inside a function are not
   items.
 

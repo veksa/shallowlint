@@ -79,6 +79,21 @@ A module's state is changed, or an object's internals are read, from other modul
   through a pointer parameter still counts.
 - The fields of a struct type declared inside a function are not items.
 
+## Python
+
+- A field is an attribute assigned through `self` in a method (`self.speed = 0`) or annotated in the class body; a
+  `@property` is an accessor. `_name` is private and `__name` is `#private`, so a class that has either has behaviour.
+  Python has no `protected`: a subclass in another module that reads or writes an inherited public field counts.
+- A data shape is also a `@dataclass` (and attrs' `@define`, `@frozen`, `@attr.s`), a `NamedTuple`, a `TypedDict`, an
+  `Enum`, a pydantic `BaseModel` or `BaseSettings`, a msgspec `Struct` and an SQLAlchemy or SQLModel table; a `Protocol`
+  is read like a TypeScript interface, and an `ABC` whose methods are all `@abstractmethod` like a fully abstract class.
+- A check in `__init__` beyond assigning fields and calling `super().__init__` is constructor logic. A nested class is
+  judged by itself, as in Kotlin.
+- A subclass that assigns `self.x` where a base class declares `x` writes the base's field; it declares no field of its
+  own.
+- A write is seen when the receiver's class is known: from an annotation, a constructor call, a return type or
+  `self`. An attribute of an object whose type the code does not state gives no reference.
+
 ## Why
 
 A field that others write is a field the owner can no longer reason about: any invariant it keeps can be broken from

@@ -76,7 +76,8 @@ type Item struct {
 	// Abstract is a class or a class member declared `abstract`.
 	Abstract bool `json:"abstract,omitempty"`
 	// DataShape is a type that only carries data, as its language declares it: a Kotlin data or value class, or a
-	// class with a persistence or serialization annotation. TypeScript reads none.
+	// class with a persistence or serialization annotation, a Python dataclass, NamedTuple or TypedDict. TypeScript
+	// reads none.
 	DataShape bool `json:"dataShape,omitempty"`
 }
 
