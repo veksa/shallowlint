@@ -30,6 +30,7 @@ import org.jetbrains.kotlin.fir.expressions.FirQualifiedAccessExpression
 import org.jetbrains.kotlin.fir.expressions.FirResolvedQualifier
 import org.jetbrains.kotlin.fir.expressions.FirVariableAssignment
 import org.jetbrains.kotlin.fir.references.FirErrorNamedReference
+import org.jetbrains.kotlin.fir.resolve.diagnostics.ConeAmbiguityError
 import org.jetbrains.kotlin.fir.references.FirNamedReference
 import org.jetbrains.kotlin.fir.references.FirResolvedNamedReference
 import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
@@ -54,6 +55,7 @@ import org.jetbrains.kotlin.fir.unwrapFakeOverrides
 import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.name.ClassId
+import org.jetbrains.kotlin.name.FqName
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.IdentityHashMap
@@ -337,7 +339,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
     fun reference(files: List<FirFile>) {
         for (file in files) {
             val src = sourceOf(file) ?: continue
-            file.accept(Visitor(src))
+            file.accept(Visitor(src, file.packageDirective.packageFqName))
             for (directive in file.imports) {
                 val name = directive.importedFqName?.asString() ?: continue
                 if (packages.any { name == it || name.startsWith("$it.") }) continue
@@ -367,7 +369,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         return symbol is FirPropertySymbol && symbol.isLocal
     }
 
-    private inner class Visitor(private val src: Source) : FirVisitorVoid() {
+    private inner class Visitor(private val src: Source, private val pkg: FqName) : FirVisitorVoid() {
         private val owners = ArrayList<String?>()
         private var functionDepth = 0
         private var decoratorDepth = 0
@@ -467,7 +469,12 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     val reference = element.calleeReference
                     if (reference is FirErrorNamedReference) unresolved++
                     val key = targetKey((reference as? FirResolvedNamedReference)?.resolvedSymbol)
+                    // The same function in two source sets compiled together (`src/debug` and `src/release`) makes the
+                    // call ambiguous: it calls each of them, whichever variant is built.
+                    val ambiguous = ((reference as? FirErrorNamedReference)?.diagnostic as? ConeAmbiguityError)
+                        ?.candidateSymbols?.mapNotNull { targetKey(it) }?.distinct().orEmpty()
                     if (key != null) emit(key, reference.source ?: element.source, "call")
+                    else if (ambiguous.isNotEmpty()) ambiguous.forEach { emit(it, reference.source ?: element.source, "call") }
                     else if (reference is FirNamedReference && reference.name.asString() in MUTATORS && !isTextCall(reference)) element.explicitReceiver?.let { mutated[it] = true }
                     val prop = (reference as? FirNamedReference)?.name?.asString() == "Prop"
                     if (prop) propDepth++
@@ -476,7 +483,11 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                 }
                 is FirCallableReferenceAccess -> {
                     val reference = element.calleeReference
+                    // `x?.let(::Tag)` stays unresolved when the type of `x` comes from a library off the classpath: a
+                    // bare `::Tag` is then the class of that name in the file's own package, if there is one.
                     val key = targetKey((reference as? FirResolvedNamedReference)?.resolvedSymbol)
+                        ?: (reference as? FirErrorNamedReference)?.takeIf { element.explicitReceiver == null }
+                            ?.let { classKey[ClassId(pkg, it.name)] }
                     if (key != null) emit(key, reference.source ?: element.source, "read", handedOver = true)
                     element.explicitReceiver?.accept(this)
                 }
