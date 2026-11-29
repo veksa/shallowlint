@@ -44,6 +44,8 @@ pub struct RefRec {
     /// clone, a constructor's result) or a by-value parameter. Its writes build the function's own copy.
     pub owned: bool,
     pub handed: bool,
+    /// Made by the code of a `#[cfg(test)]` module: a test's use, which keeps nothing alive.
+    pub test: bool,
 }
 
 /// What the place an access lands on starts from.
@@ -87,6 +89,8 @@ pub struct Walker<'w> {
     module: ModId,
     file: FileId,
     emit: bool,
+    /// The module walked is a `#[cfg(test)]` one.
+    test: bool,
     from: Option<DefId>,
     self_ty: Option<Ty>,
     self_def: Option<DefId>,
@@ -163,6 +167,7 @@ impl<'w> Walker<'w> {
             module: 0,
             file: 0,
             emit: false,
+            test: false,
             from: None,
             self_ty: None,
             self_def: None,
@@ -205,6 +210,7 @@ impl<'w> Walker<'w> {
                 on_local: root != Root::Elsewhere,
                 owned: root == Root::Owned,
                 handed,
+                test: self.test,
             });
         }
     }
@@ -221,6 +227,7 @@ impl<'w> Walker<'w> {
             self.module = module;
             self.file = file;
             self.emit = true;
+            self.test = self.w.module(module).test;
             self.item(item);
         }
     }
@@ -243,7 +250,7 @@ impl<'w> Walker<'w> {
         self.reset();
         match item {
             Item::Fn(f) => {
-                if self.w.cfg_test(self.file, &f.attrs) || self.w.test_fn(self.file, &f.attrs) {
+                if !self.test && (self.w.cfg_test(self.file, &f.attrs) || self.w.test_fn(self.file, &f.attrs)) {
                     return;
                 }
                 self.from = self.lookup_def(f.sig.ident.span());

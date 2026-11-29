@@ -89,6 +89,9 @@ pub struct Module {
     pub values: HashMap<String, Vec<DefId>>,
     /// Modules and enums whose names a `use …::*` brings in.
     pub globs: Vec<DefId>,
+    /// A `#[cfg(test)]` module written in its parent's file, or one inside it: its code is walked for the uses it
+    /// makes, marked as test uses, and declares nothing in the model.
+    pub test: bool,
 }
 
 pub enum Extern {
@@ -587,7 +590,7 @@ impl World {
         let krate = self.crates.len();
         let test = crate::cargo::is_excluded(&self.packages[package].dir, root);
         self.crates.push(Crate { name: name.to_string(), package, root: 0, externs: HashMap::new(), test });
-        let module = self.load_module(krate, None, file, child_dir(root), None);
+        let module = self.load_module(krate, None, file, child_dir(root), None, false);
         self.crates[krate].root = module;
         Some(krate)
     }
@@ -600,6 +603,7 @@ impl World {
         file: FileId,
         dir: String,
         inline: Option<&'static [Item]>,
+        test: bool,
     ) -> ModId {
         if self.file_owner[file].is_none() {
             self.file_owner[file] = Some(krate);
@@ -617,6 +621,7 @@ impl World {
             types: HashMap::new(),
             values: HashMap::new(),
             globs: vec![],
+            test,
         });
         let source = self.files[file];
         let items: &'static [Item] = match inline {
@@ -639,15 +644,15 @@ impl World {
                     let name = m.ident.to_string();
                     let attr_path = path_attr(&m.attrs);
                     if let Some((_, content)) = &m.content {
-                        if self.cfg_test(file, &m.attrs) {
-                            continue;
-                        }
+                        let test = self.mods[id].test || self.cfg_test(file, &m.attrs);
                         let child_dir = match &attr_path {
                             Some(p) => cargo::join(dir, p),
                             None => cargo::join(dir, &name),
                         };
-                        let child = self.load_module(krate, Some(id), file, child_dir, Some(content));
-                        self.add_mod_def(id, file, &m.ident, &m.vis, child);
+                        let child = self.load_module(krate, Some(id), file, child_dir, Some(content), test);
+                        if !test {
+                            self.add_mod_def(id, file, &m.ident, &m.vis, child);
+                        }
                         continue;
                     }
                     let base = if inline { dir.to_string() } else { dir_of(&source.rel) };
@@ -657,13 +662,13 @@ impl World {
                             vec![cargo::join(dir, &format!("{name}.rs")), cargo::join(dir, &format!("{name}/mod.rs"))]
                         }
                     };
-                    if self.cfg_test(file, &m.attrs) {
+                    if self.mods[id].test || self.cfg_test(file, &m.attrs) {
                         self.test_files.extend(candidates);
                         continue;
                     }
                     let Some(path) = candidates.iter().find(|c| self.listed.contains(*c)).cloned() else { continue };
                     let Some(child_file) = self.load(&path) else { continue };
-                    let child = self.load_module(krate, Some(id), child_file, child_dir(&path), None);
+                    let child = self.load_module(krate, Some(id), child_file, child_dir(&path), None, false);
                     self.add_mod_def(id, file, &m.ident, &m.vis, child);
                 }
                 Item::Macro(mac) if mac.mac.path.is_ident("include") => {
@@ -779,7 +784,7 @@ impl World {
         for module in 0..self.mods.len() {
             let items = self.mods[module].items.clone();
             for (file, item) in items {
-                let emit = self.emits(module, file);
+                let emit = self.emits(module, file) && !self.mods[module].test;
                 self.collect_item(module, file, item, emit);
             }
         }

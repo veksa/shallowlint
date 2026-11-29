@@ -106,8 +106,8 @@ What a published library hands to its users is alive, though nothing in the repo
 
 ## Rust
 
-- `#[cfg(test)]` code is left out of the model, so it never keeps code alive. An item only it uses is reported as
-  never used, not as used only by tests.
+- A `#[cfg(test)]` module written inside a source file is read as test code: its uses never keep code alive, and an
+  item only it uses is reported as used only by tests. Other `#[cfg(test)]` items are left out of the model.
 
 ## Config
 

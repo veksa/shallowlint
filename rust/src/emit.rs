@@ -272,7 +272,7 @@ pub fn model(w: &World, out: &Out) -> String {
         }
         let module = module_id(w, r.module);
         let target_module = module_id(w, target.module);
-        if target_module != module {
+        if target_module != module && !r.test {
             let kind = if r.access == Access::Type { "type" } else { "value" };
             let entry = edges.entry((module.clone(), target_module.clone(), kind, file.rel.clone())).or_insert(line);
             *entry = (*entry).min(line);
@@ -295,6 +295,9 @@ pub fn model(w: &World, out: &Out) -> String {
         if r.owned {
             rec.bool("owned", true);
         }
+        if r.test {
+            rec.bool("test", true);
+        }
         rec.end();
         refs.push((file.rel.clone(), offset, target_key.clone(), text));
     }
@@ -303,7 +306,7 @@ pub fn model(w: &World, out: &Out) -> String {
 
     // Imports: the module edges references make, and `use` of other packages.
     for u in &w.uses {
-        if !w.emits(u.module, u.file) {
+        if !w.emits(u.module, u.file) || w.module(u.module).test {
             continue;
         }
         let Some((first, _)) = u.path.first() else { continue };
@@ -392,7 +395,7 @@ pub fn measure(w: &World, out: &Out) -> String {
     }
     for (m, module) in w.modules() {
         for (file, item) in &module.items {
-            if !w.emits(m, *file) {
+            if !w.emits(m, *file) || module.test {
                 continue;
             }
             let attrs = attrs_of(Src::Item(item));

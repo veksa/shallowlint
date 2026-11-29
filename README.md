@@ -341,8 +341,8 @@ npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version 
   members are projects of their own. Its library and binaries (`src/lib.rs`, `src/main.rs`, `src/bin/`, or the
   paths `[lib]` and `[[bin]]` give) are walked through their `mod` declarations, `#[path]` included; a file no `mod`
   reaches is read as a module of its own. Integration tests, benches, examples, fuzz targets and build scripts are
-  read as tests: crates of their own that see the library by its name and the `[dev-dependencies]`. `#[cfg(test)]`
-  code inside the crate is left out.
+  read as tests: crates of their own that see the library by its name and the `[dev-dependencies]`. An inline
+  `#[cfg(test)]` module is walked for its uses, marked as test uses; it declares nothing in the model.
 - **Names resolve within the repository.** A crate sees its own modules and the path dependencies of its
   `Cargo.toml`, workspace ones included; references into the standard library and crates.io are left out, and a
   `use` of one gives a `package:` edge. Macros are not expanded: items a macro declares are not in the model, and the

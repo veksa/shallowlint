@@ -18,3 +18,18 @@ pub fn polite_greeter() -> Box<dyn Greeter> {
 pub fn whisper(name: &str) -> String {
     name.to_lowercase()
 }
+
+// Only the unit tests below call it: test code in a source file does not keep it alive either.
+pub fn shout(name: &str) -> String {
+    name.to_uppercase()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shouts() {
+        assert_eq!(shout("a"), "A");
+    }
+}
