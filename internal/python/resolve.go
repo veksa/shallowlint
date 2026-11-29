@@ -1,6 +1,7 @@
 package python
 
 import (
+	"regexp"
 	"strings"
 )
 
@@ -74,6 +75,9 @@ func (b *builder) bases(f *file) []base {
 	if !b.hasInit(f.dir) {
 		add(f.dir, false)
 	}
+	for _, dir := range pathInserts(f) {
+		add(dir, false)
+	}
 	top := f.dir
 	for top != "" && b.hasInit(top) {
 		top = dirOf(top)
@@ -89,6 +93,33 @@ func (b *builder) bases(f *file) []base {
 		}
 	}
 	return list
+}
+
+var (
+	// pathInsert is a line that puts a folder beside the script on sys.path:
+	// `sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'lib'))`.
+	pathInsert = regexp.MustCompile(`sys\.path\.(?:insert|append)\(.*__file__.*`)
+	quoted     = regexp.MustCompile(`['"]([\w.-]+)['"]`)
+)
+
+// pathInserts are the folders f's sys.path lines name as parts joined to its own folder.
+func pathInserts(f *file) []string {
+	var dirs []string
+	for _, line := range pathInsert.FindAllString(f.src, -1) {
+		_, after, _ := strings.Cut(line, "__file__")
+		dir := f.dir
+		for _, part := range quoted.FindAllStringSubmatch(after, -1) {
+			switch part[1] {
+			case "..":
+				dir = dirOf(dir)
+			case ".":
+			default:
+				dir = join(dir, part[1])
+			}
+		}
+		dirs = append(dirs, dir)
+	}
+	return dirs
 }
 
 // absolute resolves a dotted module name imported by f to the modules of its prefixes: `a.b.c` gives a, a.b,

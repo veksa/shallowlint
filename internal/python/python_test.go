@@ -288,6 +288,18 @@ func TestScriptsImportTheirNeighbours(t *testing.T) {
 	}
 }
 
+func TestAScriptImportsFromTheFolderItPutsOnThePath(t *testing.T) {
+	r := build(t, map[string]string{
+		"assets/stage/source/stage.py": "import os\nimport sys\n\n" +
+			"sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', '..', '_pipeline'))\n\n" +
+			"import common\n\ncommon.export()\n",
+		"assets/_pipeline/common.py": "def export(): ...\n",
+	})
+	if got := refs(r, itemNamed(t, r, "export")); len(got) != 1 {
+		t.Errorf("export: %q", got)
+	}
+}
+
 func TestTheModelIsTheSameOnEveryRun(t *testing.T) {
 	files := map[string]string{
 		"demo/__init__.py": "from .a import A\nfrom .b import B\n",
