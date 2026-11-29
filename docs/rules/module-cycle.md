@@ -36,6 +36,14 @@ cycle is a **warning**. A type used only as a type, in a signature or a field, g
 count. Most Rust cycles run between a crate root and its children: the root calls into a child, and the child uses
 the root's types and helpers through `crate::` or `super::`.
 
+## Go
+
+A module is a package and an edge is an import. The go command refuses an import cycle between packages, so this
+fires only on code that does not build yet. A cycle is lazy when every name it uses from the other package is used
+inside a function body; a package-level variable built from one is a load-time use, and a name used only as a type
+does not count. File by file, cycles
+inside a package would be common and harmless: they are not reported.
+
 ## Why
 
 A cycle makes the modules one unit: you can't understand, test or move one without the others. At load time it shows

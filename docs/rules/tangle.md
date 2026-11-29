@@ -10,6 +10,11 @@ Items of a module and items of a module below it use each other, in both directi
 - The pair is not reported when it is already in a load-time `module-cycle`: that error covers it. A tangle held
   together by type uses or by calls inside functions is reported here.
 
+## Go
+
+Rarely fires: references between packages follow their imports, and a package cannot import the one that imports it.
+Only code with an import cycle, which does not build, can tangle a package with one below it.
+
 ## Why
 
 The folder tree says the child is a part of the parent: something the parent is built from. When the child also

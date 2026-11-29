@@ -206,6 +206,33 @@ npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version 
 - How the rules read Rust — `pub(crate)`, value structs, `impl` blocks in other files, why every cycle is lazy — is in
   each rule's docs (`shallowlint explain <rule>`).
 
+## Go
+
+shallowlint checks Go too, in the same report, with nothing to install: the binary reads Go with the standard
+library's parser and type checker (`go/parser`, `go/types`).
+
+- **A project is a Go module**, a folder with `go.mod`. A module of the model is a **package**: its folder, under a
+  module for each folder above it up to the project's (`internal/store` sits in `internal/store/`, which also holds
+  the packages below it). A whole package is one module because Go draws its privacy line there: an unexported name
+  is visible to every file of the package.
+- **Nothing is run and nothing is written.** No `go list`, no `go mod download`, not even `go env`: imports resolve
+  from disk the way the go command would — the modules of the repository and of its `go.work`, the `replace` lines,
+  the standard library (`GOROOT`), `vendor/`, then the module cache at the version `go.mod` requires. An import that
+  is not on disk stays unresolved: its names are unknown, the rest of the package is still read, and
+  `shallowlint model` lists it. Run `go mod download` yourself first for a fuller model; the rules look at the
+  repository's own code and rarely need it.
+- **One platform per package**: Linux, macOS or Windows, whichever keeps the most of its files under their build
+  constraints. A cgo file is read with its C names unknown.
+- **Left out**: `_test.go` files, `testdata/`, `vendor/`, folders starting with `_` or `.`, and generated files (a
+  `// Code generated … DO NOT EDIT.` header, the config's `generated` globs, `linguist-generated`).
+- **The mapping**: a struct is a class — a data shape when a field has a serialization tag (`json`, `yaml`, `db`, …);
+  an interface is an interface, abstract with its methods; any other named type or alias is a type. Methods belong
+  to their receiver's type in whichever file they are. An embedded field is a field named after its type, and the
+  first one is what the struct extends. A capitalized name is exported. Constants are read-only variables; `init`
+  and type parameters are not items.
+- **Speed**: about 0.7 s and 240 MB for this repository; 0.5 s to read the 540 Go files of typescript-go.
+- How the rules read Go is in each rule's docs (`shallowlint explain <rule>`).
+
 ## For agents
 
 Add this to your `AGENTS.md` or `CLAUDE.md`:
@@ -306,8 +333,10 @@ repository costs a fraction of this.
   lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
-- **TypeScript, JavaScript and, with their frontends, Kotlin, Swift and Rust.** Other JVM languages are not read: Java
-  sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no references there.
+- **TypeScript, JavaScript, Go and, with their frontends, Kotlin, Swift and Rust.** Other JVM languages are not
+  read: Java sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no references there.
+- **Go is read for one platform per package**, and the fields of a struct type declared inside a function are not
+  items.
 
 ## Inspired by
 

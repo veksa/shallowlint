@@ -69,6 +69,16 @@ A module's state is changed, or an object's internals are read, from other modul
   (`self.size.width = …` changes the type's own state, not the size's).
 - Code under `#[cfg(test)]`, integration tests, benches, examples and build scripts are left out.
 
+## Go
+
+- A module is a package: the files of one folder. A data shape — a struct with a serialization tag on a field
+  (`json:"id"`) — belongs to its package's folder, the package and the packages below it.
+- A capitalized field is public; the field of an embedded struct is the embedded type's.
+- Building a value is local: writing the fields of a variable the function declares, or of a parameter or receiver
+  passed by value (a copy), down through struct fields and arrays but not through a pointer, slice or map. Writing
+  through a pointer parameter still counts.
+- The fields of a struct type declared inside a function are not items.
+
 ## Why
 
 A field that others write is a field the owner can no longer reason about: any invariant it keeps can be broken from

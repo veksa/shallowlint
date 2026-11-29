@@ -28,6 +28,12 @@ A caller needs to know more of a module than it can keep in mind, and the module
     nested one: knowing them is knowing the data, not the module.
 - When a folder and a file inside it both fire for the same caller, only the folder is reported.
 
+## Go
+
+A module is a package, or a folder with the packages below it. Exports are capitalized top-level names; a struct
+counts once with its fields and methods. Named non-struct types, interfaces and tagged structs are data and do not
+count.
+
 ## Why
 
 A deep module gives a lot of behaviour for a small interface. When a caller has to juggle a dozen of a module's
