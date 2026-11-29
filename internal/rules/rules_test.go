@@ -64,13 +64,7 @@ func TestRulesFireAndStayQuiet(t *testing.T) {
 			if len(findings) == 0 {
 				t.Fatal("no findings")
 			}
-			want, ok := expected[string(rule)+" > fires where it should, with a stable message"]
-			if !ok {
-				t.Fatal("no snapshot")
-			}
-			if got := report.FormatFindings(findings); got != want {
-				t.Errorf("text differs from the snapshot:\n%s\nwant:\n%s", got, want)
-			}
+			matches(t, expected, string(rule)+" > fires where it should, with a stable message", report.FormatFindings(findings))
 			if clean := check(t, string(rule)+"_clean"); len(clean) != 0 {
 				t.Errorf("clean fixture has findings: %+v", clean)
 			}
@@ -164,18 +158,26 @@ func TestFieldLeakOnAHandBuiltModel(t *testing.T) {
 		},
 	}
 	findings := rules.Run(m, config.Default())
-	if len(findings) != 1 {
+	if len(findings) != 2 {
 		t.Fatalf("findings %+v", findings)
 	}
-	want := `error[field-leak]: Store.items is changed and read outside src/store: 3 places in 2 modules
+	// One finding per module that reaches in: src/a reads, src/b changes and reads.
+	want := `error[field-leak]: Store.items is read by src/a, outside src/store: 1 place
   --> src/store.ts:1:1
    = note: show reads it at src/a.ts:3:5
+   = note: also read by src/b
+   = help: ask Store for what src/a needs instead of handing out items
+   = key: field-leak:src/store.ts#Store<-src/a
+
+error[field-leak]: Store.items is changed and read by src/b, outside src/store: 2 places
+  --> src/store.ts:1:1
    = note: clear reads it at src/b.ts:4:5
    = note: clear writes it at src/b.ts:5:5
+   = note: also read by src/a
    = help: give src/store an operation that makes the change, and keep items inside
-   = key: field-leak:src/store.ts#Store.items
+   = key: field-leak:src/store.ts#Store<-src/b
 
-shallowlint: 1 error, 0 warnings
+shallowlint: 2 errors, 0 warnings
 `
 	if got := report.FormatFindings(findings); got != want {
 		t.Errorf("got:\n%s", got)
@@ -185,7 +187,7 @@ shallowlint: 1 error, 0 warnings
 	cfg := config.Default()
 	cfg.Rules.FieldLeak.Reads = false
 	findings = rules.Run(m, cfg)
-	if len(findings) != 1 || findings[0].Message != "Store.items is changed outside src/store: 1 place in 1 module" {
+	if len(findings) != 1 || findings[0].Message != "Store.items is changed by src/b, outside src/store: 1 place" {
 		t.Errorf("findings %+v", findings)
 	}
 }

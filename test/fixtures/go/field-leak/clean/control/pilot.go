@@ -20,3 +20,16 @@ func Shift(s engine.Settings) engine.Settings {
 	s.Speed++
 	return s
 }
+
+// Configure builds the options it returns: a composite literal, its address and a zero value, then field sets.
+func Configure() (*engine.Options, engine.Options) {
+	options := &engine.Options{}
+	options.Retries = 3
+	options.Name = "pilot"
+	var copied engine.Options
+	copied.Retries = 1
+	return options, copied
+}
+
+// Stalled reads the error's fields.
+func Stalled(err *engine.StallError) bool { return err.RPM == 0 }

@@ -57,20 +57,21 @@ func TestAgentGateBlocksOnceAndStaysOutOfTheWayOtherwise(t *testing.T) {
 	equal(t, "session-start", runWith(input, "hook", "session-start"), outcome{0, "", ""})
 	equal(t, "clean stop", runWith(input, "hook", "stop"), outcome{0, "", ""})
 
-	writeFile(t, filepath.Join(folder, "src/extra.ts"),
-		"import type { RunQueue } from './queue/ring';\n\nexport const size = (queue: RunQueue): number => queue.items.length;\n")
+	writeFile(t, filepath.Join(folder, "src/before.ts"),
+		"import type { RunQueue } from './queue/ring';\n\nexport const first = (queue: RunQueue): string | undefined => queue.items[0];\nexport const size = (queue: RunQueue): number => queue.items.length;\n")
 	blocked := runWith(input, "hook", "stop")
 	equal(t, "blocked code", blocked.code, 0)
 	output := decode(t, blocked.out)
 	equal(t, "decision", field(output, "decision"), "block")
 	reason, _ := field(output, "reason").(string)
-	if !strings.Contains(reason, "worse than the baseline: 4 → 5") || !strings.Contains(reason, "Run `npx shallowlint`") {
+	if !strings.Contains(reason, "worse than the baseline: 1 → 2") || !strings.Contains(reason, "Run `npx shallowlint`") {
 		t.Errorf("reason %q", reason)
 	}
 
 	equal(t, "second stop", decode(t, runWith(input, "hook", "stop").out),
 		map[string]any{"systemMessage": "shallowlint: 1 new or worse finding remains; not blocking again"})
-	removeFile(t, filepath.Join(folder, "src/extra.ts"))
+	writeFile(t, filepath.Join(folder, "src/before.ts"),
+		"import type { RunQueue } from './queue/ring';\n\nexport const first = (queue: RunQueue): string | undefined => queue.items[0];\n")
 	equal(t, "fixed stop", runWith(input, "hook", "stop").out, "")
 
 	writeFile(t, filepath.Join(folder, "shallowlint.config.json"), `{"heldInMind": 9}`)

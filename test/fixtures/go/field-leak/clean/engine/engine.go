@@ -25,3 +25,19 @@ type Report struct {
 type Reader interface {
 	Read() int
 }
+
+// Options has behaviour, but a caller that builds one sets its fields: building the value, not reaching into it.
+type Options struct {
+	Retries int
+	Name    string
+}
+
+func (o *Options) Valid() bool { return o.Retries >= 0 }
+
+// StallError implements error: its fields are what it is returned to tell, read wherever it is handled.
+type StallError struct {
+	RPM  int
+	code int
+}
+
+func (e *StallError) Error() string { return "stall" }

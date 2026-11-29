@@ -160,6 +160,19 @@ tsconfig.json  native  (react-native, ios, android)
 	}
 }
 
+func TestModelHeaderOfARepositoryWithoutTypeScriptIsNeverFromCacheUnderNoCache(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", "..", "test", "fixtures", "go", "model"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	result := runCLI("model", root, "--no-cache")
+	equal(t, "code", result.code, 0)
+	header := strings.SplitN(result.out, "\n", 2)[0]
+	if !strings.Contains(header, " · read afresh · ") {
+		t.Errorf("header %q", header)
+	}
+}
+
 func TestModelPrintsTheModelAsJSON(t *testing.T) {
 	result, stdout := runStdout(t, "model", fixture(t, "native"), "--json", "--no-cache")
 	equal(t, "code", result.code, 0)

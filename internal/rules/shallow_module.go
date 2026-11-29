@@ -161,8 +161,7 @@ func shallowModule(c *context) []Finding {
 
 	// Items by module, in model order: a subtree's walk visits its modules, not every item of the repository.
 	itemsOf := newOrderedMap[[]*model.Item]()
-	for i := range c.model.Items {
-		item := &c.model.Items[i]
+	for _, item := range facts.all {
 		list, _ := itemsOf.get(item.Module)
 		itemsOf.set(item.Module, append(list, item))
 	}

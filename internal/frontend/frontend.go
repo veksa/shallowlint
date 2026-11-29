@@ -151,8 +151,9 @@ var Rust = Descriptor{
 	Inputs:   []string{".rs", ".toml"},
 	Skip:     []string{"target"},
 	// Integration tests, benches, examples, fuzz targets and build scripts; unit tests are `#[cfg(test)]` code,
-	// which the frontend leaves out itself.
-	Tests:    regexp.MustCompile(`(?:^|/)(?:tests|benches|examples|fuzz_targets)/|(?:^|/)build\.rs$`),
+	// which the frontend leaves out itself. A crate's tests/ sits beside its src/, never below it: `src/tests/` is a
+	// module of the crate, so a folder of those names counts only with no `src` folder above it.
+	Tests:    regexp.MustCompile(`^(?:(?:[^/s][^/]*|s|s[^/r][^/]*|sr|sr[^/c][^/]*|src[^/]+)/)*(?:tests|benches|examples|fuzz_targets)/|(?:^|/)build\.rs$`),
 	Package:  "@veksa/shallowlint-rust-{platform}-{arch}",
 	Artifact: "bin/shallowlint-rust",
 	Meta:     "@veksa/shallowlint-rust",
@@ -484,16 +485,18 @@ type Options struct {
 }
 
 // Extend runs every frontend whose language the repository has and merges its model into m. It returns the
-// diagnostics it added: a frontend that is missing or fails is skipped, never fatal.
-func Extend(m *model.Model, options Options) []string {
-	var notes []string
+// diagnostics it added — a frontend that is missing or fails is skipped, never fatal — and whether any frontend read
+// code afresh rather than taking its last output from the cache.
+func Extend(m *model.Model, options Options) (notes []string, fresh bool) {
 	for _, d := range All {
-		if note := extend(d, m, options); note != "" {
+		note, read := extend(d, m, options)
+		if note != "" {
 			notes = append(notes, note)
-			m.Diagnostics = append(m.Diagnostics, note)
+			m.Note(note)
 		}
+		fresh = fresh || read
 	}
-	return notes
+	return notes, fresh
 }
 
 // Found tells whether the repository has projects of any frontend's language.
@@ -506,14 +509,15 @@ func Found(options Options) bool {
 	return false
 }
 
-func extend(d Descriptor, m *model.Model, options Options) string {
+// extend runs one frontend: the diagnostic it adds, if any, and whether it read code afresh.
+func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 	excluded := options.Excluded
 	if excluded == nil {
 		excluded = func(string) bool { return false }
 	}
 	projects := Projects(d, options.Files, excluded)
 	if len(projects) == 0 {
-		return ""
+		return "", false
 	}
 	skippedNote := func(reason string) string {
 		return fmt.Sprintf("%s: skipped %d %s: %s", d.Language, len(projects), plural(len(projects), d.Noun), reason)
@@ -521,10 +525,10 @@ func extend(d Descriptor, m *model.Model, options Options) string {
 	if d.Read != nil {
 		output, err := d.Read(options, projects)
 		if err != nil {
-			return skippedNote(err.Error())
+			return skippedNote(err.Error()), false
 		}
 		merge(d, m, output)
-		return ""
+		return "", true
 	}
 	artifact := Locate(d, options.Root)
 	if artifact == "" {
@@ -536,7 +540,7 @@ func extend(d Descriptor, m *model.Model, options Options) string {
 		if d.Requirement != "" {
 			needs = " (needs " + d.Requirement + ")"
 		}
-		return skippedNote(fmt.Sprintf("install %s%s or set %s to check them", name, needs, d.Env))
+		return skippedNote(fmt.Sprintf("install %s%s or set %s to check them", name, needs, d.Env)), false
 	}
 	classpath := os.Getenv(d.ClasspathEnv)
 	var output *Output
@@ -548,17 +552,18 @@ func extend(d Descriptor, m *model.Model, options Options) string {
 			output = readCache(d, cacheFile, key)
 		}
 	}
-	if output == nil {
+	fresh := output == nil
+	if fresh {
 		var err error
 		if output, err = run(d, artifact, options.Root, projects, classpath); err != nil {
-			return skippedNote(err.Error())
+			return skippedNote(err.Error()), false
 		}
 		if key != "" {
 			writeCache(cacheFile, key, output)
 		}
 	}
 	merge(d, m, output)
-	return ""
+	return "", fresh
 }
 
 func plural(n int, noun string) string {

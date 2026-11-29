@@ -4,3 +4,8 @@ package engine
 type Gauge struct {
 	Level int
 }
+
+var shared = &Gauge{}
+
+// Current hands out the package's own gauge: a caller holding it holds the package's state.
+func Current() *Gauge { return shared }

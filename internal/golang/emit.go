@@ -113,11 +113,11 @@ func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 	p.keys = e.keys
 	edges := newEdges()
 	for _, s := range kept {
-		w := &walker{e: e, s: s, edges: edges}
+		w := &walker{e: e, s: s, edges: edges, built: map[*types.Var]bool{}}
 		w.file(s.file)
 		e.importEdges(s, edges)
 	}
-	e.out.imports = edges.list
+	e.out.imports = edges.all()
 	p.out = e.out
 }
 
@@ -200,6 +200,17 @@ func (e *emitter) add(s *source, name *ast.Ident, item model.Item) string {
 	return item.Key
 }
 
+var errorInterface = types.Universe.Lookup("error").Type().Underlying().(*types.Interface)
+
+// isError: the named type, or a pointer to it, implements `error`.
+func (e *emitter) isError(name *ast.Ident) bool {
+	obj, ok := e.info.Defs[name].(*types.TypeName)
+	if !ok {
+		return false
+	}
+	return types.Implements(obj.Type(), errorInterface) || types.Implements(types.NewPointer(obj.Type()), errorInterface)
+}
+
 func visibility(name string) string {
 	if token.IsExported(name) {
 		return "public"
@@ -227,6 +238,11 @@ func (e *emitter) declareType(s *source, spec *ast.TypeSpec, typeKeys map[string
 		}
 	}
 	key := e.add(s, spec.Name, item)
+	if item.Kind == "class" && e.isError(spec.Name) {
+		// Its fields are what the error is returned to tell, as an error class's are.
+		added := &e.out.items[len(e.out.items)-1]
+		added.Decorators = append(added.Decorators, "error")
+	}
 	typeKeys[spec.Name.Name] = key
 	switch t := spec.Type.(type) {
 	case *ast.StructType:
@@ -376,9 +392,11 @@ func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys map[string]st
 	e.add(s, d.Name, model.Item{Kind: "method", Parent: &parent, Exported: token.IsExported(receiver.Name) && token.IsExported(name)})
 }
 
-// edges are the import edges of a package, by source and target module, in the order they are found.
+// edges are the import edges of a package, by source and target module, in the order they are found. An edge is a
+// value edge when any of its imports is.
 type edges struct {
 	list  []model.ImportEdge
+	value []bool
 	index map[string]int
 }
 
@@ -387,13 +405,24 @@ func newEdges() *edges { return &edges{index: map[string]int{}} }
 func (g *edges) add(edge model.ImportEdge) {
 	id := edge.From + "\x00" + edge.To
 	if i, ok := g.index[id]; ok {
-		if edge.Kind == "value" {
-			g.list[i].Kind = "value"
-		}
+		g.value[i] = g.value[i] || edge.Kind == "value"
 		return
 	}
 	g.index[id] = len(g.list)
 	g.list = append(g.list, edge)
+	g.value = append(g.value, edge.Kind == "value")
+}
+
+// all is the edges, each with the kind its imports add up to.
+func (g *edges) all() []model.ImportEdge {
+	out := make([]model.ImportEdge, 0, len(g.list))
+	for i, edge := range g.list {
+		if g.value[i] {
+			edge.Kind = "value"
+		}
+		out = append(out, edge)
+	}
+	return out
 }
 
 // importEdges adds a file's imports: each is an edge that runs at load time, as package initialization does. With
@@ -467,6 +496,8 @@ type walker struct {
 	// params are the parameters of the functions the walk is in.
 	params []map[types.Object]bool
 	depth  int
+	// built are the local variables that only hold values their function built (collectBuilt).
+	built map[*types.Var]bool
 }
 
 func (w *walker) file(f *ast.File) {
@@ -504,11 +535,16 @@ func (w *walker) visit(n ast.Node) bool {
 		w.addParams(set, node.Type.Params)
 		w.addParams(set, node.Type.Results)
 		w.params = append(w.params, set)
+		w.collectBuilt(node.Body)
 	case *ast.FuncLit:
 		set := map[types.Object]bool{}
 		w.addParams(set, node.Type.Params)
 		w.addParams(set, node.Type.Results)
 		w.params = append(w.params, set)
+		if w.depth == 0 {
+			// A function literal at load time; one inside a function is collected with it.
+			w.collectBuilt(node.Body)
+		}
 	case *ast.TypeSpec:
 		w.owners = append(w.owners, w.keyOr(node.Name))
 	case *ast.ValueSpec:
@@ -596,8 +632,8 @@ func (w *walker) ident(id *ast.Ident) {
 	if target == "" {
 		return
 	}
-	access, onLocal, handedOver, skip := w.classify(id, obj)
-	if skip {
+	u := w.classify(id, obj)
+	if u.skip {
 		return
 	}
 	line, column, _ := w.s.position(id.Pos())
@@ -607,15 +643,28 @@ func (w *walker) ident(id *ast.Ident) {
 	}
 	module := w.e.l.moduleOf(w.s.rel)
 	w.e.out.references = append(w.e.out.references, model.Reference{
-		Target: target, From: from, Module: module, File: w.s.rel, Line: line, Column: column, Access: access,
-		InFunction: w.depth > 0, OnLocal: onLocal, HandedOver: handedOver,
+		Target: target, From: from, Module: module, File: w.s.rel, Line: line, Column: column, Access: u.access,
+		InFunction: w.depth > 0, OnLocal: u.onLocal, HandedOver: u.handedOver, Owned: u.owned,
 	})
 }
 
-// classify tells how an identifier uses what it names: `type`, `call`, `read`, `write` or `mutate`, whether a write
-// goes through a variable the function itself declares, and whether the name is only passed on. skip is a field
-// named in a composite literal: building a value, not reaching into one.
-func (w *walker) classify(id *ast.Ident, obj types.Object) (access string, onLocal, handedOver, skip bool) {
+// usage is how an identifier uses what it names.
+type usage struct {
+	// access is `type`, `call`, `read`, `write` or `mutate`.
+	access string
+	// onLocal: a write goes through a variable the function itself declares; owned: through a value the function
+	// built itself.
+	onLocal, owned bool
+	// handedOver: the name is only passed on.
+	handedOver bool
+	// skip is a field named in a composite literal: building a value, not reaching into one.
+	skip bool
+}
+
+func plain(access string) usage { return usage{access: access} }
+
+// classify tells how an identifier uses what it names.
+func (w *walker) classify(id *ast.Ident, obj types.Object) usage {
 	var expr ast.Expr = id
 	level := 1
 	if sel, ok := w.above(1).(*ast.SelectorExpr); ok && sel.Sel == id {
@@ -636,47 +685,47 @@ func (w *walker) classify(id *ast.Ident, obj types.Object) (access string, onLoc
 		switch u := user.(type) {
 		case *ast.CompositeLit:
 			if u.Type == expr {
-				return "call", false, false, false
+				return plain("call")
 			}
 		case *ast.CallExpr:
 			if u.Fun == expr {
-				return "call", false, false, false
+				return plain("call")
 			}
 		case *ast.IndexExpr, *ast.IndexListExpr:
 			switch outer := w.above(level + 1).(type) {
 			case *ast.CompositeLit:
 				if outer.Type == user {
-					return "call", false, false, false
+					return plain("call")
 				}
 			case *ast.CallExpr:
 				if outer.Fun == user {
-					return "call", false, false, false
+					return plain("call")
 				}
 			}
 		}
-		return "type", false, false, false
+		return plain("type")
 	case *types.Func:
 		switch u := user.(type) {
 		case *ast.CallExpr:
 			if u.Fun == expr {
-				return "call", false, false, false
+				return plain("call")
 			}
 		case *ast.IndexExpr, *ast.IndexListExpr:
 			if outer, ok := w.above(level + 1).(*ast.CallExpr); ok && outer.Fun == user {
-				return "call", false, false, false
+				return plain("call")
 			}
 		}
-		return "read", false, w.handedOver(user, expr, level), false
+		return usage{access: "read", handedOver: w.handedOver(user, expr, level)}
 	}
 	if v, ok := obj.(*types.Var); ok && v.IsField() && expr == ast.Expr(id) {
 		if kv, ok := user.(*ast.KeyValueExpr); ok && kv.Key == expr {
 			if _, ok := w.above(level + 1).(*ast.CompositeLit); ok {
-				return "", false, false, true
+				return usage{skip: true}
 			}
 		}
 	}
 	if isWritten(user, expr) {
-		return "write", w.onLocal(expr), false, false
+		return w.changed("write", expr)
 	}
 	switch u := user.(type) {
 	case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
@@ -692,19 +741,24 @@ func (w *walker) classify(id *ast.Ident, obj types.Object) (access string, onLoc
 				outer = w.above(level + 1)
 			}
 			if isWritten(outer, u.(ast.Expr)) || isAddressed(outer, u.(ast.Expr)) {
-				return "mutate", w.onLocal(expr), false, false
+				return w.changed("mutate", expr)
 			}
 		}
 	case *ast.UnaryExpr:
 		if u.Op == token.AND && u.X == expr {
-			return "mutate", w.onLocal(expr), false, false
+			return w.changed("mutate", expr)
 		}
 	case *ast.CallExpr:
 		if len(u.Args) > 0 && u.Args[0] == expr && w.isBuiltin(u.Fun, "delete", "clear") {
-			return "mutate", w.onLocal(expr), false, false
+			return w.changed("mutate", expr)
 		}
 	}
-	return "read", false, w.handedOver(user, expr, level), false
+	return usage{access: "read", handedOver: w.handedOver(user, expr, level)}
+}
+
+// changed is a write or a mutation of expr, with where it lands.
+func (w *walker) changed(access string, expr ast.Expr) usage {
+	return usage{access: access, onLocal: w.onLocal(expr), owned: w.owned(expr)}
 }
 
 func inner(n ast.Node) ast.Expr {
@@ -803,6 +857,37 @@ func (w *walker) isType(expr ast.Expr) bool {
 // the function is building; or at a parameter or receiver passed by value, reached without a pointer, a slice or a
 // map on the way, so the write changes the function's own copy. Not a package variable.
 func (w *walker) onLocal(expr ast.Expr) bool {
+	v, path := w.chain(expr)
+	if v == nil {
+		return false
+	}
+	for _, set := range w.params {
+		if set[v] {
+			return w.byValue(path)
+		}
+	}
+	return true
+}
+
+// owned: the written expression starts at a local variable that only ever holds a value the function built — a
+// composite literal, its address, `new(T)` or the zero value of a struct — and reaches the written field without
+// leaving that value through a pointer, a slice or a map. Setting its fields is building it, whatever its type.
+func (w *walker) owned(expr ast.Expr) bool {
+	v, path := w.chain(expr)
+	if v == nil || !w.built[v] {
+		return false
+	}
+	for _, set := range w.params {
+		if set[v] {
+			return false
+		}
+	}
+	return w.byValue(path[:len(path)-1])
+}
+
+// chain is the local variable a selector, index or star chain starts at, and the steps from the outermost down; nil
+// when the expression is no chain or starts elsewhere — a package variable, a field, a call.
+func (w *walker) chain(expr ast.Expr) (*types.Var, []ast.Expr) {
 	root := expr
 	var path []ast.Expr
 	for {
@@ -826,22 +911,99 @@ func (w *walker) onLocal(expr ast.Expr) bool {
 		break
 	}
 	if root == expr {
-		return false
+		return nil, nil
 	}
 	id, ok := root.(*ast.Ident)
 	if !ok {
-		return false
+		return nil, nil
 	}
 	v, ok := w.e.info.Uses[id].(*types.Var)
 	if !ok || v.IsField() || v.Parent() == nil || v.Pkg() == nil || v.Parent() == v.Pkg().Scope() {
-		return false
+		return nil, nil
 	}
-	for _, set := range w.params {
-		if set[v] {
-			return w.byValue(path)
+	return v, path
+}
+
+// collectBuilt marks the local variables of a function body that only ever hold a value built there: every
+// assignment gives them a composite literal, its address or `new(T)`, or they are declared as a struct's zero value,
+// and their address is never taken. Parameters are not locals.
+func (w *walker) collectBuilt(body *ast.BlockStmt) {
+	if body == nil {
+		return
+	}
+	verdict := map[*types.Var]bool{}
+	mark := func(id *ast.Ident, fresh bool) {
+		v, ok := w.e.info.ObjectOf(id).(*types.Var)
+		if !ok || v.IsField() {
+			return
+		}
+		if seen, ok := verdict[v]; ok && !seen {
+			return
+		}
+		verdict[v] = fresh
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.AssignStmt:
+			for i, lhs := range node.Lhs {
+				id, ok := unparen(lhs).(*ast.Ident)
+				if !ok {
+					continue
+				}
+				mark(id, len(node.Lhs) == len(node.Rhs) && w.fresh(node.Rhs[i]))
+			}
+		case *ast.ValueSpec:
+			for i, id := range node.Names {
+				switch {
+				case len(node.Values) == len(node.Names):
+					mark(id, w.fresh(node.Values[i]))
+				case len(node.Values) == 0:
+					v, _ := w.e.info.Defs[id].(*types.Var)
+					_, isStruct := typeUnder(typeOfVar(v)).(*types.Struct)
+					mark(id, isStruct)
+				default:
+					mark(id, false)
+				}
+			}
+		case *ast.RangeStmt:
+			for _, e := range []ast.Expr{node.Key, node.Value} {
+				if id, ok := unparen(e).(*ast.Ident); ok {
+					mark(id, false)
+				}
+			}
+		case *ast.UnaryExpr:
+			if id, ok := unparen(node.X).(*ast.Ident); ok && node.Op == token.AND {
+				mark(id, false)
+			}
+		}
+		return true
+	})
+	for v, fresh := range verdict {
+		if fresh {
+			w.built[v] = true
 		}
 	}
-	return true
+}
+
+func typeOfVar(v *types.Var) types.Type {
+	if v == nil {
+		return nil
+	}
+	return v.Type()
+}
+
+// fresh: the expression makes a new value — a composite literal, its address or `new(T)`.
+func (w *walker) fresh(expr ast.Expr) bool {
+	switch e := unparen(expr).(type) {
+	case *ast.CompositeLit:
+		return true
+	case *ast.UnaryExpr:
+		_, literal := unparen(e.X).(*ast.CompositeLit)
+		return e.Op == token.AND && literal
+	case *ast.CallExpr:
+		return len(e.Args) == 1 && w.isBuiltin(e.Fun, "new")
+	}
+	return false
 }
 
 // byValue: every step of the path reads into the value itself — a field of a struct, not through a pointer; an

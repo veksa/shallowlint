@@ -1,30 +1,46 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: MailChannel.name is read outside src/mail/channel: 2 places in 2 modules
+"error[field-leak]: MailChannel.name is read by src/jobs/digest, outside src/mail/channel: 1 place
   --> src/mail/channel.ts:2:21
    = note: digestChannel reads it at src/jobs/digest.ts:4:18
-   = note: label reads it at src/mail/label.ts:4:25
+   = note: also read by src/mail/label
    = note: still kept inside: sent
-   = help: ask MailChannel for what the callers need instead of handing out name
-   = key: field-leak:src/mail/channel.ts#MailChannel.name
+   = help: ask MailChannel for what src/jobs/digest needs instead of handing out name
+   = key: field-leak:src/mail/channel.ts#MailChannel<-src/jobs/digest
 
-error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
+error[field-leak]: MailChannel.name is read by src/mail/label, outside src/mail/channel: 1 place
+  --> src/mail/channel.ts:2:21
+   = note: label reads it at src/mail/label.ts:4:25
+   = note: also read by src/jobs/digest
+   = note: still kept inside: sent
+   = help: ask MailChannel for what src/mail/label needs instead of handing out name
+   = key: field-leak:src/mail/channel.ts#MailChannel<-src/mail/label
+
+error[field-leak]: RunQueue.items is read by src/report, outside src/queue/ring: 1 place
   --> src/queue/ring.ts:2:3
    = note: show reads it at src/report.ts:4:16
+   = note: also read by src/sched/policy
+   = note: still kept inside: #size, limit
+   = help: ask RunQueue for what src/report needs instead of handing out items
+   = key: field-leak:src/queue/ring.ts#RunQueue<-src/report
+
+error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
+  --> src/queue/ring.ts:2:3
    = note: drain reads it at src/sched/policy.ts:4:23
    = note: drain writes it at src/sched/policy.ts:5:9
+   = note: also read by src/report
    = note: still kept inside: #size, limit
    = help: give src/queue/ring an operation that makes the change, and keep items inside
-   = key: field-leak:src/queue/ring.ts#RunQueue.items
+   = key: field-leak:src/queue/ring.ts#RunQueue<-src/sched/policy
 
-error[field-leak]: State.count is changed outside src/state: 1 place in 1 module
+error[field-leak]: State.count is changed by src/ui/view, outside src/state: 1 place
   --> src/state/types.ts:2:3
    = note: reset writes it at src/ui/view.ts:4:9
    = help: give src/state an operation that makes the change, and keep count inside
-   = key: field-leak:src/state/types.ts#State.count
+   = key: field-leak:src/state/types.ts#State<-src/ui/view
 
-shallowlint: 3 errors, 0 warnings
+shallowlint: 5 errors, 0 warnings
 "
 `;
 
@@ -82,39 +98,34 @@ shallowlint: 1 error, 0 warnings
 `;
 
 exports[`kotlin field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: Engine.Gauge.level is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
+"error[field-leak]: Engine.Gauge.level is changed by src/main/kotlin/demo/control/Pilot, outside src/main/kotlin/demo/engine/Engine: 1 place
   --> src/main/kotlin/demo/engine/Engine.kt:14:21
    = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:10:11
    = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep level inside
-   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine.Gauge.level
+   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine.Gauge<-src/main/kotlin/demo/control/Pilot
 
-error[field-leak]: Engine.load is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
-  --> src/main/kotlin/demo/engine/Engine.kt:5:18
-   = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:9:12
-   = note: still kept inside: ticks
-   = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep load inside
-   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine.load
-
-error[field-leak]: Engine.speed is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
+error[field-leak]: 2 fields of Engine are changed by src/main/kotlin/demo/control/Pilot, outside src/main/kotlin/demo/engine/Engine: 2 places
   --> src/main/kotlin/demo/engine/Engine.kt:4:9
-   = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:8:12
+   = note: fields: speed, load
+   = note: steer writes speed at src/main/kotlin/demo/control/Pilot.kt:8:12
+   = note: steer writes load at src/main/kotlin/demo/control/Pilot.kt:9:12
    = note: still kept inside: ticks
-   = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep speed inside
-   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine.speed
+   = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep speed, load inside
+   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine<-src/main/kotlin/demo/control/Pilot
 
-error[field-leak]: Meter.value is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
+error[field-leak]: Meter.value is changed by src/main/kotlin/demo/control/Pilot, outside src/main/kotlin/demo/engine/Engine: 1 place
   --> src/main/kotlin/demo/engine/Engine.kt:22:17
    = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:13:11
    = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep value inside
-   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Meter.value
+   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Meter<-src/main/kotlin/demo/control/Pilot
 
-error[field-leak]: Plan.steps is changed outside src/main/kotlin/demo/plan: 1 place in 1 module
+error[field-leak]: Plan.steps is changed by src/main/kotlin/demo/control/Pilot, outside src/main/kotlin/demo/plan: 1 place
   --> src/main/kotlin/demo/plan/Plan.kt:3:21
    = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:11:10
    = help: give src/main/kotlin/demo/plan an operation that makes the change, and keep steps inside
-   = key: field-leak:src/main/kotlin/demo/plan/Plan.kt#Plan.steps
+   = key: field-leak:src/main/kotlin/demo/plan/Plan.kt#Plan<-src/main/kotlin/demo/control/Pilot
 
-shallowlint: 5 errors, 0 warnings
+shallowlint: 4 errors, 0 warnings
 "
 `;
 
@@ -138,57 +149,53 @@ exports[`kotlin module-cycle > fires where it should, with a stable message 1`] 
    = help: cut src/main/kotlin/demo/beta/Beta -> src/main/kotlin/demo/alpha/Alpha: 1 reference
    = key: module-cycle:src/main/kotlin/demo/alpha/Alpha+src/main/kotlin/demo/beta/Beta
 
-shallowlint: 1 error, 0 warnings
+error[module-cycle]: 2 modules import each other: src/main/kotlin/demo/store/Store, src/main/kotlin/demo/sync/Sync
+  --> src/main/kotlin/demo/store/Store.kt:6:1
+   = note: src/main/kotlin/demo/store/Store -> src/main/kotlin/demo/sync/Sync at src/main/kotlin/demo/store/Store.kt:6 uses Sync
+   = note: src/main/kotlin/demo/sync/Sync -> src/main/kotlin/demo/store/Store at src/main/kotlin/demo/sync/Sync.kt:5 uses Store
+   = help: cut src/main/kotlin/demo/store/Store -> src/main/kotlin/demo/sync/Sync: 2 references
+   = key: module-cycle:src/main/kotlin/demo/store/Store+src/main/kotlin/demo/sync/Sync
+
+shallowlint: 2 errors, 0 warnings
 "
 `;
 
 exports[`swift field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: Engine.Gauge.level is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+"error[field-leak]: Engine.Gauge.level is changed by Sources/Demo/control/Pilot, outside Sources/Demo/engine/Engine: 1 place
   --> Sources/Demo/engine/Engine.swift:17:13
    = note: steer writes it at Sources/Demo/control/Pilot.swift:5:11
    = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep level inside
-   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.Gauge.level
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.Gauge<-Sources/Demo/control/Pilot
 
-error[field-leak]: Engine.load is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
-  --> Sources/Demo/engine/Engine.swift:5:18
-   = note: steer writes it at Sources/Demo/control/Pilot.swift:3:12
-   = note: still kept inside: ticks
-   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep load inside
-   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.load
-
-error[field-leak]: Engine.onStop is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
-  --> Sources/Demo/engine/Engine.swift:7:9
-   = note: steer writes it at Sources/Demo/control/Pilot.swift:4:12
-   = note: still kept inside: ticks
-   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep onStop inside
-   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.onStop
-
-error[field-leak]: Engine.speed is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+error[field-leak]: 3 fields of Engine are changed by Sources/Demo/control/Pilot, outside Sources/Demo/engine/Engine: 3 places
   --> Sources/Demo/engine/Engine.swift:4:9
-   = note: steer writes it at Sources/Demo/control/Pilot.swift:2:12
+   = note: fields: speed, load, onStop
+   = note: steer writes speed at Sources/Demo/control/Pilot.swift:2:12
+   = note: steer writes load at Sources/Demo/control/Pilot.swift:3:12
+   = note: steer writes onStop at Sources/Demo/control/Pilot.swift:4:12
    = note: still kept inside: ticks
-   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep speed inside
-   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine.speed
+   = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep speed, load, onStop inside
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Engine<-Sources/Demo/control/Pilot
 
-error[field-leak]: Throttle.position is changed outside Sources/Demo/engine/Engine: 1 place in 1 module
+error[field-leak]: Throttle.position is changed by Sources/Demo/control/Pilot, outside Sources/Demo/engine/Engine: 1 place
   --> Sources/Demo/engine/Engine.swift:32:9
    = note: steer writes it at Sources/Demo/control/Pilot.swift:6:14
    = help: give Sources/Demo/engine/Engine an operation that makes the change, and keep position inside
-   = key: field-leak:Sources/Demo/engine/Engine.swift#Throttle.position
+   = key: field-leak:Sources/Demo/engine/Engine.swift#Throttle<-Sources/Demo/control/Pilot
 
-error[field-leak]: Plan.steps is changed outside Sources/Demo/plan/Plan: 1 place in 1 module
+error[field-leak]: Plan.steps is changed by Sources/Demo/control/Pilot, outside Sources/Demo/plan/Plan: 1 place
   --> Sources/Demo/plan/Plan.swift:3:9
    = note: steer writes it at Sources/Demo/control/Pilot.swift:7:18
    = help: give Sources/Demo/plan/Plan an operation that makes the change, and keep steps inside
-   = key: field-leak:Sources/Demo/plan/Plan.swift#Plan.steps
+   = key: field-leak:Sources/Demo/plan/Plan.swift#Plan<-Sources/Demo/control/Pilot
 
-error[field-leak]: Planner.plan is changed outside Sources/Demo/plan/Plan: 1 place in 1 module
+error[field-leak]: Planner.plan is changed by Sources/Demo/control/Pilot, outside Sources/Demo/plan/Plan: 1 place
   --> Sources/Demo/plan/Plan.swift:11:9
    = note: steer mutates it at Sources/Demo/control/Pilot.swift:7:13
    = help: give Sources/Demo/plan/Plan an operation that makes the change, and keep plan inside
-   = key: field-leak:Sources/Demo/plan/Plan.swift#Planner.plan
+   = key: field-leak:Sources/Demo/plan/Plan.swift#Planner<-Sources/Demo/control/Pilot
 
-shallowlint: 7 errors, 0 warnings
+shallowlint: 5 errors, 0 warnings
 "
 `;
 
@@ -217,27 +224,35 @@ shallowlint: 0 errors, 1 warning
 `;
 
 exports[`rust field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: Engine.load is changed outside src/engine: 1 place in 1 module
-  --> src/engine/mod.rs:3:16
-   = note: steer writes it at src/control/mod.rs:5:12
-   = note: still kept inside: ticks
-   = help: give src/engine an operation that makes the change, and keep load inside
-   = key: field-leak:src/engine/mod.rs#Engine.load
+"error[field-leak]: Account.balance is changed by src/control, outside src/engine: 1 place
+  --> src/engine/mod.rs:33:9
+   = note: steer writes it at src/control/mod.rs:7:13
+   = help: give src/engine an operation that makes the change, and keep balance inside
+   = key: field-leak:src/engine/mod.rs#Account<-src/control
 
-error[field-leak]: Engine.speed is changed outside src/engine: 1 place in 1 module
+error[field-leak]: 2 fields of Engine are changed by src/control, outside src/engine: 2 places
   --> src/engine/mod.rs:2:9
-   = note: steer writes it at src/control/mod.rs:4:12
+   = note: fields: speed, load
+   = note: steer writes speed at src/control/mod.rs:4:12
+   = note: steer writes load at src/control/mod.rs:5:12
+   = note: still kept inside: ticks
+   = help: give src/engine an operation that makes the change, and keep speed, load inside
+   = key: field-leak:src/engine/mod.rs#Engine<-src/control
+
+error[field-leak]: Engine.speed is changed by src/tests, outside src/engine: 1 place
+  --> src/engine/mod.rs:2:9
+   = note: reset writes it at src/tests/mod.rs:5:12
    = note: still kept inside: ticks
    = help: give src/engine an operation that makes the change, and keep speed inside
-   = key: field-leak:src/engine/mod.rs#Engine.speed
+   = key: field-leak:src/engine/mod.rs#Engine<-src/tests
 
-error[field-leak]: Gauge.level is changed outside src/engine: 1 place in 1 module
+error[field-leak]: Gauge.level is changed by src/control, outside src/engine: 1 place
   --> src/engine/mod.rs:20:9
    = note: steer writes it at src/control/mod.rs:6:11
    = help: give src/engine an operation that makes the change, and keep level inside
-   = key: field-leak:src/engine/mod.rs#Gauge.level
+   = key: field-leak:src/engine/mod.rs#Gauge<-src/control
 
-shallowlint: 3 errors, 0 warnings
+shallowlint: 4 errors, 0 warnings
 "
 `;
 
@@ -266,39 +281,43 @@ shallowlint: 0 errors, 1 warning
 `;
 
 exports[`go field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: Engine.Load is changed outside engine: 1 place in 1 module
-  --> engine/engine.go:6:2
-   = note: Steer writes it at control/pilot.go:10:4
-   = note: still kept inside: ticks
-   = help: give engine an operation that makes the change, and keep Load inside
-   = key: field-leak:engine/engine.go#Engine.Load
-
-error[field-leak]: Engine.Speed is changed outside engine: 1 place in 1 module
+"error[field-leak]: 2 fields of Engine are changed by control, outside engine: 2 places
   --> engine/engine.go:5:2
-   = note: Steer writes it at control/pilot.go:9:4
+   = note: fields: Speed, Load
+   = note: Steer writes Speed at control/pilot.go:9:4
+   = note: Steer writes Load at control/pilot.go:10:4
    = note: still kept inside: ticks
-   = help: give engine an operation that makes the change, and keep Speed inside
-   = key: field-leak:engine/engine.go#Engine.Speed
+   = help: give engine an operation that makes the change, and keep Speed, Load inside
+   = key: field-leak:engine/engine.go#Engine<-control
 
-error[field-leak]: Meter.Value is read outside engine: 2 places in 2 modules
+error[field-leak]: Meter.Value is read by control, outside engine: 1 place
   --> engine/engine.go:17:2
    = note: Steer reads it at control/pilot.go:13:11
-   = note: Limit reads it at plan/plan.go:10:44
+   = note: also read by plan
    = note: still kept inside: limit
-   = help: ask Meter for what the callers need instead of handing out Value
-   = key: field-leak:engine/engine.go#Meter.Value
+   = help: ask Meter for what control needs instead of handing out Value
+   = key: field-leak:engine/engine.go#Meter<-control
 
-error[field-leak]: Gauge.Level is changed outside engine: 1 place in 1 module
+error[field-leak]: Meter.Value is read by plan, outside engine: 1 place
+  --> engine/engine.go:17:2
+   = note: Limit reads it at plan/plan.go:10:44
+   = note: also read by control
+   = note: still kept inside: limit
+   = help: ask Meter for what plan needs instead of handing out Value
+   = key: field-leak:engine/engine.go#Meter<-plan
+
+error[field-leak]: Gauge.Level is changed by control, outside engine: 2 places
   --> engine/gauge.go:5:2
    = note: Steer writes it at control/pilot.go:11:4
+   = note: Reset writes it at control/pilot.go:19:10
    = help: give engine an operation that makes the change, and keep Level inside
-   = key: field-leak:engine/gauge.go#Gauge.Level
+   = key: field-leak:engine/gauge.go#Gauge<-control
 
-error[field-leak]: Plan.Steps is changed outside plan/: 1 place in 1 module
+error[field-leak]: Plan.Steps is changed by control, outside plan/: 1 place
   --> plan/plan.go:7:2
    = note: Steer writes it at control/pilot.go:12:4
    = help: give plan/ an operation that makes the change, and keep Steps inside
-   = key: field-leak:plan/plan.go#Plan.Steps
+   = key: field-leak:plan/plan.go#Plan<-control
 
 shallowlint: 5 errors, 0 warnings
 "
@@ -317,49 +336,58 @@ shallowlint: 1 error, 0 warnings
 `;
 
 exports[`go module-cycle > fires where it should, with a stable message 1`] = `
-"error[module-cycle]: 2 modules import each other: billing, orders
+"error[module-cycle]: 2 modules import each other: audit, ledger
+  --> audit/audit.go:5:1
+   = note: audit -> ledger at audit/audit.go:5 uses Post
+   = note: ledger -> audit at ledger/ledger.go:3
+   = help: cut audit -> ledger: 1 reference
+   = key: module-cycle:audit+ledger
+
+error[module-cycle]: 2 modules import each other: billing, orders
   --> orders/orders.go:4:1
    = note: billing -> orders at billing/billing.go:3 uses Order
    = note: orders -> billing at orders/orders.go:4
    = help: cut orders -> billing: 1 reference
    = key: module-cycle:billing+orders
 
-shallowlint: 1 error, 0 warnings
+shallowlint: 2 errors, 0 warnings
 "
 `;
 
 exports[`python field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: Engine._load is changed outside demo/engine: 1 place in 1 module
-  --> demo/engine.py:4:14
-   = note: steer writes it at demo/control.py:7:12
-   = note: still kept inside: __ticks
-   = help: give demo/engine an operation that makes the change, and keep _load inside
-   = key: field-leak:demo/engine.py#Engine._load
+"error[field-leak]: _registry of demo/engine is used by report/summary, outside demo: 2 places
+  --> demo/engine.py:29:1
+   = note: uses it at report/summary.py:1:25
+   = note: summary uses it at report/summary.py:5:29
+   = help: give demo/engine a public name for what report/summary needs, or keep _registry inside demo
+   = key: field-leak:demo/engine.py#(private)<-report/summary
 
-error[field-leak]: Engine.Gauge.level is changed outside demo/engine: 1 place in 1 module
+error[field-leak]: Engine.Gauge.level is changed by demo/control, outside demo/engine: 1 place
   --> demo/engine.py:14:18
    = note: steer writes it at demo/control.py:8:11
    = help: give demo/engine an operation that makes the change, and keep level inside
-   = key: field-leak:demo/engine.py#Engine.Gauge.level
+   = key: field-leak:demo/engine.py#Engine.Gauge<-demo/control
 
-error[field-leak]: Engine.speed is changed outside demo/engine: 1 place in 1 module
+error[field-leak]: 2 fields of Engine are changed by demo/control, outside demo/engine: 2 places
   --> demo/engine.py:3:14
-   = note: steer writes it at demo/control.py:6:12
+   = note: fields: speed, _load
+   = note: steer writes speed at demo/control.py:6:12
+   = note: steer writes _load at demo/control.py:7:12
    = note: still kept inside: __ticks
-   = help: give demo/engine an operation that makes the change, and keep speed inside
-   = key: field-leak:demo/engine.py#Engine.speed
+   = help: give demo/engine an operation that makes the change, and keep speed, _load inside
+   = key: field-leak:demo/engine.py#Engine<-demo/control
 
-error[field-leak]: Meter.value is changed outside demo/engine: 1 place in 1 module
+error[field-leak]: Meter.value is changed by demo/control, outside demo/engine: 1 place
   --> demo/engine.py:25:14
    = note: steer writes it at demo/control.py:11:11
    = help: give demo/engine an operation that makes the change, and keep value inside
-   = key: field-leak:demo/engine.py#Meter.value
+   = key: field-leak:demo/engine.py#Meter<-demo/control
 
-error[field-leak]: Plan.steps is changed outside demo/plan: 1 place in 1 module
+error[field-leak]: Plan.steps is changed by demo/control, outside demo/plan: 1 place
   --> demo/plan/plan.py:6:5
    = note: steer writes it at demo/control.py:9:10
    = help: give demo/plan an operation that makes the change, and keep steps inside
-   = key: field-leak:demo/plan/plan.py#Plan.steps
+   = key: field-leak:demo/plan/plan.py#Plan<-demo/control
 
 shallowlint: 5 errors, 0 warnings
 "
@@ -385,6 +413,13 @@ exports[`python module-cycle > fires where it should, with a stable message 1`] 
    = help: cut demo/beta -> demo/alpha: 2 references
    = key: module-cycle:demo/alpha+demo/beta
 
-shallowlint: 1 error, 0 warnings
+error[module-cycle]: 2 modules import each other: demo/gamma, demo/hub
+  --> demo/gamma.py:2:1
+   = note: demo/gamma -> demo/hub at demo/gamma.py:2
+   = note: demo/hub -> demo/gamma at demo/hub/__init__.py:1 uses GAMMA
+   = help: cut demo/gamma -> demo/hub: 1 reference
+   = key: module-cycle:demo/gamma+demo/hub
+
+shallowlint: 2 errors, 0 warnings
 "
 `;

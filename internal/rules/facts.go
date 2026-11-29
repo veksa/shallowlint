@@ -27,7 +27,9 @@ type facts struct {
 	items map[string]*model.Item
 	// itemOrder is the keys of items in the order a JavaScript Map built from the model enumerates them.
 	itemOrder []string
-	children  map[string][]*model.Item
+	// all is every item, in model order, duplicates included.
+	all      []*model.Item
+	children map[string][]*model.Item
 	// references are those from code that is not a test, mock or story.
 	references []*model.Reference
 	// into holds the references into each item, from code that is not a test.
@@ -37,37 +39,52 @@ type facts struct {
 	tops    map[string]*model.Item
 	tests   map[string]bool
 	shapes  map[string]bool
+	// languages is the language of each module's project: "kotlin", "go"; "" for TypeScript.
+	languages map[string]string
 }
 
 func buildFacts(m *model.Model) *facts {
 	f := &facts{
-		items:    make(map[string]*model.Item, len(m.Items)),
-		children: map[string][]*model.Item{},
-		into:     map[string][]*model.Reference{},
-		parents:  make(map[string]*string, len(m.Modules)),
-		tops:     map[string]*model.Item{},
-		tests:    map[string]bool{},
-		shapes:   map[string]bool{},
+		items:     make(map[string]*model.Item, len(m.Items)),
+		children:  map[string][]*model.Item{},
+		into:      map[string][]*model.Reference{},
+		parents:   make(map[string]*string, len(m.Modules)),
+		tops:      map[string]*model.Item{},
+		tests:     map[string]bool{},
+		shapes:    map[string]bool{},
+		languages: map[string]string{},
 	}
-	for i := range m.Items {
-		item := &m.Items[i]
+	f.all = m.ItemList()
+	for _, item := range f.all {
 		if _, ok := f.items[item.Key]; !ok {
 			f.itemOrder = append(f.itemOrder, item.Key)
 		}
 		f.items[item.Key] = item
 	}
-	for i := range m.Items {
-		item := &m.Items[i]
+	for _, item := range f.all {
 		if item.Parent == nil {
 			continue
 		}
 		f.children[*item.Parent] = append(f.children[*item.Parent], item)
 	}
+	projects := map[string]string{}
+	for _, project := range m.Projects {
+		projects[project.Config] = project.Language
+	}
 	for i := range m.Modules {
 		f.parents[m.Modules[i].ID] = m.Modules[i].Parent
+		if language := projects[m.Modules[i].Project]; language != "" {
+			f.languages[m.Modules[i].ID] = language
+		}
+		if f.languages[m.Modules[i].ID] == "rust" {
+			// The Rust frontend leaves out tests itself — the crate's tests/, benches and examples, and cfg(test)
+			// code — so a module that is only named tests, `src/tests/`, is the crate's own code.
+			for _, file := range m.Modules[i].Files {
+				f.tests[file] = false
+			}
+		}
 	}
-	for i := range m.References {
-		reference := &m.References[i]
+	for _, reference := range m.ReferenceList() {
 		if f.isTest(reference.File) {
 			continue
 		}
@@ -141,6 +158,9 @@ func (f *facts) parentOf(module string) (string, bool) {
 	}
 	return *parent, true
 }
+
+// languageOf is the language of a module's project: "kotlin", "swift", "rust", "go", "python"; "" for TypeScript.
+func (f *facts) languageOf(module string) string { return f.languages[module] }
 
 func (f *facts) isTest(file string) bool {
 	value, ok := f.tests[file]

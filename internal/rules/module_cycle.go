@@ -26,7 +26,8 @@ type link struct {
 func (l *link) weight() int { return max(1, l.references.len()) }
 
 // moduleCycle is `module-cycle`: modules that import each other at load time. Type imports are erased and do not
-// count; a cycle closed only by lazy imports — dynamic `import()` or names used only inside functions — is a warning.
+// count; a cycle closed only by lazy imports — dynamic `import()` or names used only inside functions — is a warning,
+// except in Go, whose compiler rejects any cycle.
 func moduleCycle(c *context) []Finding {
 	m, facts := c.model, c.facts
 	reexports := graph.NewEdges()
@@ -87,7 +88,9 @@ func moduleCycle(c *context) []Finding {
 				break
 			}
 		}
-		lazy := edge.Kind == "dynamic" || (!edge.Reexport && len(uses) > 0 && allInFunction)
+		// The go command rejects every import cycle, so in Go none is lazy.
+		lazy := facts.languageOf(edge.From) != "go" &&
+			(edge.Kind == "dynamic" || (!edge.Reexport && len(uses) > 0 && allInFunction))
 		id := edge.From + "\x00" + edge.To
 		l, ok := links[id]
 		if !ok {

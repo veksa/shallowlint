@@ -45,9 +45,7 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 			if len(findings) == 0 {
 				t.Fatal("no findings")
 			}
-			if got, want := report.FormatFindings(findings), expected[string(rule)+" > fires where it should, with a stable message"]; got != want {
-				t.Errorf("text differs from the snapshot:\n%s\nwant:\n%s", got, want)
-			}
+			matches(t, expected, string(rule)+" > fires where it should, with a stable message", report.FormatFindings(findings))
 			if clean := checkBuilt(t, string(rule)+"/clean"); len(clean) != 0 {
 				t.Errorf("clean fixture has findings: %+v", clean)
 			}

@@ -43,19 +43,7 @@ func TestFrontendRulesFireAndStayQuiet(t *testing.T) {
 				if len(findings) == 0 {
 					t.Fatal("no findings")
 				}
-				got := report.FormatFindings(findings)
-				name := d.Language + " " + string(rule) + " > fires where it should, with a stable message"
-				want, ok := expected[name]
-				if !ok && os.Getenv("SHALLOWLINT_UPDATE") != "" {
-					record(t, name, got)
-					want, ok = got, true
-				}
-				if !ok {
-					t.Fatalf("no snapshot (record it with SHALLOWLINT_UPDATE=1); the text is:\n%s", got)
-				}
-				if got != want {
-					t.Errorf("text differs from the snapshot:\n%s\nwant:\n%s", got, want)
-				}
+				matches(t, expected, d.Language+" "+string(rule)+" > fires where it should, with a stable message", report.FormatFindings(findings))
 				if clean := frontendFindings(t, d, rule, "clean"); len(clean) != 0 {
 					t.Errorf("clean fixture has findings: %+v", clean)
 				}
@@ -64,7 +52,7 @@ func TestFrontendRulesFireAndStayQuiet(t *testing.T) {
 	}
 }
 
-// record appends a missing entry to testdata/rules.snap.
+// record writes an entry of testdata/rules.snap: it replaces the entry of that name, or appends a missing one.
 func record(t *testing.T, name, text string) {
 	t.Helper()
 	file := filepath.Join("testdata", "rules.snap")
@@ -73,8 +61,33 @@ func record(t *testing.T, name, text string) {
 		t.Fatal(err)
 	}
 	escaped := strings.NewReplacer("\\", "\\\\", "`", "\\`").Replace(text)
-	entry := "\nexports[`" + name + " 1`] = `\n\"" + escaped + "\"\n`;\n"
-	if err := os.WriteFile(file, append(data, entry...), 0o666); err != nil {
+	entry := "exports[`" + name + " 1`] = `\n\"" + escaped + "\"\n`;\n"
+	head := "exports[`" + name + " 1`] = `\n"
+	content := string(data)
+	if start := strings.Index(content, head); start >= 0 {
+		end := strings.Index(content[start:], "\"\n`;\n")
+		content = content[:start] + entry + content[start+end+len("\"\n`;\n"):]
+	} else {
+		content += "\n" + entry
+	}
+	if err := os.WriteFile(file, []byte(content), 0o666); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// matches compares a finding text with its snapshot; SHALLOWLINT_UPDATE=1 records the text instead.
+func matches(t *testing.T, expected map[string]string, name, got string) {
+	t.Helper()
+	want, ok := expected[name]
+	if (!ok || got != want) && os.Getenv("SHALLOWLINT_UPDATE") != "" {
+		record(t, name, got)
+		expected[name] = got
+		return
+	}
+	if !ok {
+		t.Fatalf("no snapshot (record it with SHALLOWLINT_UPDATE=1); the text is:\n%s", got)
+	}
+	if got != want {
+		t.Errorf("text differs from the snapshot (record it with SHALLOWLINT_UPDATE=1):\n%s\nwant:\n%s", got, want)
 	}
 }

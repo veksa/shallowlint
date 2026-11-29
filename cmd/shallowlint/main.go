@@ -359,7 +359,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	if len(workspace.Projects) > 0 {
 		result = build.Load(workspace, version, cache)
 	} else {
-		result = build.Cached{FromCache: true, Model: &model.Model{
+		result = build.Cached{Model: &model.Model{
 			Version: version, Root: workspace.Root, Projects: []model.ProjectSummary{}, Modules: []model.Module{},
 			Items: []model.Item{}, References: []model.Reference{}, Imports: []model.ImportEdge{},
 			Generated: model.Ordered{}, UnresolvedImports: []string{}, Diagnostics: slices.Clone(workspace.Diagnostics),
@@ -368,7 +368,11 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 			result.Model.Diagnostics = []string{}
 		}
 	}
-	notes := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
+	notes, fresh := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
+	if len(workspace.Projects) == 0 {
+		// With no TypeScript, the model comes from the cache only when every frontend's output did.
+		result.FromCache = !fresh
+	}
 	return loaded{Cached: result, Notes: notes}
 }
 
@@ -418,7 +422,11 @@ func generatedReason(workspace *discover.Workspace, cfg config.Config) func(stri
 func describeModel(m *model.Model, seconds float64, fromCache bool, resolved int) string {
 	var lines []string
 	source := "from cache"
-	if !fromCache {
+	switch {
+	case !fromCache && m.Backend == "":
+		// No TypeScript: the other languages' frontends read the code.
+		source = "read afresh"
+	case !fromCache:
 		word := "files"
 		if resolved == 1 {
 			word = "file"

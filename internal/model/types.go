@@ -5,6 +5,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"slices"
 	"strings"
 )
 
@@ -95,6 +96,13 @@ type Reference struct {
 	JSX         bool       `json:"jsx"`
 	HandedOver  bool       `json:"handedOver"`
 	Platforms   []Platform `json:"platforms"`
+	// Owned: the access lands on a value the function owns outright — one it built itself (a Go composite
+	// literal) or holds by value (a Rust binding or parameter that is not a reference). Changing it is building
+	// the value, whatever its type. TypeScript sets none: a local there may alias anyone's object.
+	Owned bool `json:"owned,omitempty"`
+	// Subclass: the access comes from a subclass of the class that declares the field, as Kotlin's `protected`
+	// allows; a Python subclass reaching an inherited field.
+	Subclass bool `json:"subclass,omitempty"`
 }
 
 type ImportEdge struct {
@@ -134,6 +142,42 @@ type Model struct {
 	// UnresolvedImports are imports no platform could resolve, as `file: specifier`.
 	UnresolvedImports []string `json:"unresolvedImports"`
 	Diagnostics       []string `json:"diagnostics"`
+}
+
+// Merge adds part's records after the model's own and keeps the modules in order by compare.
+func (m *Model) Merge(part Model, compare func(a, b Module) int) {
+	m.Projects = append(m.Projects, part.Projects...)
+	m.Modules = append(m.Modules, part.Modules...)
+	slices.SortStableFunc(m.Modules, compare)
+	m.Items = append(m.Items, part.Items...)
+	m.References = append(m.References, part.References...)
+	m.Imports = append(m.Imports, part.Imports...)
+	m.Generated = append(m.Generated, part.Generated...)
+	m.UnresolvedImports = append(m.UnresolvedImports, part.UnresolvedImports...)
+	m.Diagnostics = append(m.Diagnostics, part.Diagnostics...)
+}
+
+// Note adds a diagnostic.
+func (m *Model) Note(diagnostic string) {
+	m.Diagnostics = append(m.Diagnostics, diagnostic)
+}
+
+// ItemList is the items, in model order, as pointers into the model: for indexes that must not copy them.
+func (m *Model) ItemList() []*Item {
+	list := make([]*Item, len(m.Items))
+	for i := range m.Items {
+		list[i] = &m.Items[i]
+	}
+	return list
+}
+
+// ReferenceList is the references, in model order, as pointers into the model: for indexes that must not copy them.
+func (m *Model) ReferenceList() []*Reference {
+	list := make([]*Reference, len(m.References))
+	for i := range m.References {
+		list[i] = &m.References[i]
+	}
+	return list
 }
 
 // Pair is one entry of an Ordered object.
