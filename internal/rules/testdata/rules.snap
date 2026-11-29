@@ -1,7 +1,15 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`field-leak > fires where it should, with a stable message 1`] = `
-"error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
+"error[field-leak]: MailChannel.name is read outside src/mail/channel: 2 places in 2 modules
+  --> src/mail/channel.ts:2:21
+   = note: digestChannel reads it at src/jobs/digest.ts:4:18
+   = note: label reads it at src/mail/label.ts:4:25
+   = note: still kept inside: sent
+   = help: ask MailChannel for what the callers need instead of handing out name
+   = key: field-leak:src/mail/channel.ts#MailChannel.name
+
+error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
   --> src/queue/ring.ts:2:3
    = note: show reads it at src/report.ts:4:16
    = note: drain reads it at src/sched/policy.ts:4:23
@@ -16,7 +24,7 @@ error[field-leak]: State.count is changed outside src/state: 1 place in 1 module
    = help: give src/state an operation that makes the change, and keep count inside
    = key: field-leak:src/state/types.ts#State.count
 
-shallowlint: 2 errors, 0 warnings
+shallowlint: 3 errors, 0 warnings
 "
 `;
 

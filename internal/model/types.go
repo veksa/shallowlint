@@ -73,6 +73,8 @@ type Item struct {
 	ConstructorLogic bool     `json:"constructorLogic"`
 	Constant         bool     `json:"constant"`
 	Extends          *string  `json:"extends"`
+	// Abstract is a class or a class member declared `abstract`.
+	Abstract bool `json:"abstract,omitempty"`
 }
 
 type Reference struct {

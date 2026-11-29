@@ -13,9 +13,9 @@ const maxPlaces = 8
 
 // fieldLeak is `field-leak`: state that belongs to one module is changed — or, for objects that guard invariants,
 // read — from others. A write from outside is always a leak — except filling in a data shape, interface or type held
-// in a local variable, which is building the value. A read is one when the owner is a class with behaviour and the
-// field is read in several places across several modules: the field has become part of the interface without being
-// designed as one.
+// in a local variable, which is building the value. A read is one when the owner is a class with behaviour (not a
+// fully abstract class, which is read like an interface) and the field is read in several places across several
+// modules: the field has become part of the interface without being designed as one.
 func fieldLeak(c *context) []Finding {
 	facts := c.facts
 	settings := c.config.Rules.FieldLeak
@@ -34,6 +34,7 @@ func fieldLeak(c *context) []Finding {
 			continue
 		}
 		shape := facts.isDataShape(owner)
+		contract := facts.isAbstractContract(owner)
 		// A data shape is shared by the files of its folder; an object's state by its own module.
 		scope := field.Module
 		if shape {
@@ -52,7 +53,7 @@ func fieldLeak(c *context) []Finding {
 		}
 
 		// Filling in a plain object the function itself holds is building it, not reaching into someone's state.
-		built := shape || owner.Kind == "interface" || owner.Kind == "type"
+		built := shape || contract || owner.Kind == "interface" || owner.Kind == "type"
 		var writes []*model.Reference
 		for _, reference := range outside {
 			if (reference.Access == "write" || reference.Access == "mutate") && !(built && reference.OnLocal) {
@@ -66,6 +67,8 @@ func fieldLeak(c *context) []Finding {
 		readsCount := settings.Reads &&
 			owner.Kind == "class" &&
 			!shape &&
+			// A fully abstract class is read like an interface: its fields are the designed contract.
+			!contract &&
 			// An error's fields are what it is thrown to tell; a `$` field is a stream made to be subscribed to.
 			!strings.HasSuffix(extends, "Error") && !strings.HasSuffix(extends, "Exception") &&
 			!strings.HasSuffix(field.Name, "$") &&

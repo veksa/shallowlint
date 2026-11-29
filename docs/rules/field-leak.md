@@ -27,6 +27,8 @@ A module's state is changed, or an object's internals are read, from other modul
     `.stories`, `.testing` files.
   - Classes decorated as entities, DTOs or GraphQL types.
   - Reads of interfaces and other data shapes.
+  - Reads through a fully abstract class (only abstract members — the NestJS interface-token idiom), like reads of an
+    interface.
   - Reads of the fields of a class that extends `…Error` or `…Exception` (`error.status`, `error.code`): they are
     what the error is thrown to tell. Writes to them still count.
   - Reads of a field whose name ends in `$` (`cache.connect$`): an observable stream made to be subscribed to.

@@ -157,6 +157,20 @@ func (f *facts) isDataShape(item *model.Item) bool {
 	return value
 }
 
+// isAbstractContract: an abstract class whose members are all abstract — the NestJS idiom for an interface that can
+// serve as an injection token. It describes a contract like an interface does, and holds no state or behaviour.
+func (f *facts) isAbstractContract(item *model.Item) bool {
+	if item.Kind != "class" || !item.Abstract || item.ConstructorLogic {
+		return false
+	}
+	for _, member := range f.children[item.Key] {
+		if !member.Abstract || member.Visibility == "private" || member.Visibility == "#private" {
+			return false
+		}
+	}
+	return true
+}
+
 func hasDataDecorator(item *model.Item) bool {
 	for _, name := range item.Decorators {
 		if dataDecorators[name] {

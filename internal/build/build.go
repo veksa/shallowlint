@@ -423,7 +423,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 				Key: k, Name: item.Name, Kind: item.Kind, Module: entry.module, File: file, Line: line, Column: column,
 				Parent: parent, Exported: item.Exported, Visibility: item.Visibility, Static: item.Static,
 				Readonly: item.Readonly, Decorators: decorators, ConstructorLogic: item.ConstructorLogic,
-				Constant: item.Constant, Extends: item.Extends,
+				Constant: item.Constant, Extends: item.Extends, Abstract: item.Abstract,
 			}
 			if item.Forward >= 0 {
 				if _, ok := forwards[k]; !ok {

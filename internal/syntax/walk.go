@@ -156,6 +156,7 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 		item.Decorators = decoratorNames(node)
 		item.ConstructorLogic = hasConstructorLogic(node)
 		item.Extends = superName(node)
+		item.Abstract = modifierFlags(node)&ast.ModifierFlagsAbstract != 0
 		w.addItem(item, -1)
 		w.classBody(node, position, isExported)
 	case ast.KindInterfaceDeclaration:
@@ -264,6 +265,7 @@ func (w *walker) classBody(class *ast.Node, classPosition int, exported bool) {
 			flags := modifierFlags(member)
 			item.Static = flags&ast.ModifierFlagsStatic != 0
 			item.Readonly = flags&ast.ModifierFlagsReadonly != 0
+			item.Abstract = flags&ast.ModifierFlagsAbstract != 0
 			item.Decorators = decoratorNames(member)
 			return item
 		}

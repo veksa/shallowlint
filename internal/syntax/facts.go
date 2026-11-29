@@ -66,6 +66,7 @@ type ItemFact struct {
 	ConstructorLogic bool    `json:"constructorLogic"`
 	Constant         bool    `json:"constant"`
 	Extends          *string `json:"extends"`
+	Abstract         bool    `json:"abstract,omitempty"`
 }
 
 type FileFacts struct {

@@ -3,11 +3,13 @@ package main
 import (
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
 
-// copyLeaks copies the fixture with two field leaks: `RunQueue.items` (3 places) and `State.count` (1).
+// copyLeaks copies the fixture with three field leaks: `MailChannel.name` (2 places), `RunQueue.items` (3) and
+// `State.count` (1).
 func copyLeaks(t *testing.T) string { return copyFixture(t, "rules/field-leak/fires") }
 
 func check(argv ...string) outcome { return runCLI(append(argv, "--no-cache")...) }
@@ -23,15 +25,16 @@ func TestBaselineRecordsThenFailsOnlyOnNewAndWorse(t *testing.T) {
 	equal(t, "baseline", decode(t, readFile(t, file)), map[string]any{
 		"shallowlint": float64(1),
 		"findings": map[string]any{
-			"field-leak:src/queue/ring.ts#RunQueue.items": float64(3),
-			"field-leak:src/state/types.ts#State.count":   float64(1),
+			"field-leak:src/mail/channel.ts#MailChannel.name": float64(2),
+			"field-leak:src/queue/ring.ts#RunQueue.items":     float64(3),
+			"field-leak:src/state/types.ts#State.count":       float64(1),
 		},
 	})
 
 	known := check(folder)
 	equal(t, "known code", known.code, 0)
-	equal(t, "known out", known.out, "2 findings no worse than the baseline (--all lists them)\n\nshallowlint: 2 errors (0 new), 0 warnings\n")
-	if out := check(folder, "--all").out; !strings.HasPrefix(out, "error[field-leak]: RunQueue.items") {
+	equal(t, "known out", known.out, "3 findings no worse than the baseline (--all lists them)\n\nshallowlint: 3 errors (0 new), 0 warnings\n")
+	if out := check(folder, "--all").out; !strings.HasPrefix(out, "error[field-leak]: MailChannel.name") {
 		t.Errorf("--all:\n%s", out)
 	}
 
@@ -39,7 +42,7 @@ func TestBaselineRecordsThenFailsOnlyOnNewAndWorse(t *testing.T) {
 	worse := check(folder)
 	equal(t, "worse code", worse.code, 1)
 	if !strings.Contains(worse.out, "= note: worse than the baseline: 3 → 4") ||
-		!strings.Contains(worse.out, "shallowlint: 2 errors (0 new, 1 worse), 0 warnings") {
+		!strings.Contains(worse.out, "shallowlint: 3 errors (0 new, 1 worse), 0 warnings") {
 		t.Errorf("worse:\n%s", worse.out)
 	}
 	removeFile(t, filepath.Join(folder, "src/extra.ts"))
@@ -60,7 +63,10 @@ func TestBaselineRecordsThenFailsOnlyOnNewAndWorse(t *testing.T) {
 	for key := range findings {
 		keys = append(keys, key)
 	}
-	equal(t, "shrunk keys", keys, []string{"field-leak:src/queue/ring.ts#RunQueue.items"})
+	slices.Sort(keys)
+	equal(t, "shrunk keys", keys, []string{
+		"field-leak:src/mail/channel.ts#MailChannel.name", "field-leak:src/queue/ring.ts#RunQueue.items",
+	})
 }
 
 func TestBrokenBaselineAndClashingOptionsAreRefused(t *testing.T) {
@@ -104,6 +110,7 @@ func TestSarifBaselineStatesAndGithubAnnotationsForNewFindingsOnly(t *testing.T)
 		states = append(states, [2]any{field(result, "partialFingerprints", "shallowlintKey"), field(result, "baselineState")})
 	}
 	equal(t, "sarif", states, [][2]any{
+		{"field-leak:src/mail/channel.ts#MailChannel.name", "unchanged"},
 		{"field-leak:src/queue/ring.ts#RunQueue.items", "updated"},
 		{"field-leak:src/state/types.ts#State.count", "unchanged"},
 	})
@@ -113,7 +120,7 @@ func TestSarifBaselineStatesAndGithubAnnotationsForNewFindingsOnly(t *testing.T)
 	if len(github) < 2 || !annotation.MatchString(github[0]) {
 		t.Fatalf("github:\n%s", strings.Join(github, "\n"))
 	}
-	equal(t, "github summary", github[1], "shallowlint: 2 errors (0 new, 1 worse), 0 warnings")
+	equal(t, "github summary", github[1], "shallowlint: 3 errors (0 new, 1 worse), 0 warnings")
 
 	json := decode(t, check(folder, "--json").out)
 	equal(t, "json baseline", field(json, "baseline"), ".shallowlint-baseline.json")
@@ -121,5 +128,5 @@ func TestSarifBaselineStatesAndGithubAnnotationsForNewFindingsOnly(t *testing.T)
 	for _, judged := range field(json, "findings").([]any) {
 		statuses = append(statuses, field(judged, "status"))
 	}
-	equal(t, "json statuses", statuses, []any{"worse", "known"})
+	equal(t, "json statuses", statuses, []any{"known", "worse", "known"})
 }
