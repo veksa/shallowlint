@@ -153,6 +153,63 @@ jobs:
           npm pack --dry-run ./dist/npm/swift-darwin-arm64
           npm pack --dry-run ./dist/npm/swift-darwin-x64
 
+  rust:
+    name: rust frontend (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            shim/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: rustup show active-toolchain && cargo --version
+      - run: cargo fmt --check && cargo clippy --all-targets --locked -- -D warnings
+        if: runner.os == 'Linux'
+        working-directory: rust
+      # The golden models under test/fixtures/rust, then the release binary.
+      - run: cargo test --locked
+        working-directory: rust
+      - run: cargo build --release --locked
+        working-directory: rust
+      - run: go build -o dist/ ./cmd/shallowlint
+      # Rust through the CLI, as a user gets it: the model, and a fixture that must fire.
+      - name: The CLI runs the binary
+        run: |
+          SHALLOWLINT_RUST="$PWD/rust/target/release/shallowlint-rust$([[ "$RUNNER_OS" == Windows ]] && echo .exe)"
+          export SHALLOWLINT_RUST
+          dist/shallowlint model test/fixtures/rust/model --no-cache | tee model.txt
+          grep -q 'crates/core/Cargo.toml' model.txt
+          if dist/shallowlint check test/fixtures/rust/field-leak/fires --no-cache; then exit 1; fi
+          dist/shallowlint check test/fixtures/rust/field-leak/clean --no-cache
+      # What shallowlint finds once npm has installed the meta package and this platform's binary.
+      - name: The installed binary is found
+        run: |
+          platform="$(node -p 'process.platform + "-" + process.arch')"
+          exe="$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
+          mkdir -p "dist/rust/$platform"
+          cp "rust/target/release/shallowlint-rust$exe" "dist/rust/$platform/"
+          node scripts/npm-packages.mjs rust
+          mkdir -p node_modules/@veksa
+          cp -r dist/npm/rust node_modules/@veksa/shallowlint-rust
+          cp -r "dist/npm/rust-$platform" "node_modules/@veksa/shallowlint-rust-$platform"
+          dist/shallowlint model test/fixtures/rust/model --no-cache | grep -q 'crates/core/Cargo.toml'
+          rm -r node_modules
+          npm pack --dry-run ./dist/npm/rust
+          npm pack --dry-run "./dist/npm/rust-$platform"
+
   action:
     name: action
     runs-on: ubuntu-latest
