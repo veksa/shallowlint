@@ -1,0 +1,593 @@
+// Package semantic answers what a name means, on the TypeScript 7 compiler: one program per project and platform,
+// positions looked up in a per-file table of identifiers and string literals, then resolved by the checker. It ports
+// src/semantic/strada; positions in and out are UTF-16 offsets, as the facts have them.
+package semantic
+
+import (
+	"context"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"sync"
+	"unicode/utf8"
+
+	"github.com/microsoft/typescript-go/shim/ast"
+	"github.com/microsoft/typescript-go/shim/bundled"
+	"github.com/microsoft/typescript-go/shim/checker"
+	"github.com/microsoft/typescript-go/shim/collections"
+	"github.com/microsoft/typescript-go/shim/compiler"
+	"github.com/microsoft/typescript-go/shim/core"
+	"github.com/microsoft/typescript-go/shim/module"
+	"github.com/microsoft/typescript-go/shim/scanner"
+	"github.com/microsoft/typescript-go/shim/tsoptions"
+	"github.com/microsoft/typescript-go/shim/tspath"
+	"github.com/microsoft/typescript-go/shim/vfs"
+	"github.com/microsoft/typescript-go/shim/vfs/cachedvfs"
+	"github.com/microsoft/typescript-go/shim/vfs/osvfs"
+
+	"github.com/veksa/shallowlint/internal/discover"
+)
+
+// Name is the backend's name in the model.
+var Name = "typescript " + core.Version()
+
+// DeclKey names a declaration: the file relative to the root and the UTF-16 start of its name, "src/queue.ts:120".
+type DeclKey = string
+
+// ModuleTarget is where an import specifier leads: kind "file" (File set), "package" (Name set), "declaration",
+// "asset" or "unresolved".
+type ModuleTarget struct {
+	Kind string `json:"kind"`
+	File string `json:"file,omitempty"`
+	Name string `json:"name,omitempty"`
+}
+
+// Import is a specifier written in a file and the UTF-16 start of its string literal.
+type Import struct {
+	Specifier string
+	Position  int
+}
+
+var (
+	declarationPattern = regexp.MustCompile(`\.d\.[cm]?ts$|\.d\.[^/]+\.ts$`)
+	scriptExtension    = regexp.MustCompile(`(?i)^(?:[cm]?[jt]sx?|json)$`)
+	moduleSyntax       = regexp.MustCompile(`(?m)^[ \t]*(?:import[ \t]*[\w{*"']|export\b)`)
+	augmentation       = regexp.MustCompile(`\bdeclare\s+(?:global|module)\b`)
+)
+
+// DeclaresGlobals tells whether a file can declare names every program sees: a declaration file, a script, a
+// declare global or declare module augmentation. text == nil is unknown: yes.
+func DeclaresGlobals(file string, text *string) bool {
+	return declarationPattern.MatchString(file) || text == nil || !moduleSyntax.MatchString(*text) || augmentation.MatchString(*text)
+}
+
+// isAsset: a specifier that ends in an extension the compiler does not load, ./logo.svg.
+func isAsset(specifier string) bool {
+	dot := strings.LastIndexByte(specifier, '.')
+	if dot < 0 || dot == len(specifier)-1 {
+		return false
+	}
+	for _, c := range specifier[dot+1:] {
+		if !(c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9') {
+			return false
+		}
+	}
+	return !scriptExtension.MatchString(specifier[dot+1:])
+}
+
+func packageName(specifier string) string {
+	if strings.HasPrefix(specifier, ".") || strings.HasPrefix(specifier, "/") || strings.HasPrefix(specifier, "#") {
+		return ""
+	}
+	parts := strings.SplitN(specifier, "/", 3)
+	if parts[0] == "" {
+		return ""
+	}
+	if strings.HasPrefix(parts[0], "@") && len(parts) > 1 && parts[1] != "" {
+		return parts[0] + "/" + parts[1]
+	}
+	return parts[0]
+}
+
+// Workspace is one model build: what the programs of a repository share — parsed files, the disk.
+type Workspace struct {
+	root     string
+	fs       vfs.FS
+	globals  map[string]bool
+	cwd      string
+	extended *extendedCache
+
+	mu          sync.Mutex
+	sourceFiles map[ast.SourceFileParseOptions]*ast.SourceFile
+	realpaths   map[string]*string
+	units       map[string]*positions
+}
+
+// OpenWorkspace opens a workspace over root. globals: the files, relative to root, that may declare global names.
+// texts: file texts already read, by path relative to root.
+func OpenWorkspace(root string, packages []discover.PackageFolder, globals map[string]bool, texts map[string]string) *Workspace {
+	cwd, _ := os.Getwd()
+	fs := bundled.WrapFS(cachedvfs.From(newOverlay(osvfs.FS(), root, packages, texts)))
+	return &Workspace{
+		root:        root,
+		fs:          fs,
+		globals:     globals,
+		cwd:         tspath.NormalizePath(cwd),
+		extended:    &extendedCache{entries: map[tspath.Path]*tsoptions.ExtendedConfigCacheEntry{}},
+		sourceFiles: map[ast.SourceFileParseOptions]*ast.SourceFile{},
+		realpaths:   map[string]*string{},
+		units:       map[string]*positions{},
+	}
+}
+
+// Close lets go of everything the workspace holds.
+func (w *Workspace) Close() {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.sourceFiles = nil
+	w.realpaths = nil
+	w.units = nil
+}
+
+type extendedCache struct {
+	mu      sync.Mutex
+	entries map[tspath.Path]*tsoptions.ExtendedConfigCacheEntry
+}
+
+func (c *extendedCache) GetExtendedConfig(fileName string, p tspath.Path, stack []tspath.Path, host tsoptions.ParseConfigHost) *tsoptions.ExtendedConfigCacheEntry {
+	c.mu.Lock()
+	entry, ok := c.entries[p]
+	c.mu.Unlock()
+	if ok {
+		return entry
+	}
+	entry = tsoptions.ParseExtendedConfig(fileName, p, stack, host, c)
+	c.mu.Lock()
+	c.entries[p] = entry
+	c.mu.Unlock()
+	return entry
+}
+
+// host shares parsed source files between the programs of a workspace, as the language service's registry does.
+type host struct {
+	compiler.CompilerHost
+	workspace *Workspace
+}
+
+func (h *host) GetSourceFile(opts ast.SourceFileParseOptions) *ast.SourceFile {
+	w := h.workspace
+	w.mu.Lock()
+	shared, ok := w.sourceFiles[opts]
+	w.mu.Unlock()
+	if ok {
+		return shared
+	}
+	file := h.CompilerHost.GetSourceFile(opts)
+	if file != nil {
+		w.mu.Lock()
+		if existing, ok := w.sourceFiles[opts]; ok {
+			file = existing
+		} else {
+			w.sourceFiles[opts] = file
+		}
+		w.mu.Unlock()
+	}
+	return file
+}
+
+// platformOptions: Metro resolves .ios.ts, then .native.ts, then .ts; the web build .web.ts, then .ts. TypeScript 7
+// has no baseUrl: a "*" path from it stands in, tried before node_modules as baseUrl was.
+func platformOptions(options *core.CompilerOptions, platform discover.Platform) *core.CompilerOptions {
+	result := options.Clone()
+	result.NoEmit = core.TSTrue
+	result.SkipLibCheck = core.TSTrue
+	result.Incremental = core.TSUnknown
+	result.TsBuildInfoFile = ""
+	result.Composite = core.TSUnknown
+	if platform != "" {
+		if platform == "web" {
+			result.ModuleSuffixes = []string{".web", ""}
+		} else {
+			result.ModuleSuffixes = []string{"." + string(platform), ".native", ""}
+		}
+		conditions := slices.Clone(options.CustomConditions)
+		if !slices.Contains(conditions, "react-native") {
+			conditions = append(conditions, "react-native")
+		}
+		result.CustomConditions = conditions
+	}
+	if options.BaseUrl != "" {
+		paths := &collections.OrderedMap[string, []string]{}
+		if options.Paths != nil {
+			for key, value := range options.Paths.Entries() {
+				paths.Set(key, value)
+			}
+		}
+		if !paths.Has("*") {
+			paths.Set("*", []string{"./*"})
+		}
+		result.Paths = paths
+		result.PathsBasePath = options.BaseUrl
+	}
+	return result
+}
+
+// OpenProject builds the program of a project on a platform. files: the files, relative to the root, that will be
+// asked about; the program takes them and every program file that declares global names.
+func (w *Workspace) OpenProject(project *discover.Project, platform discover.Platform, files []string) *Project {
+	options := platformOptions(project.Options(), platform)
+	roots := make([]string, 0, len(files))
+	seen := map[string]bool{}
+	for _, file := range files {
+		name := w.root + "/" + file
+		if !seen[name] {
+			seen[name] = true
+			roots = append(roots, name)
+		}
+	}
+	for _, fileName := range project.ProgramFiles {
+		if seen[fileName] {
+			continue
+		}
+		if declarationPattern.MatchString(fileName) || w.globals[discover.RelativeTo(w.root, fileName)] {
+			seen[fileName] = true
+			roots = append(roots, fileName)
+		}
+	}
+	config := project.Parsed.WithFileNames(roots)
+	config.SetCompilerOptions(options)
+	base := compiler.NewCompilerHost(w.cwd, w.fs, bundled.LibPath(), w.extended, nil, nil)
+	h := &host{CompilerHost: base, workspace: w}
+	program := compiler.NewProgram(compiler.ProgramOptions{Host: h, Config: config, UseSourceOfProjectReference: true})
+	c, done := program.GetTypeChecker(context.Background())
+	return &Project{workspace: w, program: program, checker: c, done: done, options: options, host: h}
+}
+
+// Project is the program of one project on one platform.
+type Project struct {
+	workspace *Workspace
+	program   *compiler.Program
+	checker   *checker.Checker
+	done      func()
+	options   *core.CompilerOptions
+	host      *host
+	resolver  *module.Resolver
+
+	lastFile  string
+	lastTable map[int]*ast.Node
+}
+
+// Close lets go of the program.
+func (p *Project) Close() {
+	if p.done != nil {
+		p.done()
+	}
+	p.program, p.checker, p.done, p.resolver, p.lastTable = nil, nil, nil, nil, nil
+}
+
+func (p *Project) sourceFile(file string) *ast.SourceFile {
+	return p.program.GetSourceFile(p.workspace.root + "/" + file)
+}
+
+// positions converts between UTF-8 byte offsets and UTF-16 offsets of one text.
+type positions struct {
+	// At the end of each non-ASCII rune: its byte offset and its UTF-16 offset.
+	bytes, units []int
+}
+
+func newPositions(text string) *positions {
+	p := &positions{}
+	unit := 0
+	for i, r := range text {
+		size := utf8.RuneLen(r)
+		if r < utf8.RuneSelf {
+			unit++
+			continue
+		}
+		if size < 0 {
+			size = 1
+		}
+		if r > 0xFFFF {
+			unit += 2
+		} else {
+			unit++
+		}
+		p.bytes = append(p.bytes, i+size)
+		p.units = append(p.units, unit)
+	}
+	return p
+}
+
+func (p *positions) toUnits(b int) int {
+	if len(p.bytes) == 0 {
+		return b
+	}
+	i, found := slices.BinarySearch(p.bytes, b)
+	if !found {
+		i--
+	}
+	if i < 0 {
+		return b
+	}
+	return b - p.bytes[i] + p.units[i]
+}
+
+func (w *Workspace) positionsOf(file *ast.SourceFile) *positions {
+	name := file.FileName()
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	known, ok := w.units[name]
+	if !ok {
+		known = newPositions(file.Text())
+		w.units[name] = known
+	}
+	return known
+}
+
+func (p *Project) table(file string) map[int]*ast.Node {
+	if p.lastTable != nil && p.lastFile == file {
+		return p.lastTable
+	}
+	sourceFile := p.sourceFile(file)
+	if sourceFile == nil {
+		return nil
+	}
+	units := p.workspace.positionsOf(sourceFile)
+	table := map[int]*ast.Node{}
+	var visit func(node *ast.Node) bool
+	visit = func(node *ast.Node) bool {
+		if node.Kind == ast.KindIdentifier || node.Kind == ast.KindPrivateIdentifier || ast.IsStringLiteralLike(node) {
+			table[units.toUnits(scanner.GetTokenPosOfNode(node, sourceFile, false))] = node
+		}
+		node.ForEachChild(visit)
+		return false
+	}
+	sourceFile.AsNode().ForEachChild(visit)
+	p.lastFile, p.lastTable = file, table
+	return table
+}
+
+// repositoryFile is the file relative to the root, or "" outside it or in node_modules.
+func (p *Project) repositoryFile(fileName string) string {
+	w := p.workspace
+	w.mu.Lock()
+	known, ok := w.realpaths[fileName]
+	w.mu.Unlock()
+	if ok {
+		if known == nil {
+			return ""
+		}
+		return *known
+	}
+	real, err := filepath.EvalSymlinks(fileName)
+	if err != nil {
+		real = fileName
+	}
+	relative := discover.RelativeTo(w.root, real)
+	var result *string
+	if !(relative == "" || strings.HasPrefix(relative, "../") || relative == ".." || filepath.IsAbs(relative) || slices.Contains(strings.Split(relative, "/"), "node_modules")) {
+		result = &relative
+	}
+	w.mu.Lock()
+	w.realpaths[fileName] = result
+	w.mu.Unlock()
+	if result == nil {
+		return ""
+	}
+	return *result
+}
+
+func (p *Project) symbolAt(node *ast.Node) *ast.Symbol {
+	parent := node.Parent
+	if parent != nil && ast.IsShorthandPropertyAssignment(parent) && parent.Name() == node {
+		return p.checker.GetShorthandAssignmentValueSymbol(parent)
+	}
+	if parent != nil && ast.IsBindingElement(parent) && parent.Parent != nil && ast.IsObjectBindingPattern(parent.Parent) {
+		element := parent.AsBindingElement()
+		key := element.PropertyName
+		if key == nil && parent.Name() == node {
+			key = node
+		}
+		if key == node && (node.Kind == ast.KindIdentifier || node.Kind == ast.KindPrivateIdentifier) {
+			t := p.checker.GetTypeAtLocation(parent.Parent)
+			if property := p.checker.GetPropertyOfType(t, node.Text()); property != nil {
+				return property
+			}
+			return p.checker.GetSymbolAtLocation(node)
+		}
+	}
+	return p.checker.GetSymbolAtLocation(node)
+}
+
+func (p *Project) keyOf(symbol *ast.Symbol) (key DeclKey) {
+	if symbol == nil {
+		return ""
+	}
+	target := symbol
+	if target.Flags&ast.SymbolFlagsAlias != 0 {
+		target = p.aliased(target)
+		if target == nil {
+			return ""
+		}
+	}
+	declaration := target.ValueDeclaration
+	if declaration == nil && len(target.Declarations) > 0 {
+		declaration = target.Declarations[0]
+	}
+	if declaration == nil {
+		return ""
+	}
+	sourceFile := ast.GetSourceFileOfNode(declaration)
+	if sourceFile == nil {
+		return ""
+	}
+	file := p.repositoryFile(sourceFile.FileName())
+	if file == "" || ast.IsSourceFile(declaration) {
+		return ""
+	}
+	anchor := declaration
+	if name := ast.GetNameOfDeclaration(declaration); name != nil && !ast.IsExportAssignment(declaration) {
+		anchor = name
+	}
+	position := p.workspace.positionsOf(sourceFile).toUnits(scanner.GetTokenPosOfNode(anchor, sourceFile, false))
+	return file + ":" + strconv.Itoa(position)
+}
+
+func (p *Project) aliased(symbol *ast.Symbol) (target *ast.Symbol) {
+	defer func() {
+		if recover() != nil {
+			target = nil
+		}
+	}()
+	return p.checker.GetAliasedSymbol(symbol)
+}
+
+// Resolve gives the declaration each position in file names, after following aliases, or "" for names declared
+// outside the repository or not resolved.
+func (p *Project) Resolve(file string, positions []int) []DeclKey {
+	table := p.table(file)
+	result := make([]DeclKey, len(positions))
+	for i, position := range positions {
+		node := table[position]
+		if node == nil || ast.IsStringLiteralLike(node) {
+			continue
+		}
+		result[i] = p.safeKey(node)
+	}
+	return result
+}
+
+func (p *Project) safeKey(node *ast.Node) (key DeclKey) {
+	defer func() {
+		if recover() != nil {
+			key = ""
+		}
+	}()
+	return p.keyOf(p.symbolAt(node))
+}
+
+func (p *Project) moduleResolver() *module.Resolver {
+	if p.resolver == nil {
+		p.resolver = module.NewResolver(p.host, p.options, "", "", nil)
+	}
+	return p.resolver
+}
+
+func (p *Project) resolveModule(specifier, containingFile string, mode core.ResolutionMode) (resolved string) {
+	defer func() {
+		if recover() != nil {
+			resolved = ""
+		}
+	}()
+	found, _ := p.moduleResolver().ResolveModuleName(specifier, containingFile, mode, nil)
+	if found == nil {
+		return ""
+	}
+	return found.ResolvedFileName
+}
+
+// Dependencies are the repository files whose text can change what file means on this platform, sorted.
+func (p *Project) Dependencies(file string) []string {
+	sourceFile := p.sourceFile(file)
+	if sourceFile == nil {
+		return []string{}
+	}
+	found := map[string]bool{}
+	add := func(fileName string) {
+		if fileName == "" {
+			return
+		}
+		if relative := p.repositoryFile(fileName); relative != "" && relative != file {
+			found[relative] = true
+		}
+	}
+	literals := slices.Clone(sourceFile.Imports())
+	for _, augmentation := range sourceFile.ModuleAugmentations {
+		if ast.IsStringLiteralLike(augmentation) {
+			literals = append(literals, augmentation)
+		}
+	}
+	for _, literal := range literals {
+		mode := p.program.GetModeForUsageLocation(sourceFile, literal)
+		if resolved := p.program.GetResolvedModule(sourceFile, literal.Text(), mode); resolved != nil {
+			add(resolved.ResolvedFileName)
+		} else {
+			add(p.resolveModule(literal.Text(), sourceFile.FileName(), mode))
+		}
+	}
+	for _, reference := range sourceFile.ReferencedFiles {
+		referenced := filepath.Join(filepath.Dir(sourceFile.FileName()), reference.FileName)
+		if in := p.program.GetSourceFile(referenced); in != nil {
+			add(in.FileName())
+		} else {
+			add(referenced)
+		}
+	}
+	result := make([]string, 0, len(found))
+	for relative := range found {
+		result = append(result, relative)
+	}
+	slices.SortFunc(result, codeUnits)
+	return result
+}
+
+// ResolveImports tells where each import specifier written in file leads on this platform.
+func (p *Project) ResolveImports(file string, imports []Import) []ModuleTarget {
+	table := p.table(file)
+	sourceFile := p.sourceFile(file)
+	result := make([]ModuleTarget, len(imports))
+	for i, fact := range imports {
+		node := table[fact.Position]
+		literal := node != nil && ast.IsStringLiteralLike(node)
+		resolved := ""
+		if literal {
+			resolved = p.moduleFileOf(node)
+		}
+		if resolved == "" && sourceFile != nil {
+			var mode core.ResolutionMode
+			if literal {
+				mode = p.program.GetModeForUsageLocation(sourceFile, node)
+			}
+			resolved = p.resolveModule(fact.Specifier, sourceFile.FileName(), mode)
+		}
+		name := packageName(fact.Specifier)
+		switch {
+		case resolved != "":
+			if inRepository := p.repositoryFile(resolved); inRepository != "" && !declarationPattern.MatchString(inRepository) {
+				result[i] = ModuleTarget{Kind: "file", File: inRepository}
+			} else if name != "" {
+				result[i] = ModuleTarget{Kind: "package", Name: name}
+			} else {
+				result[i] = ModuleTarget{Kind: "declaration"}
+			}
+		case isAsset(fact.Specifier):
+			result[i] = ModuleTarget{Kind: "asset"}
+		case name != "":
+			result[i] = ModuleTarget{Kind: "package", Name: name}
+		default:
+			result[i] = ModuleTarget{Kind: "unresolved"}
+		}
+	}
+	return result
+}
+
+func (p *Project) moduleFileOf(node *ast.Node) (fileName string) {
+	defer func() {
+		if recover() != nil {
+			fileName = ""
+		}
+	}()
+	symbol := p.checker.GetSymbolAtLocation(node)
+	if symbol == nil || symbol.ValueDeclaration == nil || !ast.IsSourceFile(symbol.ValueDeclaration) {
+		return ""
+	}
+	return symbol.ValueDeclaration.AsSourceFile().FileName()
+}
+
+func codeUnits(a, b string) int {
+	// The files are ASCII paths nearly always; UTF-8 order equals UTF-16 order below U+10000.
+	return strings.Compare(a, b)
+}

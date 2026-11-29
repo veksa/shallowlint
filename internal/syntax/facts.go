@@ -1,0 +1,93 @@
+// Package syntax reads one file's facts from its syntax tree: which identifiers may name an item, how each one is
+// used, which items the file declares and what it imports. Positions are offsets in UTF-16 code units.
+package syntax
+
+import "sort"
+
+// Import kinds.
+const (
+	ImportValue      = "value"
+	ImportType       = "type"
+	ImportDynamic    = "dynamic"
+	ImportRequire    = "require"
+	ImportSideEffect = "side-effect"
+)
+
+type ImportFact struct {
+	Specifier string `json:"specifier"`
+	Kind      string `json:"kind"`
+	// Reexport marks `export … from`.
+	Reexport bool `json:"reexport"`
+	// Names are the local names of value bindings: used only as types, the import is erased.
+	Names []string `json:"names"`
+	// Bindings are all local names the import binds.
+	Bindings []string `json:"bindings"`
+	// Position is the start of the specifier literal.
+	Position int `json:"position"`
+}
+
+// Access kinds.
+const (
+	AccessRead   = "read"
+	AccessWrite  = "write"
+	AccessMutate = "mutate"
+	AccessCall   = "call"
+	AccessType   = "type"
+)
+
+type ReferenceFact struct {
+	// Via is, for a mutate, the position of the mutating method's name (`set` in `x.store.set(k, v)`), or -1.
+	Via        int    `json:"via"`
+	OnLocal    bool   `json:"onLocal"`
+	JSX        bool   `json:"jsx"`
+	HandedOver bool   `json:"handedOver"`
+	Position   int    `json:"position"`
+	Name       string `json:"name"`
+	Access     string `json:"access"`
+	// From is the position of the enclosing item, or -1 at module level.
+	From        int  `json:"from"`
+	InFunction  bool `json:"inFunction"`
+	InDecorator bool `json:"inDecorator"`
+}
+
+type ItemFact struct {
+	Position int    `json:"position"`
+	Name     string `json:"name"`
+	Kind     string `json:"kind"`
+	// Parent is the position of the enclosing item, or -1.
+	Parent     int      `json:"parent"`
+	Exported   bool     `json:"exported"`
+	Visibility string   `json:"visibility"`
+	Static     bool     `json:"static"`
+	Readonly   bool     `json:"readonly"`
+	Decorators []string `json:"decorators"`
+	// Forward is the position of the callee's name when the item only forwards its parameters, or -1.
+	Forward          int     `json:"forward"`
+	ConstructorLogic bool    `json:"constructorLogic"`
+	Constant         bool    `json:"constant"`
+	Extends          *string `json:"extends"`
+}
+
+type FileFacts struct {
+	Imports    []ImportFact    `json:"imports"`
+	Items      []ItemFact      `json:"items"`
+	References []ReferenceFact `json:"references"`
+	// LineStarts are the UTF-16 offsets where each line starts.
+	LineStarts      []int    `json:"lineStarts"`
+	LocalExports    []string `json:"localExports"`
+	GeneratedHeader bool     `json:"generatedHeader"`
+	ParseErrors     []string `json:"parseErrors"`
+}
+
+// Locate turns a position into a 1-based line and column.
+func Locate(lineStarts []int, position int) (line, column int) {
+	index := sort.Search(len(lineStarts), func(i int) bool { return lineStarts[i] > position }) - 1
+	if index < 0 {
+		index = 0
+	}
+	start := 0
+	if index < len(lineStarts) {
+		start = lineStarts[index]
+	}
+	return index + 1, position - start + 1
+}

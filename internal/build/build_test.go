@@ -1,0 +1,310 @@
+package build_test
+
+import (
+	"fmt"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/veksa/shallowlint/internal/build"
+	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/model"
+)
+
+const version = "0.0.0-test"
+
+func fixture(t *testing.T, name string) string {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", "..", "test", "fixtures", name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return root
+}
+
+func discoverAt(t *testing.T, root string) *discover.Workspace {
+	t.Helper()
+	workspace, err := discover.Discover(root, discover.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return workspace
+}
+
+func buildAt(t *testing.T, root string) *model.Model {
+	t.Helper()
+	return build.Build(discoverAt(t, root), version, nil).Model
+}
+
+func equal(t *testing.T, label string, got, want any) {
+	t.Helper()
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("%s:\n got %#v\nwant %#v", label, got, want)
+	}
+}
+
+// references lists the references to items named target as `file:line access`, sorted.
+func references(m *model.Model, target string) []string {
+	names := map[string]string{}
+	for _, item := range m.Items {
+		names[item.Key] = item.Name
+	}
+	result := []string{}
+	for _, reference := range m.References {
+		if names[reference.Target] == target {
+			result = append(result, fmt.Sprintf("%s:%d %s", reference.File, reference.Line, reference.Access))
+		}
+	}
+	slices.Sort(result)
+	return result
+}
+
+func imports(m *model.Model) []string {
+	result := []string{}
+	for _, edge := range m.Imports {
+		line := edge.From + " -> " + edge.To + " " + edge.Kind
+		if edge.Reexport {
+			line += " reexport"
+		}
+		result = append(result, line)
+	}
+	slices.Sort(result)
+	return result
+}
+
+func platforms(list []model.Platform) []string {
+	result := []string{}
+	for _, platform := range list {
+		result = append(result, string(platform))
+	}
+	return result
+}
+
+func TestModuleOf(t *testing.T) {
+	cases := map[string]string{
+		"src/queue/index.ts":       "src/queue",
+		"src/queue/ring.ios.tsx":   "src/queue/ring",
+		"src/queue/ring.native.ts": "src/queue/ring",
+		"index.ts":                 "",
+		"src/a.mts":                "src/a",
+	}
+	for file, want := range cases {
+		if got := build.ModuleOf(file); got != want {
+			t.Errorf("%s: got %q, want %q", file, got, want)
+		}
+	}
+}
+
+func TestASingleProject(t *testing.T) {
+	m := buildAt(t, fixture(t, "basic"))
+
+	t.Run("follows path aliases, barrels and re-exports to the declaration", func(t *testing.T) {
+		equal(t, "items", references(m, "items"), []string{
+			"src/queue/ring.ts:8 mutate",
+			"src/sched/policy.ts:14 read",
+			"src/sched/policy.ts:6 mutate",
+			"src/sched/policy.ts:7 mutate",
+			"src/sched/policy.ts:8 read",
+		})
+		equal(t, "Queue", references(m, "Queue"), []string{"src/sched/policy.ts:14 call", "src/sched/policy.ts:5 type"})
+	})
+
+	t.Run("records imports between modules with their kind", func(t *testing.T) {
+		equal(t, "imports", imports(m), []string{
+			"src/queue -> src/queue/item type reexport",
+			"src/queue -> src/queue/ring value reexport",
+			"src/queue/ring -> src/queue/item type",
+			"src/report -> src/queue/item type",
+			"src/sched/policy -> src/queue type",
+			"src/sched/policy -> src/queue value",
+			"src/sched/policy -> src/report dynamic",
+			"src/sched/policy -> src/report value",
+		})
+	})
+
+	t.Run("leaves out generated files", func(t *testing.T) {
+		equal(t, "generated", m.Generated, model.Ordered{
+			{Key: "src/proto/banner.ts", Value: "linguist-generated"},
+			{Key: "src/schema.ts", Value: "generated header"},
+		})
+		for _, item := range m.Items {
+			if item.File == "src/schema.ts" {
+				t.Errorf("item from a generated file: %+v", item)
+			}
+		}
+	})
+
+	t.Run("builds the module tree up to the project folder", func(t *testing.T) {
+		parents := map[string]string{}
+		for _, module := range m.Modules {
+			parents[module.ID] = "<nil>"
+			if module.Parent != nil {
+				parents[module.ID] = *module.Parent
+			}
+		}
+		equal(t, "parents", parents, map[string]string{
+			"":                 "<nil>",
+			"src":              "",
+			"src/queue":        "src",
+			"src/queue/item":   "src/queue",
+			"src/queue/ring":   "src/queue",
+			"src/report":       "src",
+			"src/sched":        "src",
+			"src/sched/policy": "src/sched",
+		})
+	})
+
+	t.Run("keeps references to locals out", func(t *testing.T) {
+		keys := map[string]bool{}
+		for _, item := range m.Items {
+			keys[item.Key] = true
+		}
+		for _, reference := range m.References {
+			if !keys[reference.Target] {
+				t.Errorf("reference to a non-item: %+v", reference)
+			}
+		}
+		equal(t, "unresolved", len(m.UnresolvedImports), 0)
+		equal(t, "diagnostics", len(m.Diagnostics), 0)
+	})
+}
+
+func TestReactNativePlatformFilesMergeIntoOneModule(t *testing.T) {
+	m := buildAt(t, fixture(t, "native"))
+	equal(t, "platforms", platforms(m.Projects[0].Platforms), []string{"ios", "android"})
+	var ring *model.Module
+	for i := range m.Modules {
+		if m.Modules[i].ID == "src/ring" {
+			ring = &m.Modules[i]
+		}
+	}
+	if ring == nil {
+		t.Fatal("no src/ring module")
+	}
+	equal(t, "ring files", ring.Files, []string{"src/ring.android.ts", "src/ring.ios.ts"})
+	var refs []string
+	for _, reference := range m.References {
+		refs = append(refs, reference.Target+" "+strings.Join(platforms(reference.Platforms), ","))
+	}
+	equal(t, "references", refs, []string{"src/ring.ios.ts:16 ios", "src/ring.android.ts:16 android"})
+	var edges []string
+	for _, edge := range m.Imports {
+		edges = append(edges, edge.To+" "+strings.Join(platforms(edge.Platforms), ","))
+	}
+	equal(t, "imports", edges, []string{"src/ring ios,android"})
+}
+
+func projectFiles(workspace *discover.Workspace) []string {
+	var result []string
+	for _, project := range workspace.Projects {
+		result = append(result, project.Config+" "+strings.Join(project.Files, ","))
+	}
+	return result
+}
+
+func TestWorkspaceWithProjectReferences(t *testing.T) {
+	root := fixture(t, "workspace")
+
+	t.Run("reads each package as its own project and skips the solution config", func(t *testing.T) {
+		var got []string
+		for _, project := range discoverAt(t, root).Projects {
+			name := "<nil>"
+			if project.Package != nil && project.Package.Name != nil {
+				name = *project.Package.Name
+			}
+			got = append(got, fmt.Sprintf("%s %s [%s] %s", project.Config, name, strings.Join(project.Presets, ","),
+				strings.Join(project.Files, ",")))
+		}
+		equal(t, "projects", got, []string{
+			"packages/app/tsconfig.json @example/app [nest] packages/app/src/main.ts",
+			"packages/core/tsconfig.json @example/core [] packages/core/src/index.ts",
+		})
+	})
+
+	t.Run("follows an import of a referenced project to its source, not its build output", func(t *testing.T) {
+		m := buildAt(t, root)
+		equal(t, "imports", imports(m), []string{"packages/app/src/main -> packages/core/src type"})
+		equal(t, "value", references(m, "value"), []string{"packages/app/src/main.ts:4 read", "packages/app/src/main.ts:4 write"})
+	})
+}
+
+func TestMonorepoOwnPackagesWithoutLinkedNodeModules(t *testing.T) {
+	workspace := discoverAt(t, fixture(t, "monorepo"))
+	equal(t, "packages", workspace.Packages, []discover.PackageFolder{
+		{Name: "@demo/app", Dir: "packages/app"},
+		{Name: "@demo/core", Dir: "packages/core"},
+	})
+	m := build.Build(workspace, version, nil).Model
+	equal(t, "imports", imports(m), []string{
+		"packages/app/src/main -> packages/core/src value",
+		"packages/app/src/main -> packages/core/src/money type",
+		"packages/core/src -> packages/core/src/money value reexport",
+	})
+	equal(t, "zero", references(m, "zero"), []string{"packages/app/src/main.ts:4 read"})
+	equal(t, "amount", references(m, "amount"), []string{"packages/app/src/main.ts:4 read", "packages/app/src/main.ts:4 read"})
+}
+
+func TestConfigThatTakesInTheWholeRepository(t *testing.T) {
+	workspace := discoverAt(t, fixture(t, "wide-config"))
+	equal(t, "projects", projectFiles(workspace), []string{
+		"apps/api/tsconfig.json apps/api/src/main.ts",
+		"tsconfig.json src/env.ts",
+	})
+	m := build.Build(workspace, version, nil).Model
+	equal(t, "mode", references(m, "mode"), []string{"apps/api/src/main.ts:1 read"})
+}
+
+func TestDecoratorMetadataKeepsTypeImportsOnlyInAFileWithDecorators(t *testing.T) {
+	equal(t, "imports", imports(buildAt(t, fixture(t, "metadata"))), []string{
+		"src -> src/area value reexport",
+		"src -> src/shape type reexport",
+		"src -> src/store value reexport",
+		"src/area -> src type",
+		"src/store -> src value",
+	})
+}
+
+func TestWebConfigAndNativeConfigInOneFolder(t *testing.T) {
+	root := fixture(t, "split")
+	equal(t, "projects", projectFiles(discoverAt(t, root)), []string{
+		"tsconfig.json src/app.ts,src/store.ts",
+		"tsconfig.native.json src/store.native.ts",
+	})
+	var refs []string
+	for _, reference := range buildAt(t, root).References {
+		refs = append(refs, reference.Target+" "+strings.Join(platforms(reference.Platforms), ","))
+	}
+	slices.Sort(refs)
+	equal(t, "references", refs, []string{"src/store.native.ts:16 ios,android", "src/store.ts:16 web"})
+}
+
+func TestTestFilesByFolderAndSuffix(t *testing.T) {
+	tests := []string{
+		"src/__tests__/a.ts",
+		"src/__e2e__/app.ts",
+		"_e2e/pages/login/src/login.page.ts",
+		"src/billing/__testing__/world.ts",
+		"src/__evals__/intent.ts",
+		"test/a.ts",
+		"src/a.test.ts",
+		"src/a.db-test.ts",
+		"src/a.e2e-spec.ts",
+		"src/a.e2e.ts",
+		"src/intent.eval.ts",
+		"src/_helpers/fakeTables.testing.ts",
+		"src/Button.stories.tsx",
+	}
+	code := []string{"src/release.latest.ts", "src/contest.ts", "src/testing.ts", "src/evaluate.ts", "src/inspect.ts", "src/my_e2e/a.ts"}
+	for _, file := range tests {
+		if !build.IsTestFile(file) {
+			t.Errorf("%s is a test file", file)
+		}
+	}
+	for _, file := range code {
+		if build.IsTestFile(file) {
+			t.Errorf("%s is not a test file", file)
+		}
+	}
+}

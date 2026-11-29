@@ -1,0 +1,313 @@
+// Package ratchet holds the ratchet: `.shallowlint-baseline.json` records the findings a repository already has, each
+// with its metric. A check fails only on a finding that is new or worse than its record; one that no longer fires is
+// stale. The file is sorted and stable, so it diffs well in review.
+package ratchet
+
+import (
+	"bytes"
+	"fmt"
+	"math"
+	"os"
+	"path/filepath"
+	"slices"
+
+	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/jsjson"
+	"github.com/veksa/shallowlint/internal/rules"
+	"github.com/veksa/shallowlint/internal/textorder"
+)
+
+// BaselineFile is the baseline's name at the repository root.
+const BaselineFile = ".shallowlint-baseline.json"
+
+const format = 1
+
+// Baseline maps a finding key to its metric, in insertion order, as a JavaScript Map does.
+type Baseline struct {
+	keys    []string
+	metrics map[string]float64
+}
+
+// NewBaseline returns an empty baseline.
+func NewBaseline() *Baseline { return &Baseline{metrics: map[string]float64{}} }
+
+// Get returns the metric of a key and whether the baseline holds it.
+func (b *Baseline) Get(key string) (float64, bool) {
+	metric, ok := b.metrics[key]
+	return metric, ok
+}
+
+// Set records a metric; a key set again keeps its place.
+func (b *Baseline) Set(key string, metric float64) {
+	if _, ok := b.metrics[key]; !ok {
+		b.keys = append(b.keys, key)
+	}
+	b.metrics[key] = metric
+}
+
+// Keys are the keys in insertion order.
+func (b *Baseline) Keys() []string { return slices.Clone(b.keys) }
+
+// Len is the number of keys.
+func (b *Baseline) Len() int { return len(b.keys) }
+
+// RatchetError is a baseline that cannot be read, a revision that cannot be checked out, options that clash.
+type RatchetError struct{ Message string }
+
+func (e *RatchetError) Error() string { return e.Message }
+
+func fail(format string, args ...any) error { return &RatchetError{fmt.Sprintf(format, args...)} }
+
+// Status is how a finding stands against the baseline:
+//   - `new`: not in the baseline;
+//   - `worse`: in it with a smaller metric;
+//   - `known`: in it, as bad as recorded;
+//   - `better`: in it, but better than recorded (`--shrink` lowers the record).
+type Status string
+
+const (
+	New    Status = "new"
+	Worse  Status = "worse"
+	Known  Status = "known"
+	Better Status = "better"
+)
+
+// Judged is a finding with its standing; its JSON is the finding's fields, then status and was.
+type Judged struct {
+	rules.Finding
+	Status Status `json:"status"`
+	// Was is the metric the baseline holds for this key, nil when it holds none.
+	Was *float64 `json:"was"`
+}
+
+// Stale is a baseline key that no longer fires.
+type Stale struct {
+	Key    string  `json:"key"`
+	Metric float64 `json:"metric"`
+}
+
+// Comparison is the findings judged against a baseline.
+type Comparison struct {
+	Findings []Judged
+	// Stale holds the keys of the baseline that no longer fire.
+	Stale []Stale
+}
+
+func readBaseline(file string) (*Baseline, error) {
+	if _, err := os.Stat(file); err != nil {
+		return nil, nil
+	}
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil, fail("%s: %s", file, config.NodeErrorMessage(err, file))
+	}
+	value, err := jsjson.Parse(data)
+	if err != nil {
+		return nil, fail("%s: %s", file, err.Error())
+	}
+	record, _ := value.(*jsjson.Object)
+	if record == nil {
+		return nil, fail(`%s: not a shallowlint baseline (expected "shallowlint": %d)`, file, format)
+	}
+	if version, ok := record.Get("shallowlint"); !ok || version != float64(format) {
+		return nil, fail(`%s: not a shallowlint baseline (expected "shallowlint": %d)`, file, format)
+	}
+	findingsValue, _ := record.Get("findings")
+	findings, ok := findingsValue.(*jsjson.Object)
+	if !ok {
+		return nil, fail(`%s: "findings" must be an object of key → metric`, file)
+	}
+	baseline := NewBaseline()
+	for _, key := range findings.Keys() {
+		value, _ := findings.Get(key)
+		metric, ok := value.(float64)
+		if !ok || math.IsInf(metric, 0) || math.IsNaN(metric) {
+			return nil, fail(`%s: "%s" needs a number`, file, key)
+		}
+		// -0 is 0 in every place a JavaScript number is written or compared here.
+		baseline.Set(key, metric+0)
+	}
+	return baseline, nil
+}
+
+// BaselineOf is the baseline of a set of findings; two findings under one key keep the worse metric.
+func BaselineOf(findings []rules.Finding) *Baseline {
+	baseline := NewBaseline()
+	for _, finding := range findings {
+		metric := float64(finding.Metric)
+		if was, ok := baseline.Get(finding.Key); ok && was > metric {
+			metric = was
+		}
+		baseline.Set(finding.Key, metric)
+	}
+	return baseline
+}
+
+// Compare judges findings against a baseline; a nil baseline makes every finding new.
+func Compare(findings []rules.Finding, baseline *Baseline) Comparison {
+	judged := make([]Judged, 0, len(findings))
+	firing := map[string]bool{}
+	for _, finding := range findings {
+		firing[finding.Key] = true
+		if baseline == nil {
+			judged = append(judged, Judged{Finding: finding, Status: New})
+			continue
+		}
+		was, ok := baseline.Get(finding.Key)
+		if !ok {
+			judged = append(judged, Judged{Finding: finding, Status: New})
+			continue
+		}
+		status := Known
+		if metric := float64(finding.Metric); metric > was {
+			status = Worse
+		} else if metric < was {
+			status = Better
+		}
+		judged = append(judged, Judged{Finding: finding, Status: status, Was: &was})
+	}
+	stale := []Stale{}
+	if baseline != nil {
+		for _, key := range baseline.keys {
+			if !firing[key] {
+				stale = append(stale, Stale{Key: key, Metric: baseline.metrics[key]})
+			}
+		}
+	}
+	slices.SortStableFunc(stale, func(a, b Stale) int { return textorder.Compare(a.Key, b.Key) })
+	return Comparison{Findings: judged, Stale: stale}
+}
+
+// Changed is a finding the baseline does not cover: new, or worse than recorded.
+func Changed(finding Judged) bool { return finding.Status == New || finding.Status == Worse }
+
+// Failing is a finding the check fails on: an error the baseline does not cover.
+func Failing(finding Judged) bool { return finding.Severity == "error" && Changed(finding) }
+
+// Shrink is `--shrink`: drop stale keys and lower the metrics that got better. It never adds a key or raises one, so
+// it is safe to run unattended: only a person, with `--update-baseline`, lets a finding in.
+func Shrink(baseline *Baseline, findings []rules.Finding) *Baseline {
+	current := BaselineOf(findings)
+	shrunk := NewBaseline()
+	for _, key := range baseline.keys {
+		if now, ok := current.Get(key); ok {
+			shrunk.Set(key, math.Min(baseline.metrics[key], now))
+		}
+	}
+	return shrunk
+}
+
+// FormatBaseline is the baseline file's text: keys sorted by UTF-16 code units, two-space JSON, a final newline.
+func FormatBaseline(baseline *Baseline) []byte {
+	keys := baseline.Keys()
+	slices.SortStableFunc(keys, textorder.CodeUnits)
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "{\n  \"shallowlint\": %d,\n  \"findings\": ", format)
+	if len(keys) == 0 {
+		b.WriteString("{}")
+	} else {
+		b.WriteString("{")
+		for i, key := range keys {
+			if i > 0 {
+				b.WriteByte(',')
+			}
+			quoted, _ := jsjson.Marshal(key)
+			fmt.Fprintf(&b, "\n    %s: %s", quoted, jsjson.FormatNumber(baseline.metrics[key]))
+		}
+		b.WriteString("\n  }")
+	}
+	b.WriteString("\n}\n")
+	return b.Bytes()
+}
+
+func writeBaseline(file string, baseline *Baseline) error {
+	return os.WriteFile(file, FormatBaseline(baseline), 0o666)
+}
+
+// Action is what to do with the baseline file.
+type Action string
+
+const (
+	// Check only reads the file.
+	Check Action = "check"
+	// Update records the findings.
+	Update Action = "update"
+	// ShrinkAction drops what no longer fires and lowers what got better.
+	ShrinkAction Action = "shrink"
+)
+
+// UseBaseline returns the baseline in file after action: `check` reads it (nil when there is none), `update` records
+// findings, `shrink` drops what no longer fires. The notice tells what happened to the file ("" for none).
+func UseBaseline(file string, action Action, findings []rules.Finding) (*Baseline, string, error) {
+	shown := relative(physicalCwd(), file)
+	if shown == "" {
+		shown = file
+	}
+	if action == Update {
+		recorded := BaselineOf(findings)
+		if err := writeBaseline(file, recorded); err != nil {
+			return nil, "", err
+		}
+		return recorded, fmt.Sprintf("recorded %d %s in %s", recorded.Len(), plural(recorded.Len(), "key", "keys"), shown), nil
+	}
+	baseline, err := readBaseline(file)
+	if err != nil {
+		return nil, "", err
+	}
+	if action == Check {
+		return baseline, "", nil
+	}
+	if baseline == nil {
+		return nil, "", fail("no baseline to shrink at %s: record one with --update-baseline", shown)
+	}
+	shrunk := Shrink(baseline, findings)
+	dropped := baseline.Len() - shrunk.Len()
+	lowered := 0
+	for _, key := range shrunk.keys {
+		if shrunk.metrics[key] < baseline.metrics[key] {
+			lowered++
+		}
+	}
+	if dropped > 0 || lowered > 0 {
+		if err := writeBaseline(file, shrunk); err != nil {
+			return nil, "", err
+		}
+	}
+	return shrunk, fmt.Sprintf("baseline shrunk: %d stale %s dropped, %d lowered", dropped, plural(dropped, "key", "keys"), lowered), nil
+}
+
+func plural(count int, one, many string) string {
+	if count == 1 {
+		return one
+	}
+	return many
+}
+
+// physicalCwd is process.cwd(): the working directory with symlinks resolved, not $PWD.
+func physicalCwd() string {
+	wd, err := os.Getwd()
+	if err != nil {
+		return "."
+	}
+	if real, err := filepath.EvalSymlinks(wd); err == nil {
+		return real
+	}
+	return wd
+}
+
+// resolve is path.resolve(p): absolute against process.cwd(), cleaned.
+func resolve(p string) string {
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	return filepath.Join(physicalCwd(), p)
+}
+
+// relative is path.relative(from, to): "" for the same path.
+func relative(from, to string) string {
+	rel, err := filepath.Rel(resolve(from), resolve(to))
+	if err != nil || rel == "." {
+		return ""
+	}
+	return rel
+}

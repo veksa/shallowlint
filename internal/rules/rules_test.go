@@ -1,0 +1,197 @@
+package rules_test
+
+import (
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"reflect"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/model"
+	"github.com/veksa/shallowlint/internal/report"
+	"github.com/veksa/shallowlint/internal/rules"
+)
+
+// The models in testdata are recorded models of test/fixtures/rules/*, with the root replaced: they keep the rules'
+// tests apart from the build. TestRulesOnBuiltFixtures checks the rules on models the build makes from the fixtures.
+
+func load(t *testing.T, name string) *model.Model {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", name+".model.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var m model.Model
+	if err := json.Unmarshal(data, &m); err != nil {
+		t.Fatal(err)
+	}
+	return &m
+}
+
+func check(t *testing.T, name string) []rules.Finding {
+	t.Helper()
+	return rules.Run(load(t, name), config.Default())
+}
+
+// snapshots reads testdata/rules.snap: the text each rule's findings must print.
+func snapshots(t *testing.T) map[string]string {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("testdata", "rules.snap"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	entry := regexp.MustCompile("(?s)exports\\[`([^`]*) 1`\\] = `\n\"(.*?)\"\n`;")
+	result := map[string]string{}
+	for _, match := range entry.FindAllStringSubmatch(string(data), -1) {
+		result[match[1]] = strings.NewReplacer("\\`", "`", "\\\\", "\\").Replace(match[2])
+	}
+	return result
+}
+
+func TestRulesFireAndStayQuiet(t *testing.T) {
+	expected := snapshots(t)
+	for _, rule := range rules.RULES {
+		t.Run(string(rule), func(t *testing.T) {
+			var findings []rules.Finding
+			for _, finding := range check(t, string(rule)+"_fires") {
+				if finding.Rule == rule {
+					findings = append(findings, finding)
+				}
+			}
+			if len(findings) == 0 {
+				t.Fatal("no findings")
+			}
+			want, ok := expected[string(rule)+" > fires where it should, with a stable message"]
+			if !ok {
+				t.Fatal("no snapshot")
+			}
+			if got := report.FormatFindings(findings); got != want {
+				t.Errorf("text differs from the snapshot:\n%s\nwant:\n%s", got, want)
+			}
+			if clean := check(t, string(rule)+"_clean"); len(clean) != 0 {
+				t.Errorf("clean fixture has findings: %+v", clean)
+			}
+		})
+	}
+}
+
+func TestModuleCycleKeysAndHiddenCycles(t *testing.T) {
+	var got [][3]any
+	for _, finding := range check(t, "module-cycle_fires") {
+		got = append(got, [3]any{finding.Key, finding.Severity, finding.Metric})
+	}
+	want := [][3]any{
+		{"module-cycle:src/kinds+src/socket", "error", 2},
+		{"module-cycle:src/log+src/report", "warning", 2},
+		{"module-cycle:src/queue+src/queue/ring", "error", 2},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestForwarderCountsAsItsTarget(t *testing.T) {
+	findings := check(t, "shallow-module_fires")
+	if len(findings) == 0 {
+		t.Fatal("no findings")
+	}
+	if findings[0].Key != "shallow-module:src/store<-src/app" {
+		t.Errorf("key %q", findings[0].Key)
+	}
+	if findings[0].Message != "src/app uses 9 exports of src/store, which hides 2" {
+		t.Errorf("message %q", findings[0].Message)
+	}
+}
+
+func TestPlatformVariantsCountOnce(t *testing.T) {
+	findings := check(t, "shallow-module_platforms")
+	if len(findings) != 1 || findings[0].Message != "src/screen uses 8 exports of src/files, which hides 0" {
+		t.Fatalf("findings %+v", findings)
+	}
+	if text := findings[0].Notes[0].Text; text != "uses: drop, keep, open, pick, read, save, share, write" {
+		t.Errorf("note %q", text)
+	}
+}
+
+func TestFindingJSONFieldOrder(t *testing.T) {
+	data, err := json.Marshal(rules.Finding{Rule: rules.Tangle, Notes: []rules.Note{{Kind: "note", Text: "x"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := `{"rule":"tangle","key":"","severity":"","message":"","file":"","line":0,"column":0,"notes":[{"kind":"note","text":"x"}],"metric":0}`
+	if string(data) != want {
+		t.Errorf("got %s", data)
+	}
+}
+
+func TestEmptyModelHasNoFindings(t *testing.T) {
+	findings := rules.Run(&model.Model{}, config.Default())
+	if findings == nil || len(findings) != 0 {
+		t.Errorf("findings %#v", findings)
+	}
+}
+
+// A hand-built model: a class with behaviour whose public field is read from two other modules and written from one.
+func TestFieldLeakOnAHandBuiltModel(t *testing.T) {
+	text := func(s string) *string { return &s }
+	item := func(key, name, kind, module, file string, parent *string) model.Item {
+		return model.Item{Key: key, Name: name, Kind: kind, Module: module, File: file, Line: 1, Column: 1, Parent: parent,
+			Visibility: "public", Decorators: []string{}}
+	}
+	ref := func(target, from, module, access string, line int) model.Reference {
+		return model.Reference{Target: target, From: text(from), Module: module, File: module + ".ts", Line: line, Column: 5,
+			Access: access, Platforms: []model.Platform{""}}
+	}
+	m := &model.Model{
+		Modules: []model.Module{
+			{ID: "src", Parent: nil}, {ID: "src/store", Parent: text("src")},
+			{ID: "src/a", Parent: text("src")}, {ID: "src/b", Parent: text("src")},
+		},
+		Items: []model.Item{
+			item("src/store.ts:10", "Store", "class", "src/store", "src/store.ts", nil),
+			item("src/store.ts:30", "items", "field", "src/store", "src/store.ts", text("src/store.ts:10")),
+			item("src/store.ts:50", "add", "method", "src/store", "src/store.ts", text("src/store.ts:10")),
+			item("src/a.ts:10", "show", "function", "src/a", "src/a.ts", nil),
+			item("src/b.ts:10", "clear", "function", "src/b", "src/b.ts", nil),
+		},
+		References: []model.Reference{
+			ref("src/store.ts:30", "src/a.ts:10", "src/a", "read", 3),
+			ref("src/store.ts:30", "src/b.ts:10", "src/b", "read", 4),
+			ref("src/store.ts:30", "src/b.ts:10", "src/b", "write", 5),
+		},
+	}
+	findings := rules.Run(m, config.Default())
+	if len(findings) != 1 {
+		t.Fatalf("findings %+v", findings)
+	}
+	want := `error[field-leak]: Store.items is changed and read outside src/store: 3 places in 2 modules
+  --> src/store.ts:1:1
+   = note: show reads it at src/a.ts:3:5
+   = note: clear reads it at src/b.ts:4:5
+   = note: clear writes it at src/b.ts:5:5
+   = help: give src/store an operation that makes the change, and keep items inside
+   = key: field-leak:src/store.ts#Store.items
+
+shallowlint: 1 error, 0 warnings
+`
+	if got := report.FormatFindings(findings); got != want {
+		t.Errorf("got:\n%s", got)
+	}
+
+	// With reads off only the write is a leak.
+	cfg := config.Default()
+	cfg.Rules.FieldLeak.Reads = false
+	findings = rules.Run(m, cfg)
+	if len(findings) != 1 || findings[0].Message != "Store.items is changed outside src/store: 1 place in 1 module" {
+		t.Errorf("findings %+v", findings)
+	}
+}
+
+func TestShow(t *testing.T) {
+	if rules.Show("") != "." || rules.Show("src") != "src" {
+		t.Error("show")
+	}
+}

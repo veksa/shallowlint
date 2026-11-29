@@ -1,0 +1,206 @@
+// Package model holds the model the rules read: modules, the items they declare, who refers to which item and how,
+// and the imports between modules. It is plain data, written as JSON exactly as the TypeScript build writes it.
+package model
+
+import (
+	"bytes"
+	"encoding/json"
+	"strings"
+)
+
+// DeclKey is `file:offset`, the offset in UTF-16 code units of the declaration's name.
+type DeclKey = string
+
+// Platform is a React Native platform (`ios`, `android`, `web`), or "" for code that is not platform-specific;
+// "" is written as null.
+type Platform string
+
+func (p Platform) MarshalJSON() ([]byte, error) {
+	if p == "" {
+		return []byte("null"), nil
+	}
+	return json.Marshal(string(p))
+}
+
+func (p *Platform) UnmarshalJSON(data []byte) error {
+	if string(data) == "null" {
+		*p = ""
+		return nil
+	}
+	var s string
+	if err := json.Unmarshal(data, &s); err != nil {
+		return err
+	}
+	*p = Platform(s)
+	return nil
+}
+
+// Key is the platform as a pass is named: the platform, or `-` for a project without platforms.
+func (p Platform) Key() string {
+	if p == "" {
+		return "-"
+	}
+	return string(p)
+}
+
+// Module is a folder or a file without its extension and platform suffix; its parent is the folder above, up to the
+// project's folder.
+type Module struct {
+	ID     string   `json:"id"`
+	Parent *string  `json:"parent"`
+	Files  []string `json:"files"`
+	// Project is the config of the project the module belongs to.
+	Project string `json:"project"`
+}
+
+type Item struct {
+	Key    DeclKey `json:"key"`
+	Name   string  `json:"name"`
+	Kind   string  `json:"kind"`
+	Module string  `json:"module"`
+	File   string  `json:"file"`
+	Line   int     `json:"line"`
+	Column int     `json:"column"`
+	// Parent is the enclosing item: a field's class, a member's interface.
+	Parent     *DeclKey `json:"parent"`
+	Exported   bool     `json:"exported"`
+	Visibility string   `json:"visibility"`
+	Static     bool     `json:"static"`
+	Readonly   bool     `json:"readonly"`
+	Decorators []string `json:"decorators"`
+	// ForwardsTo is, for a forwarder, the item it calls on with its own parameters.
+	ForwardsTo       *DeclKey `json:"forwardsTo"`
+	ConstructorLogic bool     `json:"constructorLogic"`
+	Constant         bool     `json:"constant"`
+	Extends          *string  `json:"extends"`
+}
+
+type Reference struct {
+	Target      DeclKey    `json:"target"`
+	From        *DeclKey   `json:"from"`
+	Module      string     `json:"module"`
+	File        string     `json:"file"`
+	Line        int        `json:"line"`
+	Column      int        `json:"column"`
+	Access      string     `json:"access"`
+	InFunction  bool       `json:"inFunction"`
+	InDecorator bool       `json:"inDecorator"`
+	OnLocal     bool       `json:"onLocal"`
+	JSX         bool       `json:"jsx"`
+	HandedOver  bool       `json:"handedOver"`
+	Platforms   []Platform `json:"platforms"`
+}
+
+type ImportEdge struct {
+	From string `json:"from"`
+	// To is a module id, or `package:<name>` for a package outside the repository.
+	To        string     `json:"to"`
+	Kind      string     `json:"kind"`
+	Reexport  bool       `json:"reexport"`
+	Specifier string     `json:"specifier"`
+	File      string     `json:"file"`
+	Line      int        `json:"line"`
+	Platforms []Platform `json:"platforms"`
+}
+
+type ProjectSummary struct {
+	Config    string     `json:"config"`
+	Dir       string     `json:"dir"`
+	Package   *string    `json:"package"`
+	Presets   []string   `json:"presets"`
+	Platforms []Platform `json:"platforms"`
+	Files     int        `json:"files"`
+}
+
+type Model struct {
+	Version    string           `json:"version"`
+	Backend    string           `json:"backend"`
+	Root       string           `json:"root"`
+	Projects   []ProjectSummary `json:"projects"`
+	Modules    []Module         `json:"modules"`
+	Items      []Item           `json:"items"`
+	References []Reference      `json:"references"`
+	Imports    []ImportEdge     `json:"imports"`
+	// Generated lists files left out as generated, with the reason, in order.
+	Generated Ordered `json:"generated"`
+	// UnresolvedImports are imports no platform could resolve, as `file: specifier`.
+	UnresolvedImports []string `json:"unresolvedImports"`
+	Diagnostics       []string `json:"diagnostics"`
+}
+
+// Pair is one entry of an Ordered object.
+type Pair struct{ Key, Value string }
+
+// Ordered is a JSON object of strings that keeps its key order, as a JavaScript object does.
+type Ordered []Pair
+
+func (o Ordered) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, pair := range o {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		b.Write(Quote(pair.Key))
+		b.WriteByte(':')
+		b.Write(Quote(pair.Value))
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+func (o *Ordered) UnmarshalJSON(data []byte) error {
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	if _, err := decoder.Token(); err != nil {
+		return err
+	}
+	*o = (*o)[:0]
+	for decoder.More() {
+		key, err := decoder.Token()
+		if err != nil {
+			return err
+		}
+		var value string
+		if err := decoder.Decode(&value); err != nil {
+			return err
+		}
+		*o = append(*o, Pair{key.(string), value})
+	}
+	return nil
+}
+
+// Get returns the value of a key.
+func (o Ordered) Get(key string) (string, bool) {
+	for _, pair := range o {
+		if pair.Key == key {
+			return pair.Value, true
+		}
+	}
+	return "", false
+}
+
+// Quote writes a string as JSON.stringify does: no HTML escapes.
+func Quote(s string) []byte {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	_ = encoder.Encode(s)
+	return bytes.TrimRight(b.Bytes(), "\n")
+}
+
+// Stringify writes a value as JSON.stringify(value, null, 2) does.
+func Stringify(value any) ([]byte, error) {
+	var b bytes.Buffer
+	encoder := json.NewEncoder(&b)
+	encoder.SetEscapeHTML(false)
+	encoder.SetIndent("", "  ")
+	if err := encoder.Encode(value); err != nil {
+		return nil, err
+	}
+	// JSON.stringify leaves U+2028 and U+2029 as they are; encoding/json escapes them.
+	out := bytes.TrimRight(b.Bytes(), "\n")
+	if bytes.Contains(out, []byte(`\u202`)) {
+		out = []byte(strings.NewReplacer(` `, " ", ` `, " ").Replace(string(out)))
+	}
+	return out, nil
+}

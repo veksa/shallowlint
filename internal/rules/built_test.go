@@ -1,0 +1,89 @@
+package rules_test
+
+import (
+	"path/filepath"
+	"reflect"
+	"testing"
+
+	"github.com/veksa/shallowlint/internal/build"
+	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/model"
+	"github.com/veksa/shallowlint/internal/report"
+	"github.com/veksa/shallowlint/internal/rules"
+)
+
+// built is the model the build makes of test/fixtures/rules/<path>.
+func built(t *testing.T, path string) *model.Model {
+	t.Helper()
+	root, err := filepath.Abs(filepath.Join("..", "..", "test", "fixtures", "rules", path))
+	if err != nil {
+		t.Fatal(err)
+	}
+	workspace, err := discover.Discover(root, discover.Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return build.Build(workspace, "0.0.0-test", nil).Model
+}
+
+func checkBuilt(t *testing.T, path string) []rules.Finding {
+	t.Helper()
+	return rules.Run(built(t, path), config.Default())
+}
+
+func TestRulesOnBuiltFixtures(t *testing.T) {
+	expected := snapshots(t)
+	for _, rule := range rules.RULES {
+		t.Run(string(rule), func(t *testing.T) {
+			var findings []rules.Finding
+			for _, finding := range checkBuilt(t, string(rule)+"/fires") {
+				if finding.Rule == rule {
+					findings = append(findings, finding)
+				}
+			}
+			if len(findings) == 0 {
+				t.Fatal("no findings")
+			}
+			if got, want := report.FormatFindings(findings), expected[string(rule)+" > fires where it should, with a stable message"]; got != want {
+				t.Errorf("text differs from the snapshot:\n%s\nwant:\n%s", got, want)
+			}
+			if clean := checkBuilt(t, string(rule)+"/clean"); len(clean) != 0 {
+				t.Errorf("clean fixture has findings: %+v", clean)
+			}
+		})
+	}
+
+	t.Run("module cycle keys and hidden cycles", func(t *testing.T) {
+		var got [][3]any
+		for _, finding := range checkBuilt(t, "module-cycle/fires") {
+			got = append(got, [3]any{finding.Key, finding.Severity, finding.Metric})
+		}
+		want := [][3]any{
+			{"module-cycle:src/kinds+src/socket", "error", 2},
+			{"module-cycle:src/log+src/report", "warning", 2},
+			{"module-cycle:src/queue+src/queue/ring", "error", 2},
+		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("a forwarder counts as its target", func(t *testing.T) {
+		findings := checkBuilt(t, "shallow-module/fires")
+		if len(findings) == 0 || findings[0].Key != "shallow-module:src/store<-src/app" ||
+			findings[0].Message != "src/app uses 9 exports of src/store, which hides 2" {
+			t.Errorf("findings %+v", findings)
+		}
+	})
+
+	t.Run("platform variants count once", func(t *testing.T) {
+		findings := checkBuilt(t, "shallow-module/platforms")
+		if len(findings) != 1 || findings[0].Message != "src/screen uses 8 exports of src/files, which hides 0" {
+			t.Fatalf("findings %+v", findings)
+		}
+		if text := findings[0].Notes[0].Text; text != "uses: drop, keep, open, pick, read, save, share, write" {
+			t.Errorf("note %q", text)
+		}
+	})
+}

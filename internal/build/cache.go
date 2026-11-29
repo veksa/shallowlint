@@ -1,0 +1,97 @@
+package build
+
+import (
+	"bytes"
+	"encoding/gob"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/model"
+)
+
+// stateFile is the Go build's own: the Node build's state.bin is a V8 serialization it cannot read.
+const stateFile = "state.go.bin"
+
+// CacheDir is the cache folder, or "" when the repository has no node_modules to keep it in.
+func CacheDir(root string) string {
+	modules := filepath.Join(root, "node_modules")
+	if _, err := os.Stat(modules); err != nil {
+		return ""
+	}
+	return filepath.Join(modules, ".cache", "shallowlint")
+}
+
+// Cached is a model and what it cost.
+type Cached struct {
+	Model *model.Model
+	// FromCache: nothing was asked of the compiler, every file's pass came from the cache.
+	FromCache bool
+	// Resolved counts the files the compiler was asked about, once per platform.
+	Resolved int
+}
+
+func readState(file string) *State {
+	data, err := os.ReadFile(file)
+	if err != nil {
+		return nil
+	}
+	var state State
+	if gob.NewDecoder(bytes.NewReader(data)).Decode(&state) != nil || state.Files == nil {
+		// A broken cache: build afresh.
+		return nil
+	}
+	return &state
+}
+
+// Load builds the model, reusing and then storing the last build's state when cache is on.
+func Load(workspace *discover.Workspace, version string, cache bool) Cached {
+	dir := ""
+	if cache {
+		dir = CacheDir(workspace.Root)
+	}
+	var previous *State
+	file := ""
+	if dir != "" {
+		file = filepath.Join(dir, stateFile)
+		previous = readState(file)
+	}
+	result := Build(workspace, version, previous)
+	if dir != "" && (result.Resolved > 0 || !sameFiles(previous, result.State)) {
+		writeState(dir, file, result.State)
+	}
+	return Cached{Model: result.Model, FromCache: result.Resolved == 0, Resolved: result.Resolved}
+}
+
+func writeState(dir, file string, state *State) {
+	var data bytes.Buffer
+	if gob.NewEncoder(&data).Encode(state) != nil {
+		return
+	}
+	if os.MkdirAll(dir, 0o777) != nil {
+		return
+	}
+	// Written aside, then moved: a run stopped halfway leaves the old state, not half of a new one.
+	partial := file + "." + strconv.Itoa(os.Getpid())
+	if os.WriteFile(partial, data.Bytes(), 0o666) != nil {
+		os.Remove(partial)
+		return
+	}
+	if os.Rename(partial, file) != nil {
+		os.Remove(partial)
+	}
+}
+
+// sameFiles: the same key and the same files with the same text, so there is nothing new to write.
+func sameFiles(previous, state *State) bool {
+	if previous == nil || previous.Key != state.Key || len(previous.Files) != len(state.Files) {
+		return false
+	}
+	for file, record := range previous.Files {
+		if current, ok := state.Files[file]; !ok || current.Hash != record.Hash {
+			return false
+		}
+	}
+	return true
+}

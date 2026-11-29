@@ -1,0 +1,58 @@
+// Package rules runs the rules over a model: module-cycle, tangle, field-leak and shallow-module.
+package rules
+
+import (
+	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/model"
+)
+
+// RuleID names a rule.
+type RuleID string
+
+const (
+	ModuleCycle   RuleID = "module-cycle"
+	Tangle        RuleID = "tangle"
+	FieldLeak     RuleID = "field-leak"
+	ShallowModule RuleID = "shallow-module"
+)
+
+// Note is a line under a finding: a `note` or a `help`.
+type Note struct {
+	Kind string `json:"kind"`
+	Text string `json:"text"`
+}
+
+// Finding is one problem a rule found. The JSON field order is the TypeScript one.
+type Finding struct {
+	Rule RuleID `json:"rule"`
+	// Key is structural and survives edits: no line numbers.
+	Key      string `json:"key"`
+	Severity string `json:"severity"`
+	Message  string `json:"message"`
+	File     string `json:"file"`
+	Line     int    `json:"line"`
+	Column   int    `json:"column"`
+	Notes    []Note `json:"notes"`
+	// Metric is how bad it is, for the ratchet: bigger is worse.
+	Metric int `json:"metric"`
+}
+
+// context is what every rule gets.
+type context struct {
+	model  *model.Model
+	facts  *facts
+	config config.Config
+	// cyclic: two modules sit in one import cycle, so the cycle finding already covers them.
+	cyclic func(a, b string) bool
+}
+
+// Show is a module id for people: the root module is `.`.
+func Show(module string) string {
+	if module == "" {
+		return "."
+	}
+	return module
+}
+
+func note(text string) Note { return Note{Kind: "note", Text: text} }
+func help(text string) Note { return Note{Kind: "help", Text: text} }

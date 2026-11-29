@@ -1,0 +1,442 @@
+// Command shallowlint is the Go build of the CLI: the same commands, output and exit codes as dist/bin.js.
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/veksa/shallowlint"
+	"github.com/veksa/shallowlint/internal/build"
+	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/model"
+	"github.com/veksa/shallowlint/internal/ratchet"
+	"github.com/veksa/shallowlint/internal/report"
+	"github.com/veksa/shallowlint/internal/rules"
+)
+
+var version = shallowlint.Version
+
+func helpText() string {
+	return `shallowlint ` + version + `
+
+Usage:
+  shallowlint [check] [path] [options]     check the repository at path
+  shallowlint model [path] [--json]        print the model of the repository at path
+  shallowlint explain <rule>               print the docs of a rule
+  shallowlint agents-md                    print the block for AGENTS.md or CLAUDE.md
+  shallowlint init --claude [path]         add the gate's hooks to .claude/settings.json
+  shallowlint hook session-start|stop      the gate itself, run by Claude Code hooks (JSON on stdin)
+  shallowlint mcp                          serve the check and explain tools over MCP (stdio)
+
+A check fails on an error that is not in the baseline (` + ratchet.BaselineFile + ` at the repository root, used when it
+exists) or is worse than recorded there.
+
+Exit codes: 0 clean, warnings only or nothing new; 1 new or worse errors; 2 usage, config or git error.
+
+Options:
+  --format <f>        text (default), json, sarif or github (workflow annotations)
+  --json              the same as --format json; with model, the whole model as JSON
+  --all               text: list the findings the baseline covers too
+  --baseline <file>   read and write the baseline here
+  --update-baseline   record the current findings as the baseline and exit 0
+  --shrink            drop stale keys and lower improved metrics in the baseline, never add any; then check
+  --base <rev>        compare with the findings of a git revision instead of the baseline file
+  --no-cache          build the model afresh and do not store it
+  --claude            init: write Claude Code hooks
+  -h, --help          show this help
+  -v, --version       show the version
+`
+}
+
+// Io is where a command writes: stdout, stderr and, for hooks, stdin read once.
+type Io struct {
+	Out   func(string)
+	Err   func(string)
+	Input func() string
+}
+
+func main() {
+	if len(os.Args) == 2 && os.Args[1] == "mcp" {
+		cwd, _ := os.Getwd()
+		serveMcp(cwd, os.Stdin, func(line string) { os.Stdout.WriteString(line) })
+		return
+	}
+	io := Io{
+		Out: func(text string) { os.Stdout.WriteString(text) },
+		Err: func(text string) { os.Stderr.WriteString(text) },
+		Input: func() string {
+			if info, err := os.Stdin.Stat(); err == nil && info.Mode()&os.ModeCharDevice != 0 {
+				return ""
+			}
+			data, _ := readAll(os.Stdin)
+			return string(data)
+		},
+	}
+	os.Exit(run(os.Args[1:], io))
+}
+
+func readAll(r io.Reader) ([]byte, error) { return io.ReadAll(r) }
+
+// run guards a command: an unexpected failure is reported and exits 1, as an uncaught error does in Node.
+func run(argv []string, io Io) (code int) {
+	defer func() {
+		if failure := recover(); failure != nil {
+			io.Err(fmt.Sprintf("shallowlint: %v\n", failure))
+			code = 1
+		}
+	}()
+	return mainCommand(argv, io)
+}
+
+var formats = []string{"text", "json", "sarif", "github"}
+var commands = []string{"check", "model", "explain", "agents-md", "init", "hook"}
+
+func mainCommand(argv []string, io Io) int {
+	parsed, err := parseArgs(argv)
+	if err != nil {
+		io.Err(err.Error() + "\n\n" + helpText())
+		return 2
+	}
+	positionals := parsed.positionals
+	if parsed.flags["version"] {
+		io.Out(version + "\n")
+		return 0
+	}
+	if parsed.flags["help"] {
+		io.Out(helpText())
+		return 0
+	}
+	first := ""
+	if len(positionals) > 0 {
+		first = positionals[0]
+	}
+	explicit := slices.Contains(commands, first)
+	command := "check"
+	if explicit {
+		command = first
+	}
+	if command == "agents-md" {
+		io.Out(agentsBlock)
+		return 0
+	}
+	if command == "explain" {
+		rule := ""
+		if len(positionals) > 1 {
+			rule = positionals[1]
+		}
+		docs, ok := explain(rule)
+		if !ok || len(positionals) > 2 {
+			io.Err("explain one rule: " + ruleList() + "\n")
+			return 2
+		}
+		io.Out(docs)
+		return 0
+	}
+	if command == "hook" {
+		var event, target *string
+		if len(positionals) > 1 {
+			event = &positionals[1]
+		}
+		if len(positionals) > 2 {
+			target = &positionals[2]
+		}
+		return hook(event, target, io)
+	}
+	rest := positionals
+	if explicit {
+		rest = positionals[1:]
+	}
+	var target *string
+	if len(rest) > 0 {
+		target = &rest[0]
+		rest = rest[1:]
+	}
+	if len(rest) > 0 {
+		io.Err("unexpected arguments: " + strings.Join(rest, " ") + "\n\n" + helpText())
+		return 2
+	}
+	started := time.Now()
+	folder := "."
+	if target != nil {
+		folder = *target
+	}
+	root := resolvePath(folder)
+	if _, err := os.Stat(root); err != nil {
+		shown := "undefined"
+		if target != nil {
+			shown = *target
+		}
+		io.Err("no such folder or command: " + shown + "\n\n" + helpText())
+		return 2
+	}
+	loaded, err := config.Load(root)
+	if err != nil {
+		var configError *config.ConfigError
+		if !errors.As(err, &configError) {
+			panic(err)
+		}
+		io.Err("config error: " + configError.Message + "\n")
+		return 2
+	}
+	cfg := loaded.Config
+	if command == "init" {
+		if !parsed.flags["claude"] {
+			io.Err("init needs a target: --claude\n")
+			return 2
+		}
+		added := initClaude(root)
+		if len(added) > 0 {
+			io.Out("shallowlint: added " + strings.Join(added, " and ") + " hooks to .claude/settings.json\n")
+		} else {
+			io.Out("shallowlint: the hooks are already in .claude/settings.json\n")
+		}
+		return 0
+	}
+	if command == "model" {
+		workspace := discoverOrFail(root, cfg, io)
+		if workspace == nil {
+			return 2
+		}
+		loaded := build.Load(workspace, version, !parsed.flags["no-cache"])
+		if parsed.flags["json"] {
+			if err := report.WriteJSON(os.Stdout, loaded.Model); err != nil {
+				panic(err)
+			}
+			io.Out("\n")
+		} else {
+			io.Out(describeModel(loaded.Model, time.Since(started).Seconds(), loaded.FromCache, loaded.Resolved))
+		}
+		return 0
+	}
+
+	format := "text"
+	if value := parsed.text("format"); value != nil {
+		format = *value
+	} else if parsed.flags["json"] {
+		format = "json"
+	}
+	if !slices.Contains(formats, format) {
+		io.Err("unknown format: " + format + " (text, json, sarif or github)\n")
+		return 2
+	}
+	if parsed.flags["update-baseline"] && parsed.flags["shrink"] {
+		io.Err("--update-baseline and --shrink do not go together: the first records everything, the second only removes\n")
+		return 2
+	}
+	action := ratchet.Check
+	if parsed.flags["update-baseline"] {
+		action = ratchet.Update
+	} else if parsed.flags["shrink"] {
+		action = ratchet.ShrinkAction
+	}
+	result, code := checkFolder(root, cfg, io, checkOptions{
+		cache: !parsed.flags["no-cache"], file: parsed.text("baseline"), base: parsed.text("base"), action: action,
+	})
+	if result == nil {
+		return code
+	}
+	if result.Notice != "" {
+		io.Err("shallowlint: " + result.Notice + "\n")
+	}
+	switch format {
+	case "json":
+		io.Out(report.FormatJSON(*result, version))
+	case "sarif":
+		io.Out(report.FormatSarif(result.Comparison, result.Baselined, version))
+	case "github":
+		io.Out(report.FormatGithub(result.Comparison, result.Baselined))
+	default:
+		io.Out(report.FormatComparison(result.Comparison, result.Baselined, parsed.flags["all"]))
+	}
+	if result.Failed {
+		return 1
+	}
+	return 0
+}
+
+// resolvePath is path.resolve: absolute and clean, symlinks kept.
+func resolvePath(p string) string {
+	if filepath.IsAbs(p) {
+		return filepath.Clean(p)
+	}
+	cwd, err := os.Getwd()
+	if err != nil {
+		panic(err)
+	}
+	return filepath.Join(cwd, p)
+}
+
+type checkOptions struct {
+	cache  bool
+	file   *string
+	base   *string
+	action ratchet.Action
+}
+
+func discoverOptions(cfg config.Config) discover.Options {
+	return discover.Options{Exclude: config.GlobMatcher(cfg.Exclude), Generated: config.GlobMatcher(cfg.Generated)}
+}
+
+func discoverOrFail(root string, cfg config.Config, io Io) *discover.Workspace {
+	workspace, err := discover.Discover(root, discoverOptions(cfg))
+	if err != nil {
+		panic(err)
+	}
+	if len(workspace.Projects) > 0 {
+		return workspace
+	}
+	io.Err("no TypeScript projects found under " + workspace.Root + "\n")
+	for _, diagnostic := range workspace.Diagnostics {
+		io.Err("warning: " + diagnostic + "\n")
+	}
+	return nil
+}
+
+// checkFolder runs the rules on root and compares them with the baseline or a revision; an exit code when it cannot.
+func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*ratchet.Result, int) {
+	workspace := discoverOrFail(root, cfg, io)
+	if workspace == nil {
+		return nil, 2
+	}
+	analyse := func(cache bool, folder string) ([]rules.Finding, error) {
+		found := workspace
+		if folder != root {
+			var err error
+			if found, err = discover.Discover(folder, discoverOptions(cfg)); err != nil {
+				return nil, err
+			}
+		}
+		if len(found.Projects) == 0 {
+			return []rules.Finding{}, nil
+		}
+		return rules.Run(build.Load(found, version, cache).Model, cfg), nil
+	}
+	findings, err := analyse(options.cache, root)
+	if err != nil {
+		panic(err)
+	}
+	result, err := ratchet.Run(findings, ratchet.Options{
+		Root: root, WorkspaceRoot: workspace.Root, File: options.file, Base: options.base, Action: options.action,
+		Settings: cfg, Version: version,
+		AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyse(false, folder) },
+	})
+	if err != nil {
+		var ratchetError *ratchet.RatchetError
+		if !errors.As(err, &ratchetError) {
+			panic(err)
+		}
+		io.Err(ratchetError.Message + "\n")
+		return nil, 2
+	}
+	return &result, 0
+}
+
+func describeModel(m *model.Model, seconds float64, fromCache bool, resolved int) string {
+	var lines []string
+	source := "from cache"
+	if !fromCache {
+		word := "files"
+		if resolved == 1 {
+			word = "file"
+		}
+		source = fmt.Sprintf("%s · %d %s resolved", m.Backend, resolved, word)
+	}
+	lines = append(lines, fmt.Sprintf("shallowlint %s · %s · %.2fs", m.Version, source, seconds))
+	type count struct{ items, references, imports int }
+	counts := map[string]*count{}
+	for _, module := range m.Modules {
+		counts[module.ID] = &count{}
+	}
+	for _, item := range m.Items {
+		if c := counts[item.Module]; c != nil {
+			c.items++
+		}
+	}
+	for _, reference := range m.References {
+		if c := counts[reference.Module]; c != nil {
+			c.references++
+		}
+	}
+	for _, edge := range m.Imports {
+		if c := counts[edge.From]; c != nil {
+			c.imports++
+		}
+	}
+	for _, project := range m.Projects {
+		traits := slices.Clone(project.Presets)
+		for _, platform := range project.Platforms {
+			if platform != "" {
+				traits = append(traits, string(platform))
+			}
+		}
+		lines = append(lines, "")
+		line := project.Config
+		if project.Package != nil && *project.Package != "" {
+			line += "  " + *project.Package
+		}
+		if len(traits) > 0 {
+			line += "  (" + strings.Join(traits, ", ") + ")"
+		}
+		lines = append(lines, line)
+		var roots []model.Module
+		byParent := map[string][]model.Module{}
+		for _, module := range m.Modules {
+			if module.Project != project.Config {
+				continue
+			}
+			if module.Parent == nil {
+				roots = append(roots, module)
+			} else {
+				byParent[*module.Parent] = append(byParent[*module.Parent], module)
+			}
+		}
+		var print func(id string, depth int)
+		print = func(id string, depth int) {
+			name := path.Base(id)
+			if depth == 0 {
+				name = id
+				if name == "" {
+					name = "."
+				}
+			}
+			detail := ""
+			if c := counts[id]; c != nil && (c.items > 0 || c.references > 0 || c.imports > 0) {
+				detail = fmt.Sprintf("  %d items · %d refs · %d imports", c.items, c.references, c.imports)
+			}
+			lines = append(lines, strings.Repeat("  ", depth+1)+name+detail)
+			for _, child := range byParent[id] {
+				print(child.ID, depth+1)
+			}
+		}
+		for _, root := range roots {
+			print(root.ID, 0)
+		}
+	}
+	lines = append(lines, "")
+	lines = append(lines, fmt.Sprintf("%d projects · %d modules · %d items · %d references · %d imports",
+		len(m.Projects), len(m.Modules), len(m.Items), len(m.References), len(m.Imports)))
+	if generated := len(m.Generated); generated > 0 {
+		lines = append(lines, fmt.Sprintf("%d generated files skipped", generated))
+	}
+	if len(m.UnresolvedImports) > 0 {
+		lines = append(lines, fmt.Sprintf("%d imports not resolved:", len(m.UnresolvedImports)))
+		for _, where := range m.UnresolvedImports[:min(10, len(m.UnresolvedImports))] {
+			lines = append(lines, "  "+where)
+		}
+		if len(m.UnresolvedImports) > 10 {
+			lines = append(lines, fmt.Sprintf("  … and %d more (--json lists all)", len(m.UnresolvedImports)-10))
+		}
+	}
+	for _, diagnostic := range m.Diagnostics {
+		lines = append(lines, "warning: "+diagnostic)
+	}
+	return strings.Join(lines, "\n") + "\n"
+}

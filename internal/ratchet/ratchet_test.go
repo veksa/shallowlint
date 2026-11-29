@@ -1,0 +1,211 @@
+package ratchet
+
+import (
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"reflect"
+	"strconv"
+	"strings"
+	"testing"
+
+	"github.com/veksa/shallowlint/internal/rules"
+)
+
+func finding(key string, metric int) rules.Finding {
+	return rules.Finding{Rule: rules.FieldLeak, Key: key, Severity: "error", Message: key, File: "a.ts", Line: 1, Column: 1,
+		Notes: []rules.Note{}, Metric: metric}
+}
+
+func baselineOf(pairs ...any) *Baseline {
+	baseline := NewBaseline()
+	for i := 0; i < len(pairs); i += 2 {
+		baseline.Set(pairs[i].(string), float64(pairs[i+1].(int)))
+	}
+	return baseline
+}
+
+func current() []rules.Finding {
+	return []rules.Finding{finding("known", 2), finding("worse", 3), finding("better", 4), finding("fresh", 1)}
+}
+
+func TestCompareTellsNewWorseKnownBetterAndStaleApart(t *testing.T) {
+	comparison := Compare(current(), baselineOf("known", 2, "worse", 2, "better", 5, "gone", 1))
+	var got []string
+	for _, judged := range comparison.Findings {
+		was := "null"
+		if judged.Was != nil {
+			was = strconv.Itoa(int(*judged.Was))
+		}
+		got = append(got, judged.Key+" "+string(judged.Status)+" "+was)
+	}
+	want := []string{"known known 2", "worse worse 2", "better better 5", "fresh new null"}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v", got)
+	}
+	if !reflect.DeepEqual(comparison.Stale, []Stale{{"gone", 1}}) {
+		t.Errorf("stale %v", comparison.Stale)
+	}
+	if Failing(comparison.Findings[0]) || !Failing(comparison.Findings[1]) || Failing(comparison.Findings[2]) || !Failing(comparison.Findings[3]) {
+		t.Error("failing")
+	}
+}
+
+func TestCompareWithoutABaselineMakesEverythingNew(t *testing.T) {
+	comparison := Compare(current()[:1], nil)
+	if comparison.Findings[0].Status != New || comparison.Findings[0].Was != nil || comparison.Stale == nil {
+		t.Errorf("%+v", comparison)
+	}
+}
+
+func TestShrinkNeverAddsOrRaisesAKey(t *testing.T) {
+	shrunk := Shrink(baselineOf("known", 2, "worse", 2, "better", 5, "gone", 1), current())
+	if !reflect.DeepEqual(shrunk.Keys(), []string{"known", "worse", "better"}) {
+		t.Errorf("keys %v", shrunk.Keys())
+	}
+	if better, _ := shrunk.Get("better"); better != 4 {
+		t.Errorf("better %v", better)
+	}
+	if worse, _ := shrunk.Get("worse"); worse != 2 {
+		t.Errorf("worse %v", worse)
+	}
+}
+
+func TestBaselineFileIsWrittenCheckedAndShrunk(t *testing.T) {
+	folder := t.TempDir()
+	file := filepath.Join(folder, BaselineFile)
+	two := []rules.Finding{finding("field-leak:b", 3), finding("field-leak:a", 1)}
+
+	baseline, notice, err := UseBaseline(file, Check, two)
+	if err != nil || baseline != nil || notice != "" {
+		t.Fatalf("no file: %v %q %v", baseline, notice, err)
+	}
+	_, _, err = UseBaseline(file, ShrinkAction, two)
+	if err == nil || !strings.HasPrefix(err.Error(), "no baseline to shrink at ") ||
+		!strings.HasSuffix(err.Error(), BaselineFile+": record one with --update-baseline") {
+		t.Fatalf("shrink without a file: %v", err)
+	}
+	_, notice, err = UseBaseline(file, Update, two)
+	if err != nil || !strings.HasPrefix(notice, "recorded 2 keys in ") {
+		t.Fatalf("update: %q %v", notice, err)
+	}
+	data, _ := os.ReadFile(file)
+	want := "{\n  \"shallowlint\": 1,\n  \"findings\": {\n    \"field-leak:a\": 1,\n    \"field-leak:b\": 3\n  }\n}\n"
+	if string(data) != want {
+		t.Errorf("file:\n%s", data)
+	}
+	baseline, notice, err = UseBaseline(file, Check, two)
+	if err != nil || notice != "" || baseline.Len() != 2 {
+		t.Fatalf("check: %v %q %v", baseline, notice, err)
+	}
+	_, notice, err = UseBaseline(file, ShrinkAction, []rules.Finding{finding("field-leak:b", 2)})
+	if err != nil || notice != "baseline shrunk: 1 stale key dropped, 1 lowered" {
+		t.Fatalf("shrink: %q %v", notice, err)
+	}
+	data, _ = os.ReadFile(file)
+	if string(data) != "{\n  \"shallowlint\": 1,\n  \"findings\": {\n    \"field-leak:b\": 2\n  }\n}\n" {
+		t.Errorf("shrunk file:\n%s", data)
+	}
+}
+
+func TestBrokenBaselinesAreRefused(t *testing.T) {
+	folder := t.TempDir()
+	file := filepath.Join(folder, BaselineFile)
+	cases := map[string]string{
+		`{"findings": {}}`:   `: not a shallowlint baseline (expected "shallowlint": 1)`,
+		`[]`:                 `: not a shallowlint baseline (expected "shallowlint": 1)`,
+		`{"shallowlint": 1}`: `: "findings" must be an object of key → metric`,
+		`{"shallowlint": 1, "findings": {"a": "1"}}`: `: "a" needs a number`,
+		`{"shallowlint": 1,}`:                        `: Expected double-quoted property name in JSON at position 18 (line 1 column 19)`,
+	}
+	for text, suffix := range cases {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		_, _, err := UseBaseline(file, Check, nil)
+		var ratchetError *RatchetError
+		if !errors.As(err, &ratchetError) || ratchetError.Message != file+suffix {
+			t.Errorf("%s: got %v", text, err)
+		}
+	}
+}
+
+func TestBaseRefusesABaselineFile(t *testing.T) {
+	base, file := "HEAD", "x.json"
+	for _, options := range []Options{{Base: &base, Action: ShrinkAction}, {Base: &base, File: &file}} {
+		_, err := Run(nil, options)
+		if err == nil || err.Error() != "--base compares with a revision: it does not read or write a baseline file" {
+			t.Errorf("got %v", err)
+		}
+	}
+}
+
+func gitIn(t *testing.T, folder string, args ...string) string {
+	t.Helper()
+	command := exec.Command("git", append([]string{"-c", "user.name=test", "-c", "user.email=test@example.com",
+		"-c", "commit.gpgsign=false"}, args...)...)
+	command.Dir = folder
+	out, err := command.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return string(out)
+}
+
+func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
+	repo := t.TempDir()
+	package_ := filepath.Join(repo, "pkg")
+	if err := os.MkdirAll(filepath.Join(package_, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(package_, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("src/a.ts", "3")
+	gitIn(t, repo, "init", "--quiet")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "--quiet", "-m", "start")
+	write("src/a.ts", "4")
+
+	// The fake analysis reads the metric from the checked-out file, so the revision's state is visible.
+	var folders []string
+	analyse := func(folder string) ([]rules.Finding, error) {
+		folders = append(folders, folder)
+		data, err := os.ReadFile(filepath.Join(folder, "src", "a.ts"))
+		if err != nil {
+			return nil, err
+		}
+		return []rules.Finding{finding("field-leak:a", int(data[0]-'0'))}, nil
+	}
+	base := "HEAD"
+	options := Options{Root: package_, WorkspaceRoot: package_, Base: &base, Action: Check, Settings: map[string]int{"x": 1},
+		Version: "0.0.0", AnalyseAt: analyse}
+	result, err := Run([]rules.Finding{finding("field-leak:a", 4)}, options)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !result.Failed || !result.Baselined || *result.Against != "rev:HEAD" || result.Comparison.Findings[0].Status != Worse ||
+		*result.Comparison.Findings[0].Was != 3 {
+		t.Errorf("result %+v", result)
+	}
+	if len(folders) != 1 || filepath.Base(folders[0]) != "pkg" || !strings.Contains(folders[0], string(filepath.Separator)+"tree-") {
+		t.Errorf("analysed %v", folders)
+	}
+	if lines := strings.Split(strings.TrimSpace(gitIn(t, repo, "worktree", "list")), "\n"); len(lines) != 1 {
+		t.Errorf("worktrees %v", lines)
+	}
+
+	// The second run reads the cache.
+	if _, err := Run([]rules.Finding{finding("field-leak:a", 3)}, options); err != nil || len(folders) != 1 {
+		t.Errorf("cache: %v, %d runs", err, len(folders))
+	}
+
+	missing := "no-such-rev"
+	options.Base = &missing
+	if _, err := Run(nil, options); err == nil || err.Error() != "no such revision: no-such-rev" {
+		t.Errorf("got %v", err)
+	}
+}

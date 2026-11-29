@@ -1,0 +1,167 @@
+package rules
+
+import (
+	"regexp"
+
+	"github.com/veksa/shallowlint/internal/model"
+)
+
+// dataDecorators are validator, ORM and schema decorators: a class carrying them describes stored or transferred data.
+var dataDecorators = map[string]bool{
+	"Entity": true, "ViewEntity": true, "Column": true, "PrimaryColumn": true, "PrimaryGeneratedColumn": true,
+	"ObjectType": true, "InputType": true, "ArgsType": true, "InterfaceType": true, "Field": true, "Schema": true,
+	"Prop": true, "ApiProperty": true, "ApiPropertyOptional": true, "Expose": true, "Exclude": true, "Type": true,
+	"IsString": true, "IsNumber": true, "IsInt": true, "IsBoolean": true, "IsOptional": true, "IsEnum": true,
+	"IsArray": true, "ValidateNested": true, "Table": true, "Model": true,
+}
+
+// testFile is the test-file pattern of the model build (src/model/build.ts).
+var testFile = regexp.MustCompile(`(?:^|/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e)/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$`)
+
+// isTestFile: tests, mocks and stories use a module's internals on purpose, so they are not callers for the rules.
+func isTestFile(file string) bool { return testFile.MatchString(file) }
+
+// facts are indexes over the model that several rules share: items by key and by parent, the top-level item a member
+// belongs to, the module tree, and the references that count — those from real code, not tests.
+type facts struct {
+	items map[string]*model.Item
+	// itemOrder is the keys of items in the order a JavaScript Map built from the model enumerates them.
+	itemOrder []string
+	children  map[string][]*model.Item
+	// references are those from code that is not a test, mock or story.
+	references []*model.Reference
+	// into holds the references into each item, from code that is not a test.
+	into map[string][]*model.Reference
+	// parents is the parent module of each module; nil at a project root.
+	parents map[string]*string
+	tops    map[string]*model.Item
+	tests   map[string]bool
+	shapes  map[string]bool
+}
+
+func buildFacts(m *model.Model) *facts {
+	f := &facts{
+		items:    make(map[string]*model.Item, len(m.Items)),
+		children: map[string][]*model.Item{},
+		into:     map[string][]*model.Reference{},
+		parents:  make(map[string]*string, len(m.Modules)),
+		tops:     map[string]*model.Item{},
+		tests:    map[string]bool{},
+		shapes:   map[string]bool{},
+	}
+	for i := range m.Items {
+		item := &m.Items[i]
+		if _, ok := f.items[item.Key]; !ok {
+			f.itemOrder = append(f.itemOrder, item.Key)
+		}
+		f.items[item.Key] = item
+	}
+	for i := range m.Items {
+		item := &m.Items[i]
+		if item.Parent == nil {
+			continue
+		}
+		f.children[*item.Parent] = append(f.children[*item.Parent], item)
+	}
+	for i := range m.Modules {
+		f.parents[m.Modules[i].ID] = m.Modules[i].Parent
+	}
+	for i := range m.References {
+		reference := &m.References[i]
+		if f.isTest(reference.File) {
+			continue
+		}
+		f.references = append(f.references, reference)
+		f.into[reference.Target] = append(f.into[reference.Target], reference)
+	}
+	return f
+}
+
+// topOf is the top-level item an item belongs to: itself for a top-level one.
+func (f *facts) topOf(key string) *model.Item {
+	if item, ok := f.tops[key]; ok {
+		return item
+	}
+	item := f.items[key]
+	for guard := 0; item != nil && item.Parent != nil && guard < 64; guard++ {
+		item = f.items[*item.Parent]
+	}
+	f.tops[key] = item
+	return item
+}
+
+// within: `inner` is `outer` or below it in the module tree.
+func (f *facts) within(inner, outer string) bool {
+	current, ok := inner, true
+	for guard := 0; ok && guard < 256; guard++ {
+		if current == outer {
+			return true
+		}
+		parent, known := f.parents[current]
+		if !known || parent == nil {
+			return false
+		}
+		current = *parent
+	}
+	return false
+}
+
+// parentOf is the parent module, and false at a project root or for an unknown module.
+func (f *facts) parentOf(module string) (string, bool) {
+	parent, ok := f.parents[module]
+	if !ok || parent == nil {
+		return "", false
+	}
+	return *parent, true
+}
+
+func (f *facts) isTest(file string) bool {
+	value, ok := f.tests[file]
+	if !ok {
+		value = isTestFile(file)
+		f.tests[file] = value
+	}
+	return value
+}
+
+// isDataShape: a class or a type that only describes data, with no behaviour to protect.
+func (f *facts) isDataShape(item *model.Item) bool {
+	if value, ok := f.shapes[item.Key]; ok {
+		return value
+	}
+	members := f.children[item.Key]
+	var value bool
+	switch item.Kind {
+	case "interface", "type":
+		value = true
+		for _, member := range members {
+			if member.Kind == "method" {
+				value = false
+				break
+			}
+		}
+	case "class":
+		decorated := hasDataDecorator(item)
+		behaviour := false
+		for _, member := range members {
+			if hasDataDecorator(member) {
+				decorated = true
+			}
+			if member.Kind == "method" || member.Kind == "accessor" || member.Visibility == "private" || member.Visibility == "#private" {
+				behaviour = true
+			}
+		}
+		value = decorated || (!behaviour && !item.ConstructorLogic)
+	}
+	f.shapes[item.Key] = value
+	return value
+}
+
+func hasDataDecorator(item *model.Item) bool {
+	for _, name := range item.Decorators {
+		if dataDecorators[name] {
+			return true
+		}
+	}
+	return false
+}
