@@ -54,6 +54,33 @@ func TestSwiftProjectsComeFromPackagesXcodeProjectsAndPodspecs(t *testing.T) {
 	}
 }
 
+func TestRustProjectsAreCargoPackagesWithoutTestsBenchesExamplesOrBuildScripts(t *testing.T) {
+	files := []string{
+		"Cargo.toml", "src/main.rs", "build.rs", "tests/api.rs", "benches/speed.rs", "examples/demo.rs",
+		"crates/core/Cargo.toml", "crates/core/src/lib.rs", "crates/core/src/model/mod.rs",
+		"crates/core/target/debug/build/out.rs", "fuzz/Cargo.toml", "fuzz/fuzz_targets/parse.rs",
+		"docs/Cargo.toml", "docs/readme.md",
+	}
+	got := Projects(Rust, files, func(string) bool { return false })
+	want := []Project{
+		{Dir: "", Files: []string{"src/main.rs"}},
+		{Dir: "crates/core", Files: []string{"crates/core/src/lib.rs", "crates/core/src/model/mod.rs"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestAMissingRustFrontendNamesTheMetaPackage(t *testing.T) {
+	t.Setenv(Rust.Env, "")
+	t.Setenv("PATH", "")
+	m := &model.Model{Diagnostics: []string{}}
+	notes := Extend(m, Options{Root: t.TempDir(), Files: []string{"Cargo.toml", "src/lib.rs"}})
+	if len(notes) != 1 || !strings.Contains(notes[0], "rust: skipped 1 Cargo package: install @veksa/shallowlint-rust or set SHALLOWLINT_RUST") {
+		t.Errorf("notes: %q", notes)
+	}
+}
+
 func TestAMissingSwiftFrontendNamesThePackageToInstall(t *testing.T) {
 	t.Setenv(Swift.Env, "")
 	t.Setenv("PATH", "")

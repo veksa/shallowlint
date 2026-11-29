@@ -5,7 +5,7 @@
 // The protocol, version 1:
 //
 //   - shallowlint finds the language's projects: folders holding a marker file (a Gradle build or settings file
-//     for Kotlin; a Package.swift, an Xcode project or a podspec for Swift) that own at least one source file, the
+//     for Kotlin; a Package.swift, an Xcode project or a podspec for Swift; a Cargo.toml for Rust) that own at least one source file, the
 //     nearest marker owning a file. Files come from the repository listing, so .gitignore and the config's exclude
 //     apply.
 //   - It finds the frontend: the descriptor's variable, then its npm package (one per platform for a native
@@ -119,8 +119,27 @@ var Swift = Descriptor{
 	Requirement: "macOS",
 }
 
+// Rust is the frontend of Rust, @veksa/shallowlint-rust: a native binary for each platform Rust is built on.
+var Rust = Descriptor{
+	Language: "rust",
+	Noun:     "Cargo package",
+	Markers:  []string{"Cargo.toml"},
+	Sources:  []string{".rs"},
+	Inputs:   []string{".rs", ".toml"},
+	Skip:     []string{"target"},
+	// Integration tests, benches, examples, fuzz targets and build scripts; unit tests are `#[cfg(test)]` code,
+	// which the frontend leaves out itself.
+	Tests:    regexp.MustCompile(`(?:^|/)(?:tests|benches|examples|fuzz_targets)/|(?:^|/)build\.rs$`),
+	Package:  "@veksa/shallowlint-rust-{platform}-{arch}",
+	Artifact: "bin/shallowlint-rust",
+	Meta:     "@veksa/shallowlint-rust",
+	Command:  "shallowlint-rust",
+	FileList: true,
+	Env:      "SHALLOWLINT_RUST",
+}
+
 // All are the frontends shallowlint knows, in the order they run.
-var All = []Descriptor{Kotlin, Swift}
+var All = []Descriptor{Kotlin, Swift, Rust}
 
 // Project is a folder the frontend reads, and the source files it owns.
 type Project struct {
@@ -202,7 +221,11 @@ func Locate(d Descriptor, root string) string {
 	if value := os.Getenv(d.Env); value != "" {
 		return value
 	}
-	relative := filepath.Join(filepath.FromSlash(packageName(d)), filepath.FromSlash(d.Artifact))
+	artifact := d.Artifact
+	if d.Runtime == "" && runtime.GOOS == "windows" {
+		artifact += ".exe"
+	}
+	relative := filepath.Join(filepath.FromSlash(packageName(d)), filepath.FromSlash(artifact))
 	var starts []string
 	starts = append(starts, root)
 	if d.Meta != "" {
@@ -448,7 +471,11 @@ func extend(d Descriptor, m *model.Model, options Options) string {
 		if d.Meta != "" {
 			name = d.Meta
 		}
-		return skippedNote(fmt.Sprintf("install %s (needs %s) or set %s to check them", name, d.Requirement, d.Env))
+		needs := ""
+		if d.Requirement != "" {
+			needs = " (needs " + d.Requirement + ")"
+		}
+		return skippedNote(fmt.Sprintf("install %s%s or set %s to check them", name, needs, d.Env))
 	}
 	classpath := os.Getenv(d.ClasspathEnv)
 	var output *Output

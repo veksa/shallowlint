@@ -215,3 +215,52 @@ exports[`swift module-cycle > fires where it should, with a stable message 1`] =
 shallowlint: 0 errors, 1 warning
 "
 `;
+
+exports[`rust field-leak > fires where it should, with a stable message 1`] = `
+"error[field-leak]: Engine.load is changed outside src/engine: 1 place in 1 module
+  --> src/engine/mod.rs:3:16
+   = note: steer writes it at src/control/mod.rs:5:12
+   = note: still kept inside: ticks
+   = help: give src/engine an operation that makes the change, and keep load inside
+   = key: field-leak:src/engine/mod.rs#Engine.load
+
+error[field-leak]: Engine.speed is changed outside src/engine: 1 place in 1 module
+  --> src/engine/mod.rs:2:9
+   = note: steer writes it at src/control/mod.rs:4:12
+   = note: still kept inside: ticks
+   = help: give src/engine an operation that makes the change, and keep speed inside
+   = key: field-leak:src/engine/mod.rs#Engine.speed
+
+error[field-leak]: Gauge.level is changed outside src/engine: 1 place in 1 module
+  --> src/engine/mod.rs:20:9
+   = note: steer writes it at src/control/mod.rs:6:11
+   = help: give src/engine an operation that makes the change, and keep level inside
+   = key: field-leak:src/engine/mod.rs#Gauge.level
+
+shallowlint: 3 errors, 0 warnings
+"
+`;
+
+exports[`rust shallow-module > fires where it should, with a stable message 1`] = `
+"error[shallow-module]: src/app uses 8 exports of src/tools, which hides 0
+  --> src/tools.rs:1:8
+   = note: uses: close, format, load, lock, open, parse, save, unlock
+   = note: hides nothing
+   = help: find the two or three operations src/app really needs and let src/tools do the rest
+   = key: shallow-module:src/tools<-src/app
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`rust module-cycle > fires where it should, with a stable message 1`] = `
+"warning[module-cycle]: a lazy import hides a cycle between 2 modules: src/alpha, src/beta
+  --> src/alpha.rs:3:1
+   = note: src/alpha -> src/beta (lazy) at src/alpha.rs:3 uses BASE
+   = note: src/beta -> src/alpha (lazy) at src/beta.rs:4 uses alpha_default
+   = help: cut src/alpha -> src/beta: 1 reference
+   = key: module-cycle:src/alpha+src/beta
+
+shallowlint: 0 errors, 1 warning
+"
+`;
