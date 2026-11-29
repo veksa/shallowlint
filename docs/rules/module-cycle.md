@@ -20,6 +20,13 @@ function, a constructor, an `init` block or a member property's initializer. Onl
 initializers run at load time. A type that only arrives as a constructor parameter, as injected services do, gives a
 type edge, which does not count.
 
+## Swift
+
+Swift has no imports between the files of a target: a module is a `.swift` file, and an edge is a reference from one
+file to a declaration in another, as in Kotlin. Swift initializes globals and static properties lazily, on first use,
+so every edge is lazy — only the top-level code of a `main.swift` runs at load time — and a Swift cycle is a
+**warning**. A type used only as a type gives a type edge, which does not count.
+
 ## Why
 
 A cycle makes the modules one unit: you can't understand, test or move one without the others. At load time it shows

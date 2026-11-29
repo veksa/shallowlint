@@ -23,8 +23,8 @@ A caller needs to know more of a module than it can keep in mind, and the module
   - Uses inside decorators.
   - Uses only as types. Turn these on with `rules.shallow-module.types: true`.
   - Uses of interfaces and types, enums, fully abstract classes, and the types their language declares as data
-    (Kotlin data and value classes, and classes annotated `@Entity`, `@Serializable` and the like), down to a nested
-    one: knowing them is knowing the data, not the module.
+    (Kotlin data and value classes, and classes annotated `@Entity`, `@Serializable` and the like; Swift structs
+    without methods and `Codable` classes), down to a nested one: knowing them is knowing the data, not the module.
 - When a folder and a file inside it both fire for the same caller, only the folder is reported.
 
 ## Why

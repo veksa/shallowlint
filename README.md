@@ -159,6 +159,28 @@ npm install --save-dev shallowlint @veksa/shallowlint-kotlin   # the same versio
 - How the rules read Kotlin — `internal`, data classes, nested classes, `init` — is in each rule's docs
   (`shallowlint explain <rule>`).
 
+## Swift
+
+shallowlint checks Swift too, on macOS, when its Swift frontend is installed next to it:
+
+```bash
+npm install --save-dev shallowlint @veksa/shallowlint-swift   # the same version as shallowlint
+```
+
+- **macOS only, nothing else to install.** The frontend is a native binary (arm64 or x64, the one npm picks for the
+  machine) with swift-syntax 604 inside: it parses and resolves names itself — no Xcode, no `swift build`, no
+  `xcodebuild`. On Linux and Windows the package installs nothing and Swift is skipped with one warning.
+- **Projects are what Xcode and SwiftPM see.** A project is a folder with a `Package.swift`, an `.xcodeproj` or a
+  `.podspec`. Targets come from `Package.swift` (`target`, `executableTarget`, their `path`, `sources` and `exclude`),
+  from `project.pbxproj` (build-phase files and synchronized folders with their exceptions) and from a podspec's
+  `source_files`; test targets are left out. A file no target claims is read as a target of its own folder.
+- **Names resolve within the repository.** A target sees its own files and the targets it imports; references into
+  Apple's frameworks and other packages are left out.
+- `SHALLOWLINT_SWIFT` points at a binary instead of the package. Without the frontend, Swift is skipped with one
+  warning; `shallowlint model --json` lists the Swift projects with `"language": "swift"`.
+- How the rules read Swift — structs and enums, `internal`, `@Observable` and `@Published`, lazy globals — is in each
+  rule's docs (`shallowlint explain <rule>`).
+
 ## For agents
 
 Add this to your `AGENTS.md` or `CLAUDE.md`:
@@ -259,8 +281,8 @@ repository costs a fraction of this.
   lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
-- **TypeScript, JavaScript and, with its frontend, Kotlin.** Other JVM languages are not read: Java sources only
-  help Kotlin resolve.
+- **TypeScript, JavaScript and, with their frontends, Kotlin and Swift.** Other JVM languages are not read: Java
+  sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no references there.
 
 ## Inspired by
 

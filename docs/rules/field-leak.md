@@ -43,6 +43,19 @@ A module's state is changed, or an object's internals are read, from other modul
 - An `init` block is constructor logic. Companion object members are static members of the class.
 - A `val` is read like a `readonly` field: reading it from outside counts as a read like any field's.
 
+## Swift
+
+- `internal` (the default) and `package` count as public; `private` and `fileprivate` do not.
+- A struct is a data shape unless it has methods, and an enum is one always: filling in a struct held in a local
+  variable is building the value. A class or an actor is one when it conforms to `Codable`, `Encodable` or
+  `Decodable`; a protocol is read like a TypeScript interface.
+- A stored property is a field; a computed property, or one with `willSet`/`didSet`, is an accessor. A nested type is
+  judged by itself, as in Kotlin.
+- **Observed state is made to be read.** Reads of the stored properties of an `@Observable` class, and of `@Published`
+  properties, do not count: views read them by design. Writes to them still count, a view's too.
+- A SwiftUI binding (`$model.isOn` handed to a `Toggle`) counts as a read: the binding is the channel the observed
+  object offers, and the control writes through it, not the view's code.
+
 ## Why
 
 A field that others write is a field the owner can no longer reason about: any invariant it keeps can be broken from
