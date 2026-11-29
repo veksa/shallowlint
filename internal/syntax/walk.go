@@ -42,7 +42,9 @@ func newItem(position int, name, kind string, exported bool) ItemFact {
 }
 
 // addItem records an item unless one of the same name and space already stands for it under parent.
-func (w *walker) addItem(item ItemFact, parent int) {
+// addItem adds an item unless its parent already has one of that name in the same space, and returns the position of
+// the item that holds the name: an overload's implementation then belongs to the first signature's item.
+func (w *walker) addItem(item ItemFact, parent int) int {
 	names := w.seenMembers[parent]
 	if names == nil {
 		names = map[string]bool{}
@@ -54,11 +56,17 @@ func (w *walker) addItem(item ItemFact, parent int) {
 	}
 	key := item.Name + "\x00" + space
 	if names[key] {
-		return
+		for _, kept := range w.items {
+			if kept.Parent == parent && kept.Name == item.Name && (kept.Kind == "type" || kept.Kind == "interface") == (space == "type") {
+				return kept.Position
+			}
+		}
+		return item.Position
 	}
 	names[key] = true
 	item.Parent = parent
 	w.items = append(w.items, item)
+	return item.Position
 }
 
 func (w *walker) exportedName(name string, exported bool) bool {
@@ -142,8 +150,8 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 		position := w.start(id)
 		item := newItem(position, id.Text(), "function", w.exportedName(id.Text(), exported))
 		item.Forward = w.forwardOf(node)
-		w.addItem(item, -1)
-		w.within(position, func() { w.visit(node) })
+		owner := w.addItem(item, -1)
+		w.within(owner, func() { w.visit(node) })
 	case ast.KindClassDeclaration:
 		id := node.Name()
 		if id == nil {

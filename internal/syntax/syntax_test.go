@@ -155,6 +155,18 @@ func TestReadsWritesMutationsCallsAndTypes(t *testing.T) {
 	equal(t, "Queue", refs(source, "Queue"), []string{"type", "call"})
 }
 
+func TestAnOverloadsBodyBelongsToItsFirstSignature(t *testing.T) {
+	facts := ReadFacts("a.ts", lines(
+		"export function pick(a: number): number;",
+		"export function pick(a: string): number;",
+		"export function pick(a: unknown): number {",
+		"  return count(a);",
+		"}",
+	))
+	equal(t, "items", len(facts.Items), 1)
+	equal(t, "from", named(facts, "count")[0].From, item(facts, "pick").Position)
+}
+
 func TestDestructuredKeysAndShorthandValuesAreReads(t *testing.T) {
 	source := "function run(q: Queue) { const { items, head: first } = q; return { items }; }"
 	equal(t, "items", refs(source, "items"), []string{"read", "read"})
