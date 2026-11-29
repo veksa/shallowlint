@@ -171,6 +171,34 @@ func newLiveness(c *context) *liveness {
 	return d
 }
 
+// scripts are the Python and JavaScript files nothing imports whose module-level code calls something: run by hand
+// (`python run.py`, `node seed.mjs`), as no import loads them.
+func (d *liveness) scripts() []string {
+	imported := map[string]bool{}
+	for _, edge := range d.c.model.Imports {
+		if edge.From != edge.To && !d.f.isTest(edge.File) {
+			imported[edge.To] = true
+		}
+	}
+	var files []string
+	seen := map[string]bool{}
+	for module, references := range d.moduleLevel {
+		if imported[module] {
+			continue
+		}
+		for _, reference := range references {
+			if reference.Access == "call" && scriptFile.MatchString(reference.File) && !d.f.isTest(reference.File) &&
+				!seen[reference.File] {
+				seen[reference.File] = true
+				files = append(files, reference.File)
+			}
+		}
+	}
+	return files
+}
+
+var scriptFile = regexp.MustCompile(`\.(?:py|[cm]?js|[cm]?ts)$`)
+
 // lastSegment is a type or annotation name without its qualifier, arguments or type arguments.
 func lastSegment(name string) string {
 	name = strings.TrimPrefix(strings.TrimSpace(name), "@")
@@ -198,6 +226,9 @@ func (d *liveness) run() {
 	}
 	matchEntry := config.GlobMatcher(d.cfg.Entry)
 	for _, file := range entries.Files {
+		d.entryFiles[file] = true
+	}
+	for _, file := range d.scripts() {
 		d.entryFiles[file] = true
 	}
 	if d.mode() != "app" {
