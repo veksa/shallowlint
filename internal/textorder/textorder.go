@@ -22,9 +22,6 @@ func Compare(a, b string) int {
 	return result
 }
 
-// Less is Compare(a, b) < 0.
-func Less(a, b string) bool { return Compare(a, b) < 0 }
-
 // CodeUnits compares as JavaScript's default sort does: by UTF-16 code units.
 func CodeUnits(a, b string) int {
 	// UTF-8 byte order is code point order; it differs from UTF-16 order only for code points above U+FFFF.

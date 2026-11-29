@@ -88,12 +88,6 @@ var (
 
 func isConfigName(name string) bool { return configNames[name] || otherConfig.MatchString(name) }
 
-// IsDeclaration tells a declaration file by its name.
-func IsDeclaration(file string) bool { return declaration.MatchString(file) }
-
-// IsSource tells a file the compiler reads as source by its name.
-func IsSource(file string) bool { return sourcePattern.MatchString(file) }
-
 // RelativeTo is a path relative to root with forward slashes, as path.relative gives it.
 // Unowned is the program's files, relative to root, that owned says no project owns: what the program pulls in from
 // outside every project.

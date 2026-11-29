@@ -426,19 +426,6 @@ func (p *parser) array() (Value, error) {
 	}
 }
 
-// TypeOf is JavaScript's typeof of a parsed value: "object" for null, arrays and objects.
-func TypeOf(value Value) string {
-	switch value.(type) {
-	case bool:
-		return "boolean"
-	case float64:
-		return "number"
-	case string:
-		return "string"
-	}
-	return "object"
-}
-
 // trimSpace is String.prototype.trim: Unicode white space, line terminators and the BOM.
 func trimSpace(s string) string {
 	return strings.TrimFunc(s, func(r rune) bool {

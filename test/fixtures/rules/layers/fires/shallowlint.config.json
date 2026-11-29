@@ -1,5 +1,6 @@
 {
   "rules": {
+    "dead-export": { "entry": ["**"] },
     "layers": {
       "order": [
         { "name": "ui", "paths": ["**/ui/"] },

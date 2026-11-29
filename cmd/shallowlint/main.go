@@ -19,6 +19,7 @@ import (
 	"github.com/veksa/shallowlint/internal/build"
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/frontend"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/ratchet"
@@ -375,6 +376,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		}
 	}
 	notes, fresh := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
+	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)
 	if len(workspace.Projects) == 0 {
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !fresh

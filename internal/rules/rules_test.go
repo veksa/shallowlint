@@ -11,6 +11,7 @@ import (
 
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/model"
+	"github.com/veksa/shallowlint/internal/ratchet"
 	"github.com/veksa/shallowlint/internal/report"
 	"github.com/veksa/shallowlint/internal/rules"
 )
@@ -48,6 +49,11 @@ func fixtureConfig(t *testing.T, dir string) config.Config {
 }
 
 // snapshots reads testdata/rules.snap: the text each rule's findings must print.
+// formatted is the text report of findings without a baseline, as the snapshots hold it.
+func formatted(findings []rules.Finding) string {
+	return report.FormatComparison(ratchet.Compare(findings, nil), false, false)
+}
+
 func snapshots(t *testing.T) map[string]string {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join("testdata", "rules.snap"))
@@ -75,7 +81,7 @@ func TestRulesFireAndStayQuiet(t *testing.T) {
 			if len(findings) == 0 {
 				t.Fatal("no findings")
 			}
-			matches(t, expected, string(rule)+" > fires where it should, with a stable message", report.FormatFindings(findings))
+			matches(t, expected, string(rule)+" > fires where it should, with a stable message", formatted(findings))
 			if clean := check(t, string(rule)+"_clean"); len(clean) != 0 {
 				t.Errorf("clean fixture has findings: %+v", clean)
 			}
@@ -190,7 +196,7 @@ error[field-leak]: Store.items is changed and read by src/b, outside src/store: 
 
 shallowlint: 2 errors, 0 warnings
 `
-	if got := report.FormatFindings(findings); got != want {
+	if got := formatted(findings); got != want {
 		t.Errorf("got:\n%s", got)
 	}
 

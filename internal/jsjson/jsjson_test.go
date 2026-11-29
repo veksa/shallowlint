@@ -51,9 +51,6 @@ func TestObjectKeysInJavaScriptOrder(t *testing.T) {
 	if b, _ := object.Get("b"); b != 5.0 {
 		t.Errorf("duplicate keeps the last value, got %v", b)
 	}
-	if TypeOf(value) != "object" || TypeOf([]Value{}) != "object" || TypeOf(nil) != "object" || TypeOf("") != "string" {
-		t.Error("TypeOf")
-	}
 }
 
 func TestFormatNumberIsJavaScripts(t *testing.T) {

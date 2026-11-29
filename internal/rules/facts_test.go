@@ -57,3 +57,32 @@ func TestATestHelperIsAModuleOnlyTestsImport(t *testing.T) {
 		}
 	}
 }
+
+func TestTestFilesByFolderAndSuffix(t *testing.T) {
+	tests := []string{
+		"src/__tests__/a.ts",
+		"src/__e2e__/app.ts",
+		"_e2e/pages/login/src/login.page.ts",
+		"src/billing/__testing__/world.ts",
+		"src/__evals__/intent.ts",
+		"test/a.ts",
+		"src/a.test.ts",
+		"src/a.db-test.ts",
+		"src/a.e2e-spec.ts",
+		"src/a.e2e.ts",
+		"src/intent.eval.ts",
+		"src/_helpers/fakeTables.testing.ts",
+		"src/Button.stories.tsx",
+	}
+	code := []string{"src/release.latest.ts", "src/contest.ts", "src/testing.ts", "src/evaluate.ts", "src/inspect.ts", "src/my_e2e/a.ts"}
+	for _, file := range tests {
+		if !isTestFile(file) {
+			t.Errorf("%s is a test file", file)
+		}
+	}
+	for _, file := range code {
+		if isTestFile(file) {
+			t.Errorf("%s is not a test file", file)
+		}
+	}
+}

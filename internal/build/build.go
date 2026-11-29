@@ -24,11 +24,6 @@ import (
 	"github.com/veksa/shallowlint/internal/textorder"
 )
 
-var testFile = regexp.MustCompile(`(?:^|/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e)/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$`)
-
-// IsTestFile tells tests, mocks and stories: they use a module's internals on purpose.
-func IsTestFile(file string) bool { return testFile.MatchString(file) }
-
 var extension = regexp.MustCompile(`\.(?:[cm]?tsx?|[cm]?jsx?)$`)
 
 // ModuleOf is the module a file belongs to: its path without extension and platform suffix; an index file stands for

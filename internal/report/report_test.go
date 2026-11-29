@@ -60,9 +60,6 @@ func TestFormatsMatchTheGoldenOutput(t *testing.T) {
 			t.Errorf("%s:\n%s\nwant:\n%s", name, text, want[name])
 		}
 	}
-	if FormatFindings(findings()) != want["plain"] {
-		t.Error("FormatFindings differs from an unbaselined comparison")
-	}
 }
 
 func TestFormatJSON(t *testing.T) {

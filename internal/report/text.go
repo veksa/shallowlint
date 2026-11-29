@@ -7,7 +7,6 @@ import (
 
 	"github.com/veksa/shallowlint/internal/jsjson"
 	"github.com/veksa/shallowlint/internal/ratchet"
-	"github.com/veksa/shallowlint/internal/rules"
 )
 
 // Findings as text in the style of rustc: a headline, the place, then notes and help. With a baseline only the new
@@ -110,9 +109,4 @@ func FormatComparison(comparison ratchet.Comparison, baselined, all bool) string
 	}
 	blocks = append(blocks, SummaryLine(comparison, baselined))
 	return strings.Join(blocks, "\n\n") + "\n"
-}
-
-// FormatFindings writes findings without a baseline.
-func FormatFindings(findings []rules.Finding) string {
-	return FormatComparison(ratchet.Compare(findings, nil), false, false)
 }

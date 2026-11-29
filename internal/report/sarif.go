@@ -18,6 +18,7 @@ var ruleDescriptions = map[rules.RuleID]string{
 	rules.ShallowModule:      "A caller has to know more of a module than the module hides.",
 	rules.SharedMutableState: "A global changed at runtime is shared by several modules.",
 	rules.Layers:             "A layer uses a layer above it.",
+	rules.DeadExport:         "An exported item nothing alive reaches.",
 }
 
 const docs = "https://github.com/veksa/shallowlint/blob/main/docs/rules"

@@ -1,0 +1,448 @@
+// Package entries reads the ways into the code that no reference in it shows: the files a platform or a tool starts
+// by itself, the class names manifests, plists, storyboards and module configs name, and what a published package
+// hands to its users. It reads file names and a few small manifests, never the sources of the main languages.
+package entries
+
+import (
+	"encoding/json"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/veksa/shallowlint/internal/model"
+)
+
+// Scan reads the entries of the repository at root, from its files (relative to root, / separators).
+func Scan(root string, files []string, projects []model.ProjectSummary) *model.Entries {
+	s := &scanner{root: root, have: make(map[string]bool, len(files)), files: files}
+	for _, file := range files {
+		s.have[file] = true
+	}
+	s.packages()
+	for _, file := range files {
+		s.manifest(file)
+		s.byName(file, projects)
+	}
+	s.libraries(projects)
+	return &model.Entries{
+		Files: sorted(s.entryFiles), Names: sorted(s.names), Surface: sorted(s.surface), Libraries: sorted(s.libraryConfigs),
+	}
+}
+
+type scanner struct {
+	root  string
+	files []string
+	have  map[string]bool
+	// What Scan returns, as model.Entries names them.
+	entryFiles, names, surface, libraryConfigs []string
+	// routed are the project folders whose app/ (and pages/) folders a file router reads.
+	routed []string
+}
+
+func sorted(list []string) []string {
+	slices.Sort(list)
+	return slices.Compact(list)
+}
+
+func (s *scanner) read(file string) []byte {
+	data, err := os.ReadFile(filepath.Join(s.root, filepath.FromSlash(file)))
+	if err != nil || len(data) > 4<<20 {
+		return nil
+	}
+	return data
+}
+
+// packageJSON is the part of a package.json the scan reads.
+type packageJSON struct {
+	Name            string            `json:"name"`
+	Private         bool              `json:"private"`
+	Main            any               `json:"main"`
+	Module          any               `json:"module"`
+	Types           any               `json:"types"`
+	Typings         any               `json:"typings"`
+	Source          any               `json:"source"`
+	ReactNative     any               `json:"react-native"`
+	Browser         any               `json:"browser"`
+	Bin             any               `json:"bin"`
+	Exports         any               `json:"exports"`
+	Scripts         map[string]string `json:"scripts"`
+	Dependencies    map[string]string `json:"dependencies"`
+	DevDependencies map[string]string `json:"devDependencies"`
+	PeerDeps        map[string]string `json:"peerDependencies"`
+}
+
+func skipped(file string) bool {
+	for _, part := range strings.Split(file, "/") {
+		if part == "node_modules" || part == "dist" || part == "build" {
+			return true
+		}
+	}
+	return false
+}
+
+// packages reads every package.json: what starts an app, what a published package exports, which folders a file
+// router reads.
+func (s *scanner) packages() {
+	type found struct {
+		dir  string
+		info packageJSON
+	}
+	var all []found
+	used := map[string]bool{}
+	for _, file := range s.files {
+		if path.Base(file) != "package.json" || skipped(file) {
+			continue
+		}
+		var info packageJSON
+		if json.Unmarshal(s.read(file), &info) != nil {
+			continue
+		}
+		dir := path.Dir(file)
+		if dir == "." {
+			dir = ""
+		}
+		all = append(all, found{dir, info})
+		for _, deps := range []map[string]string{info.Dependencies, info.DevDependencies, info.PeerDeps} {
+			for name := range deps {
+				used[name] = true
+			}
+		}
+	}
+	for _, pkg := range all {
+		info := pkg.info
+		deps := func(name string) bool {
+			_, a := info.Dependencies[name]
+			_, b := info.DevDependencies[name]
+			return a || b
+		}
+		if deps("expo-router") || deps("next") {
+			s.routed = append(s.routed, pkg.dir)
+		}
+		// A bin is started by hand; a main starts an app. A package another one in the repository depends on is a
+		// library there: its users are in the model.
+		for _, target := range stringsOf(info.Bin) {
+			s.add(&s.entryFiles, pkg.dir, target)
+		}
+		s.scriptFiles(pkg.dir, info.Scripts)
+		inRepo := info.Name != "" && used[info.Name]
+		published := !info.Private && info.Name != ""
+		surface := []any{info.Main, info.Module, info.Types, info.Typings, info.Source, info.ReactNative, info.Browser, info.Exports}
+		for _, field := range surface {
+			for _, target := range stringsOf(field) {
+				switch {
+				case published:
+					s.add(&s.surface, pkg.dir, target)
+				case !inRepo:
+					s.add(&s.entryFiles, pkg.dir, target)
+				}
+			}
+		}
+	}
+}
+
+var scriptPath = regexp.MustCompile(`(?:^|[\s=])(?:\./)?([\w@./-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs|py))\b`)
+
+// scriptFiles keeps the source files a package's scripts run by path: `tsx tools/gen.ts`, `node scripts/x.mjs`.
+func (s *scanner) scriptFiles(dir string, scripts map[string]string) {
+	for _, command := range scripts {
+		for _, match := range scriptPath.FindAllStringSubmatch(command, -1) {
+			file := path.Clean(joinDir(dir, match[1]))
+			if s.have[file] {
+				s.entryFiles = append(s.entryFiles, file)
+			}
+		}
+	}
+}
+
+// stringsOf collects the string values of a package.json field, nested objects and lists included.
+func stringsOf(value any) []string {
+	switch v := value.(type) {
+	case string:
+		return []string{v}
+	case []any:
+		var list []string
+		for _, entry := range v {
+			list = append(list, stringsOf(entry)...)
+		}
+		return list
+	case map[string]any:
+		keys := make([]string, 0, len(v))
+		for key := range v {
+			keys = append(keys, key)
+		}
+		slices.Sort(keys)
+		var list []string
+		for _, key := range keys {
+			list = append(list, stringsOf(v[key])...)
+		}
+		return list
+	}
+	return nil
+}
+
+var sourceExtensions = []string{".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs"}
+
+// add resolves a package.json target to its source files: a built `dist/x.js` is `src/x.ts`; a `*` takes every file
+// under its folder.
+func (s *scanner) add(list *[]string, dir, target string) {
+	target = strings.TrimPrefix(path.Clean(strings.TrimPrefix(target, "./")), "./")
+	if strings.HasPrefix(target, "..") || strings.HasPrefix(target, "/") {
+		return
+	}
+	join := func(rest string) string {
+		if dir == "" {
+			return rest
+		}
+		return dir + "/" + rest
+	}
+	stem := target
+	for _, ext := range []string{".d.ts", ".d.mts", ".d.cts", ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs", ".json"} {
+		if strings.HasSuffix(stem, ext) {
+			stem = strings.TrimSuffix(stem, ext)
+			break
+		}
+	}
+	candidates := []string{stem}
+	first, rest, nested := strings.Cut(stem, "/")
+	if nested {
+		switch first {
+		case "dist", "lib", "build", "out", "esm", "cjs", "es", "module", "commonjs", "typescript":
+			candidates = append(candidates, "src/"+rest, rest)
+			// A builder's own folder in dist: dist/esm/x, lib/module/x.
+			if _, inner, ok := strings.Cut(rest, "/"); ok {
+				candidates = append(candidates, "src/"+inner)
+			}
+		}
+	} else {
+		candidates = append(candidates, "src/"+stem)
+	}
+	if strings.Contains(stem, "*") {
+		for _, candidate := range candidates {
+			prefix := join(candidate[:strings.Index(candidate, "*")])
+			for _, file := range s.files {
+				if strings.HasPrefix(file, prefix) && slices.Contains(sourceExtensions, path.Ext(file)) && !skipped(file) {
+					*list = append(*list, file)
+				}
+			}
+		}
+		return
+	}
+	for _, candidate := range candidates {
+		for _, form := range []string{candidate, candidate + "/index"} {
+			for _, ext := range sourceExtensions {
+				if file := join(form + ext); s.have[file] {
+					*list = append(*list, file)
+					return
+				}
+			}
+		}
+	}
+}
+
+var (
+	androidComponent = regexp.MustCompile(`<(?:application|activity|activity-alias|service|receiver|provider|instrumentation)\b[^>]*?\sandroid:name\s*=\s*"([^"]+)"`)
+	androidStartup   = regexp.MustCompile(`<meta-data\b[^>]*?\sandroid:name\s*=\s*"([^"]+)"[^>]*?android:value\s*=\s*"androidx\.startup"`)
+	plistClass       = regexp.MustCompile(`<key>(?:NSExtensionPrincipalClass|NSPrincipalClass|UISceneDelegateClassName|WKExtensionDelegateClassName|WKApplicationDelegateClassName|CLKComplicationPrincipalClass|NSApplicationDelegateClass)</key>\s*<string>([^<]+)</string>`)
+	customClass      = regexp.MustCompile(`\scustomClass="([^"]+)"`)
+)
+
+// manifest reads the class names a platform file names.
+func (s *scanner) manifest(file string) {
+	base := path.Base(file)
+	switch {
+	case base == "AndroidManifest.xml":
+		data := s.read(file)
+		for _, pattern := range []*regexp.Regexp{androidComponent, androidStartup} {
+			for _, match := range pattern.FindAllSubmatch(data, -1) {
+				s.name(string(match[1]))
+			}
+		}
+	case strings.HasSuffix(base, ".plist"):
+		for _, match := range plistClass.FindAllSubmatch(s.read(file), -1) {
+			s.name(string(match[1]))
+		}
+	case strings.HasSuffix(base, ".storyboard") || strings.HasSuffix(base, ".xib"):
+		for _, match := range customClass.FindAllSubmatch(s.read(file), -1) {
+			s.name(string(match[1]))
+		}
+	case base == "expo-module.config.json":
+		var config map[string]any
+		if json.Unmarshal(s.read(file), &config) != nil {
+			return
+		}
+		delete(config, "platforms")
+		for _, value := range stringsOf(config) {
+			s.name(value)
+		}
+	case path.Base(path.Dir(file)) == "services" && path.Base(path.Dir(path.Dir(file))) == "META-INF":
+		for _, line := range strings.Split(string(s.read(file)), "\n") {
+			if line, _, _ = strings.Cut(line, "#"); strings.TrimSpace(line) != "" {
+				s.name(strings.TrimSpace(line))
+			}
+		}
+	case base == "pyproject.toml":
+		s.pythonScripts(file)
+	}
+}
+
+// name keeps a class name by its last segment: `.MainActivity`, `com.demo.Receiver$Inner`,
+// `$(PRODUCT_MODULE_NAME).SceneDelegate`.
+func (s *scanner) name(value string) {
+	value = strings.TrimSpace(value)
+	if i := strings.LastIndexAny(value, ".$"); i >= 0 {
+		value = value[i+1:]
+	}
+	if value != "" && !strings.ContainsAny(value, " /(){}") {
+		s.names = append(s.names, value)
+	}
+}
+
+var scriptLine = regexp.MustCompile(`^\s*[\w.-]+\s*=\s*["']([\w.]+):(\w+)`)
+
+// pythonScripts reads `[project.scripts]` and Poetry's scripts: `name = "package.module:function"`.
+func (s *scanner) pythonScripts(file string) {
+	dir := path.Dir(file)
+	inScripts := false
+	for _, line := range strings.Split(string(s.read(file)), "\n") {
+		trimmed := strings.TrimSpace(line)
+		if strings.HasPrefix(trimmed, "[") {
+			inScripts = trimmed == "[project.scripts]" || trimmed == "[tool.poetry.scripts]" || trimmed == "[project.gui-scripts]"
+			continue
+		}
+		match := scriptLine.FindStringSubmatch(line)
+		if !inScripts || match == nil {
+			continue
+		}
+		s.names = append(s.names, match[2])
+		module := strings.ReplaceAll(match[1], ".", "/")
+		for _, candidate := range []string{module + ".py", module + "/__init__.py", "src/" + module + ".py", "src/" + module + "/__init__.py"} {
+			if dir != "." {
+				candidate = dir + "/" + candidate
+			}
+			if s.have[candidate] {
+				s.entryFiles = append(s.entryFiles, candidate)
+			}
+		}
+	}
+}
+
+var (
+	// entryStems are the files a tool starts at a project's root, its src/ or its app/.
+	entryStems = map[string]bool{"main": true, "index": true, "App": true, "app": true, "server": true}
+	// toolFolders hold files run by hand.
+	toolFolders = map[string]bool{"scripts": true, "bin": true, "tools": true, "script": true, "_scripts": true}
+	// toolConfigs are the tools that load a config file by its name: `webpack.ts`, `metro.config.js`, `jest.setup.ts`.
+	toolConfigs = map[string]bool{
+		"webpack": true, "metro": true, "babel": true, "vite": true, "vitest": true, "jest": true, "rollup": true,
+		"eslint": true, "prettier": true, "tailwind": true, "postcss": true, "playwright": true, "esbuild": true,
+		"tsup": true, "react-native": true, "drizzle": true, "knip": true, "wdio": true,
+		"detox": true, "storybook": true, "commitlint": true, "lint-staged": true, "svgo": true, "oxlint": true,
+	}
+	pythonMain = regexp.MustCompile(`(?m)^if\s+__name__\s*==\s*["']__main__["']\s*:`)
+)
+
+// byName tells an entry file by its name and place.
+func (s *scanner) byName(file string, projects []model.ProjectSummary) {
+	ext := path.Ext(file)
+	base := path.Base(file)
+	stem := strings.TrimSuffix(base, ext)
+	// x.ios.ts, x.native.tsx: the platform suffix is not part of the name.
+	for _, suffix := range []string{".native", ".ios", ".android", ".web", ".macos", ".windows"} {
+		stem = strings.TrimSuffix(stem, suffix)
+	}
+	parts := strings.Split(file, "/")
+	entry := false
+	switch ext {
+	case ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs":
+		if skipped(file) || strings.HasSuffix(stem, ".d") {
+			return
+		}
+		tool, _, _ := strings.Cut(stem, ".")
+		entry = strings.Contains(stem, ".config") || (toolConfigs[tool] && tool != stem) || toolConfigs[stem] ||
+			stem == "main" || strings.HasPrefix(stem, "_layout") || strings.HasPrefix(stem, "+") ||
+			strings.HasSuffix(stem, ".stories") || strings.HasSuffix(stem, ".worker") || stem == "app.plugin" ||
+			stem == "middleware" || stem == "instrumentation"
+		if entryStems[stem] {
+			dir := path.Dir(file)
+			for _, project := range projects {
+				root := project.Dir
+				for _, inner := range []string{"", "src", "app"} {
+					want := joinDir(root, inner)
+					if dir == want || (want == "" && dir == ".") {
+						entry = true
+					}
+				}
+			}
+		}
+		for _, dir := range s.routed {
+			for _, folder := range []string{"app", "pages", "src/app", "src/pages"} {
+				if strings.HasPrefix(file, joinDir(dir, folder)+"/") {
+					entry = true
+				}
+			}
+		}
+	case ".py":
+		entry = base == "__main__.py" || base == "manage.py" || base == "wsgi.py" || base == "asgi.py" || base == "setup.py" ||
+			base == "conftest.py" || pythonMain.Match(s.read(file))
+	case ".rs":
+		entry = base == "main.rs" || base == "build.rs" || slices.Contains(parts, "bin") ||
+			slices.Contains(parts, "examples") || slices.Contains(parts, "benches")
+	case ".swift":
+		entry = base == "main.swift" || base == "Package.swift"
+	default:
+		return
+	}
+	for _, part := range parts[:len(parts)-1] {
+		if toolFolders[part] && ext != ".rs" {
+			entry = true
+		}
+	}
+	if entry {
+		s.entryFiles = append(s.entryFiles, file)
+	}
+}
+
+func joinDir(dir, inner string) string {
+	switch {
+	case dir == "" || dir == ".":
+		return inner
+	case inner == "":
+		return dir
+	}
+	return dir + "/" + inner
+}
+
+var (
+	gradlePublishes = regexp.MustCompile(`maven-publish|java-library|java-gradle-plugin|\bpublishing\s*\{`)
+	cargoBin        = regexp.MustCompile(`(?m)^\[\[bin\]\]`)
+)
+
+// libraries tells the projects that read as libraries by their build files.
+func (s *scanner) libraries(projects []model.ProjectSummary) {
+	for _, project := range projects {
+		config := project.Config
+		library := false
+		switch {
+		case strings.HasSuffix(config, ".podspec"):
+			library = true
+		case path.Base(config) == "Package.swift":
+			library = strings.Contains(string(s.read(config)), ".library(")
+		case strings.HasSuffix(config, ".gradle") || strings.HasSuffix(config, ".gradle.kts"):
+			library = gradlePublishes.Match(s.read(config))
+		case path.Base(config) == "Cargo.toml":
+			dir := joinDir(path.Dir(config), "")
+			if dir == "." {
+				dir = ""
+			}
+			lib := s.have[joinDir(dir, "src/lib.rs")]
+			bin := s.have[joinDir(dir, "src/main.rs")] || cargoBin.Match(s.read(config))
+			library = lib && !bin
+		}
+		if library {
+			s.libraryConfigs = append(s.libraryConfigs, config)
+		}
+	}
+}

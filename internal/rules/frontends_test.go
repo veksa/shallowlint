@@ -7,7 +7,6 @@ import (
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/frontend"
-	"github.com/veksa/shallowlint/internal/report"
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
@@ -42,7 +41,7 @@ func TestFrontendRulesFireAndStayQuiet(t *testing.T) {
 				if len(findings) == 0 {
 					t.Fatal("no findings")
 				}
-				matches(t, expected, d.Language+" "+string(rule)+" > fires where it should, with a stable message", report.FormatFindings(findings))
+				matches(t, expected, d.Language+" "+string(rule)+" > fires where it should, with a stable message", formatted(findings))
 				if clean := frontendFindings(t, d, rule, "clean"); len(clean) != 0 {
 					t.Errorf("clean fixture has findings: %+v", clean)
 				}

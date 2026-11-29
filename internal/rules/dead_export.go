@@ -1,0 +1,587 @@
+package rules
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+
+	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/model"
+	"github.com/veksa/shallowlint/internal/textorder"
+)
+
+// deadExport is `dead-export`: an exported top-level item nothing alive reaches. Liveness starts at the entry points
+// — files a platform or tool starts, items a framework builds by an annotation or a base type, class names in
+// manifests, a library's public surface — and flows over the references of code that is not a test: a member keeps
+// its type alive and a type its members, an implementation of a live interface is alive, and a name alive in one
+// platform variant keeps the same name in the others alive. A test never keeps code alive. An item is reported as
+// never used, used only by tests, or used only by other dead code; a file whose every item is dead is one finding.
+func deadExport(c *context) []Finding {
+	d := newLiveness(c)
+	d.run()
+	return d.findings()
+}
+
+// Framework annotations that make the framework build or call an item by itself, by their last name segment.
+var entryAnnotations = map[string]bool{
+	// Spring and its stereotypes.
+	"Component": true, "Service": true, "Repository": true, "Controller": true, "RestController": true,
+	"Configuration": true, "Bean": true, "SpringBootApplication": true, "Scheduled": true, "EventListener": true,
+	"KafkaListener": true, "RabbitListener": true, "JmsListener": true, "ControllerAdvice": true,
+	"RestControllerAdvice": true, "ConfigurationProperties": true, "Aspect": true,
+	"TransactionalEventListener": true, "ExceptionHandler": true, "RequestMapping": true, "GetMapping": true,
+	"PostMapping": true, "PutMapping": true, "DeleteMapping": true, "PatchMapping": true,
+	// JPA.
+	"Entity": true, "Embeddable": true, "MappedSuperclass": true, "Converter": true,
+	// NestJS: a module, controller or provider is listed in a module, but a class Nest finds by its decorator is not.
+	"Module": true, "Catch": true, "WebSocketGateway": true, "Resolver": true, "Processor": true,
+	// Android and Kotlin: Hilt, Room, Compose previews, R8 keeps, JVM entry points.
+	"HiltAndroidApp": true, "AndroidEntryPoint": true, "HiltViewModel": true, "HiltWorker": true, "Database": true,
+	"Dao": true, "Preview": true, "Keep": true,
+	// Swift.
+	"main": true, "objc": true, "UIApplicationMain": true, "NSApplicationMain": true, "IBAction": true,
+	"IBOutlet": true, "IBDesignable": true, "_cdecl": true, "_dynamicReplacement": true,
+	// Rust.
+	"no_mangle": true, "export_name": true, "proc_macro": true, "proc_macro_derive": true,
+	"proc_macro_attribute": true, "wasm_bindgen": true, "tokio::main": true,
+	// Python frameworks register what they decorate.
+	"route": true, "get": true, "post": true, "put": true, "delete": true, "patch": true, "websocket": true,
+	"command": true, "group": true, "task": true, "shared_task": true, "receiver": true, "on_event": true,
+	"register": true, "listener": true, "api_view": true, "validator": true, "field_validator": true,
+	"model_validator": true, "root_validator": true, "callback": true, "middleware": true, "exception_handler": true,
+}
+
+// Base types a platform builds by itself, by name: Android components, Expo modules, Apple app, scene and
+// extension delegates, JPA converters, Nest guards and interceptors.
+var entryBaseTypes = map[string]bool{
+	// Android.
+	"Activity": true, "AppCompatActivity": true, "ComponentActivity": true, "FragmentActivity": true,
+	"Application": true, "Service": true, "IntentService": true, "JobService": true, "LifecycleService": true,
+	"Worker": true, "CoroutineWorker": true, "ListenableWorker": true, "RxWorker": true, "BroadcastReceiver": true,
+	"ContentProvider": true, "FileProvider": true, "FirebaseMessagingService": true, "TileService": true,
+	"AccessibilityService": true, "NotificationListenerService": true, "InputMethodService": true,
+	"WallpaperService": true, "DreamService": true, "AppWidgetProvider": true, "GlanceAppWidget": true,
+	"GlanceAppWidgetReceiver": true, "ConnectionService": true, "InCallService": true,
+	"CallScreeningService": true, "MediaBrowserServiceCompat": true, "MediaBrowserService": true,
+	"MediaSessionService": true, "MediaLibraryService": true, "HostApduService": true,
+	"RemoteViewsService": true, "ComplicationDataSourceService": true,
+	"SuspendingComplicationDataSourceService": true, "WatchFaceService": true, "SuspendingTileService": true,
+	"Initializer": true, "ReactActivity": true, "ReactApplication": true, "ReactPackage": true,
+	"BaseReactPackage": true, "TurboReactPackage": true, "ReactContextBaseJavaModule": true,
+	"ReactActivityDelegate": true, "WearableListenerService": true, "ChooserTargetService": true,
+	"AbstractThreadedSyncAdapter": true, "AccountAuthenticatorActivity": true, "AbstractAccountAuthenticator": true,
+	// Expo modules.
+	"Module": true, "Package": true, "ExpoAppDelegateSubscriber": true, "ReactActivityLifecycleListener": true,
+	"ApplicationLifecycleListener": true, "ReactActivityHandler": true, "ReactNativeHostHandler": true,
+	"ExpoReactDelegateHandler": true, "AppDelegateSubscriber": true,
+	// Apple.
+	"App": true, "UIApplicationDelegate": true, "NSApplicationDelegate": true, "UIWindowSceneDelegate": true,
+	"UISceneDelegate": true, "WKApplicationDelegate": true, "WKExtensionDelegate": true, "Widget": true,
+	"WidgetBundle": true, "AppIntent": true, "AppShortcutsProvider": true, "AppIntentsPackage": true,
+	"PreviewProvider": true, "NSExtensionRequestHandling": true, "UNNotificationServiceExtension": true,
+	"UNNotificationContentExtension": true, "RPBroadcastSampleHandler": true, "ControlWidget": true,
+	"NSFileProviderReplicatedExtension": true, "WidgetConfigurationIntent": true, "LiveActivityIntent": true,
+	"CLKComplicationDataSource": true, "UIApplication": true, "NSApplication": true,
+	// JPA, Spring.
+	"AttributeConverter": true, "CommandLineRunner": true, "ApplicationRunner": true, "WebMvcConfigurer": true,
+	// NestJS guards, interceptors, pipes, filters, middleware.
+	"CanActivate": true, "NestInterceptor": true, "PipeTransform": true, "ExceptionFilter": true,
+	"NestMiddleware": true, "OnModuleInit": true, "OnApplicationBootstrap": true,
+}
+
+// variantFolder is a Gradle source set or a build variant folder: the same class under src/debug and src/release
+// is one class built two ways.
+var variantFolder = regexp.MustCompile(`/src/[A-Za-z]+/(java|kotlin|swift)/`)
+
+type liveness struct {
+	c        *context
+	f        *facts
+	cfg      config.DeadExport
+	alive    map[string]bool
+	loaded   map[string]bool
+	queue    []string
+	modQueue []string
+	// out holds, by top-level item, the references of code inside it; moduleLevel the module-level ones, by module.
+	out         map[string][]*model.Reference
+	moduleLevel map[string][]*model.Reference
+	// implementers are the top-level types that name a supertype, by language and supertype name.
+	implementers map[string][]*model.Item
+	variants     map[string][]*model.Item
+	byModule     map[string][]*model.Item
+	importsFrom  map[string][]model.ImportEdge
+	projectOf    map[string]string
+	moduleFiles  map[string][]string
+	tops         []*model.Item
+	entryFiles   map[string]bool
+	surface      map[string]bool
+}
+
+func newLiveness(c *context) *liveness {
+	d := &liveness{
+		c: c, f: c.facts, cfg: c.config.Rules.DeadExport, alive: map[string]bool{}, loaded: map[string]bool{},
+		out: map[string][]*model.Reference{}, moduleLevel: map[string][]*model.Reference{},
+		implementers: map[string][]*model.Item{}, variants: map[string][]*model.Item{},
+		byModule: map[string][]*model.Item{}, importsFrom: map[string][]model.ImportEdge{},
+		projectOf: map[string]string{}, moduleFiles: map[string][]string{}, entryFiles: map[string]bool{},
+		surface: map[string]bool{},
+	}
+	for _, module := range c.model.Modules {
+		d.projectOf[module.ID] = module.Project
+		d.moduleFiles[module.ID] = module.Files
+	}
+	for _, key := range d.f.itemOrder {
+		item := d.f.items[key]
+		if item.Parent != nil {
+			continue
+		}
+		d.tops = append(d.tops, item)
+		d.byModule[item.Module] = append(d.byModule[item.Module], item)
+		language := d.f.languageOf(item.Module)
+		for _, super := range item.Supertypes {
+			name := lastSegment(super)
+			d.implementers[language+":"+name] = append(d.implementers[language+":"+name], item)
+		}
+		group := language + ":" + variantFolder.ReplaceAllString("/"+item.Module, "/src/*/$1/") + "#" + item.Name
+		d.variants[group] = append(d.variants[group], item)
+	}
+	for _, reference := range d.f.references {
+		if d.f.isTestHelper(reference.Module) {
+			continue
+		}
+		if reference.From == nil {
+			d.moduleLevel[reference.Module] = append(d.moduleLevel[reference.Module], reference)
+			continue
+		}
+		if top := d.f.topOf(*reference.From); top != nil {
+			d.out[top.Key] = append(d.out[top.Key], reference)
+		}
+	}
+	for _, edge := range c.model.Imports {
+		if d.f.isTest(edge.File) {
+			continue
+		}
+		d.importsFrom[edge.From] = append(d.importsFrom[edge.From], edge)
+	}
+	return d
+}
+
+// lastSegment is a type or annotation name without its qualifier, arguments or type arguments.
+func lastSegment(name string) string {
+	name = strings.TrimPrefix(strings.TrimSpace(name), "@")
+	if i := strings.IndexAny(name, "(<"); i >= 0 {
+		name = name[:i]
+	}
+	if i := strings.LastIndexAny(name, ".:"); i >= 0 {
+		name = name[i+1:]
+	}
+	return name
+}
+
+func (d *liveness) mode() string {
+	if d.cfg.Mode == "" {
+		return "auto"
+	}
+	return d.cfg.Mode
+}
+
+func (d *liveness) run() {
+	m := d.c.model
+	entries := m.Entries
+	if entries == nil {
+		entries = &model.Entries{}
+	}
+	matchEntry := config.GlobMatcher(d.cfg.Entry)
+	for _, file := range entries.Files {
+		d.entryFiles[file] = true
+	}
+	if d.mode() != "app" {
+		for _, file := range entries.Surface {
+			d.surface[file] = true
+		}
+	}
+	names := map[string]bool{}
+	for _, name := range entries.Names {
+		names[name] = true
+	}
+	annotations := map[string]bool{}
+	for _, name := range d.cfg.Annotations {
+		annotations[lastSegment(name)] = true
+	}
+	baseTypes := map[string]bool{}
+	for _, name := range d.cfg.BaseTypes {
+		baseTypes[lastSegment(name)] = true
+	}
+	libraries := d.libraries(entries)
+
+	// A Swift file with code at its top level is a program's start: main.swift, or a script compiled alone.
+	for module, references := range d.moduleLevel {
+		if d.f.languageOf(module) == "swift" {
+			for _, reference := range references {
+				d.entryFiles[reference.File] = true
+			}
+		}
+	}
+	for module, files := range d.moduleFiles {
+		for _, file := range files {
+			if d.f.isTest(file) {
+				continue
+			}
+			if d.entryFiles[file] || matchEntry(file) {
+				d.entryFiles[file] = true
+				d.load(module)
+			}
+			if d.surface[file] {
+				d.load(module)
+			}
+		}
+	}
+	for _, item := range d.f.all {
+		top := d.f.topOf(item.Key)
+		if top == nil || d.f.isTest(item.File) {
+			continue
+		}
+		for _, decorator := range item.Decorators {
+			name := lastSegment(decorator)
+			if entryAnnotations[name] || annotations[name] || entryAnnotations[strings.TrimSpace(decorator)] {
+				d.mark(top)
+			}
+		}
+	}
+	for _, item := range d.tops {
+		if d.f.isTest(item.File) {
+			continue
+		}
+		language := d.f.languageOf(item.Module)
+		switch {
+		case d.entryFiles[item.File] || d.surface[item.File]:
+			d.mark(item)
+		case language != "" && names[item.Name]:
+			d.mark(item)
+		case item.Kind == "function" && item.Name == "main" && language != "" && language != "python":
+			d.mark(item)
+		case language == "go" && (item.Name == "init" || item.Name == "_"):
+			d.mark(item)
+		case libraries[d.projectOf[item.Module]] && d.public(item, language):
+			d.mark(item)
+		}
+		for _, super := range item.Supertypes {
+			name := lastSegment(super)
+			if entryBaseTypes[name] || baseTypes[name] {
+				d.mark(item)
+			}
+		}
+	}
+	d.drain()
+}
+
+// libraries are the project configs read as libraries: by their build files under `auto`, every one under
+// `library`, none under `app`. A Go module is a library when no package of it is a `main`.
+func (d *liveness) libraries(entries *model.Entries) map[string]bool {
+	libraries := map[string]bool{}
+	switch d.mode() {
+	case "app":
+		return libraries
+	case "library":
+		for _, project := range d.c.model.Projects {
+			libraries[project.Config] = true
+		}
+		return libraries
+	}
+	for _, config := range entries.Libraries {
+		libraries[config] = true
+	}
+	hasMain := map[string]bool{}
+	for _, item := range d.tops {
+		if item.Kind == "function" && item.Name == "main" && d.f.languageOf(item.Module) == "go" && !d.f.isTest(item.File) {
+			hasMain[d.projectOf[item.Module]] = true
+		}
+	}
+	for _, project := range d.c.model.Projects {
+		if project.Language == "go" && !hasMain[project.Config] {
+			libraries[project.Config] = true
+		}
+	}
+	return libraries
+}
+
+// public: an item a library's users can reach, by its language's rules.
+func (d *liveness) public(item *model.Item, language string) bool {
+	switch language {
+	case "swift":
+		return item.Visibility == "public" || item.Visibility == "open"
+	case "kotlin", "rust":
+		return item.Visibility == "public"
+	case "go":
+		module := "/" + item.Module + "/"
+		return item.Exported && !strings.Contains(module, "/internal/")
+	case "python":
+		return item.Exported
+	}
+	return false
+}
+
+func (d *liveness) mark(item *model.Item) {
+	if item == nil || d.alive[item.Key] {
+		return
+	}
+	d.alive[item.Key] = true
+	d.queue = append(d.queue, item.Key)
+}
+
+func (d *liveness) load(module string) {
+	if d.loaded[module] {
+		return
+	}
+	d.loaded[module] = true
+	d.modQueue = append(d.modQueue, module)
+}
+
+func (d *liveness) drain() {
+	for len(d.queue) > 0 || len(d.modQueue) > 0 {
+		for len(d.queue) > 0 {
+			key := d.queue[0]
+			d.queue = d.queue[1:]
+			item := d.f.items[key]
+			d.load(item.Module)
+			for _, reference := range d.out[key] {
+				d.mark(d.f.topOf(reference.Target))
+			}
+			language := d.f.languageOf(item.Module)
+			for _, implementer := range d.implementers[language+":"+item.Name] {
+				d.mark(implementer)
+			}
+			group := language + ":" + variantFolder.ReplaceAllString("/"+item.Module, "/src/*/$1/") + "#" + item.Name
+			for _, variant := range d.variants[group] {
+				d.mark(variant)
+			}
+		}
+		for len(d.modQueue) > 0 {
+			module := d.modQueue[0]
+			d.modQueue = d.modQueue[1:]
+			for _, reference := range d.moduleLevel[module] {
+				d.mark(d.f.topOf(reference.Target))
+			}
+			language := d.f.languageOf(module)
+			if language != "" && language != "python" {
+				continue
+			}
+			surface := d.isSurface(module)
+			for _, edge := range d.importsFrom[module] {
+				if edge.Kind == "type" || strings.HasPrefix(edge.To, "package:") {
+					continue
+				}
+				d.load(edge.To)
+				// What an entry or a published package re-exports is part of what it hands out.
+				if edge.Reexport && surface {
+					d.markSurface(edge.To, map[string]bool{})
+				}
+			}
+		}
+	}
+}
+
+func (d *liveness) isSurface(module string) bool {
+	for _, file := range d.moduleFiles[module] {
+		if d.entryFiles[file] || d.surface[file] {
+			return true
+		}
+	}
+	return false
+}
+
+// markSurface keeps alive every export of a module an entry re-exports, and of what it re-exports in turn.
+func (d *liveness) markSurface(module string, seen map[string]bool) {
+	if seen[module] {
+		return
+	}
+	seen[module] = true
+	for _, item := range d.byModule[module] {
+		if item.Exported {
+			d.mark(item)
+		}
+	}
+	for _, edge := range d.importsFrom[module] {
+		if edge.Reexport && !strings.HasPrefix(edge.To, "package:") {
+			d.markSurface(edge.To, seen)
+		}
+	}
+}
+
+// deadItem is a dead candidate and why it is dead.
+type deadItem struct {
+	item *model.Item
+	// tests are the test files that use it; dead the dead items and modules whose code uses it.
+	tests []string
+	dead  []string
+}
+
+func (d *liveness) findings() []Finding {
+	f := d.f
+	var dead []*deadItem
+	byFile := map[string][]*deadItem{}
+	aliveFile := map[string]bool{}
+	for _, item := range d.tops {
+		if d.alive[item.Key] {
+			aliveFile[item.File] = true
+		}
+	}
+	index := map[string]*deadItem{}
+	for _, item := range d.tops {
+		if d.alive[item.Key] || !item.Exported || f.isTest(item.File) || f.isTestHelper(item.Module) || item.Name == "" {
+			continue
+		}
+		entry := &deadItem{item: item}
+		dead = append(dead, entry)
+		index[item.Key] = entry
+	}
+	if len(dead) == 0 {
+		return nil
+	}
+	tests := map[string]*orderedSet{}
+	users := map[string]*orderedSet{}
+	for _, reference := range d.c.model.ReferenceList() {
+		top := f.topOf(reference.Target)
+		if top == nil || index[top.Key] == nil {
+			continue
+		}
+		var from *model.Item
+		if reference.From != nil {
+			from = f.topOf(*reference.From)
+		}
+		if from != nil && from.Key == top.Key {
+			continue
+		}
+		if reference.Test || f.isTest(reference.File) || f.isTestHelper(reference.Module) {
+			if tests[top.Key] == nil {
+				tests[top.Key] = newOrderedSet()
+			}
+			tests[top.Key].add(reference.File)
+			continue
+		}
+		who := "module code of " + Show(reference.Module)
+		if from != nil {
+			who = qualifiedName(from, f.items)
+		}
+		if users[top.Key] == nil {
+			users[top.Key] = newOrderedSet()
+		}
+		users[top.Key].add(who)
+	}
+	for _, entry := range dead {
+		if set := tests[entry.item.Key]; set != nil {
+			entry.tests = set.list
+		}
+		if set := users[entry.item.Key]; set != nil {
+			entry.dead = set.list
+		}
+		byFile[entry.item.File] = append(byFile[entry.item.File], entry)
+	}
+	var findings []Finding
+	done := map[string]bool{}
+	for _, entry := range dead {
+		file := entry.item.File
+		group := byFile[file]
+		if len(group) >= 2 && !aliveFile[file] && !d.entryFiles[file] {
+			if !done[file] {
+				done[file] = true
+				findings = append(findings, deadFileFinding(file, group))
+			}
+			continue
+		}
+		findings = append(findings, deadItemFinding(entry, !aliveFile[file] && len(group) == 1))
+	}
+	slices.SortStableFunc(findings, func(a, b Finding) int { return textorder.Compare(a.Key, b.Key) })
+	return findings
+}
+
+// class is how an item is dead: "unused", "test-only" or "dead-code".
+func (e *deadItem) class() string {
+	switch {
+	case len(e.dead) > 0:
+		return "dead-code"
+	case len(e.tests) > 0:
+		return "test-only"
+	}
+	return "unused"
+}
+
+func deadItemFinding(entry *deadItem, alone bool) Finding {
+	item := entry.item
+	var notes []Note
+	var message string
+	switch entry.class() {
+	case "dead-code":
+		message = fmt.Sprintf("%s is used only by dead code: %s", item.Name, listed(entry.dead, 4))
+		if len(entry.tests) > 0 {
+			notes = append(notes, note("tests use it too: "+listed(entry.tests, 4)))
+		}
+	case "test-only":
+		message = fmt.Sprintf("%s is used only by tests", item.Name)
+		notes = append(notes, note("used by "+listed(entry.tests, 4)))
+	default:
+		message = fmt.Sprintf("%s is exported but never used", item.Name)
+	}
+	if alone {
+		notes = append(notes, note(fmt.Sprintf("nothing else in %s is used: the file can go", item.File)))
+	}
+	switch entry.class() {
+	case "dead-code":
+		notes = append(notes, help("nothing alive reaches the code that uses it: delete them together"), help(entryHelp))
+	case "test-only":
+		notes = append(notes, help("a test does not keep code alive: delete it with its tests, or put it to use"))
+	default:
+		notes = append(notes, help("delete it"), help(entryHelp))
+	}
+	return Finding{
+		Rule:     DeadExport,
+		Key:      fmt.Sprintf("dead-export:%s#%s", item.File, item.Name),
+		Severity: "warning",
+		Message:  message,
+		File:     item.File,
+		Line:     item.Line,
+		Column:   item.Column,
+		Notes:    notes,
+		Metric:   1,
+	}
+}
+
+const entryHelp = "if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, " +
+	"baseTypes)"
+
+func deadFileFinding(file string, group []*deadItem) Finding {
+	slices.SortStableFunc(group, func(a, b *deadItem) int {
+		if d := a.item.Line - b.item.Line; d != 0 {
+			return d
+		}
+		return a.item.Column - b.item.Column
+	})
+	counts := map[string]int{}
+	var names []string
+	for _, entry := range group {
+		names = append(names, entry.item.Name)
+		counts[entry.class()]++
+	}
+	var notes []Note
+	for _, entry := range group {
+		switch entry.class() {
+		case "dead-code":
+			notes = append(notes, note(fmt.Sprintf("%s is used only by dead code: %s", entry.item.Name, listed(entry.dead, 4))))
+		case "test-only":
+			notes = append(notes, note(fmt.Sprintf("%s is used only by tests: %s", entry.item.Name, listed(entry.tests, 4))))
+		}
+	}
+	notes = append(notes, help("delete the file"), help(entryHelp))
+	first := group[0].item
+	return Finding{
+		Rule:     DeadExport,
+		Key:      "dead-export:" + file,
+		Severity: "warning",
+		Message:  fmt.Sprintf("nothing in %s is used: its %d exports are dead (%s)", file, len(group), listed(names, 6)),
+		File:     file,
+		Line:     first.Line,
+		Column:   first.Column,
+		Notes:    notes,
+		Metric:   len(group),
+	}
+}

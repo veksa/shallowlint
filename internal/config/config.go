@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"syscall"
 
@@ -34,6 +35,21 @@ type Rules struct {
 	Tangle        Tangle        `json:"tangle"`
 	ShallowModule ShallowModule `json:"shallow-module"`
 	Layers        Layers        `json:"layers"`
+	DeadExport    DeadExport    `json:"dead-export"`
+}
+
+// DeadExport tunes the dead-export rule: what counts as an entry point besides the built-in ones.
+type DeadExport struct {
+	// Mode: "app" keeps only entry points alive, "library" also keeps a package's public surface alive, "auto"
+	// decides per project (a non-private package with main/exports/bin, a SwiftPM library, a Rust lib crate, a Go
+	// package outside main and internal is a library).
+	Mode string `json:"mode"`
+	// Entry lists globs of files whose items are all alive.
+	Entry []string `json:"entry"`
+	// Annotations lists extra decorator and annotation names (without @) that make an item an entry point.
+	Annotations []string `json:"annotations"`
+	// BaseTypes lists extra base type names: an item that extends or implements one is an entry point.
+	BaseTypes []string `json:"baseTypes"`
 }
 
 // Layers is the order the code is built in, top first: a layer may use the layers below it, never one above. Files
@@ -91,6 +107,7 @@ func Default() Config {
 			Tangle:        Tangle{MinItems: 2},
 			ShallowModule: ShallowModule{Types: false},
 			Layers:        Layers{Order: []Layer{}, Allow: []string{}},
+			DeadExport:    DeadExport{Mode: "auto", Entry: []string{}, Annotations: []string{}, BaseTypes: []string{}},
 		},
 	}
 }
@@ -271,6 +288,12 @@ func readTop(value jsjson.Value, config *Config) error {
 				{"allow", allowList(&rules.Layers.Allow)},
 				{"ignoreTypeImports", boolean(&rules.Layers.IgnoreTypeImports)},
 			})},
+			{"dead-export", section([]field{
+				{"mode", oneOf(&rules.DeadExport.Mode, "app", "library", "auto")},
+				{"entry", globs(&rules.DeadExport.Entry)},
+				{"annotations", globs(&rules.DeadExport.Annotations)},
+				{"baseTypes", globs(&rules.DeadExport.BaseTypes)},
+			})},
 		})},
 	}); err != nil {
 		return err
@@ -329,6 +352,17 @@ func allowList(target *[]string) func(string, jsjson.Value) error {
 			entries = append(entries, pair)
 		}
 		*target = entries
+		return nil
+	}
+}
+
+func oneOf(target *string, choices ...string) func(string, jsjson.Value) error {
+	return func(label string, value jsjson.Value) error {
+		word, ok := value.(string)
+		if !ok || !slices.Contains(choices, word) {
+			return fail(`%s must be one of "%s"`, label, strings.Join(choices, `", "`))
+		}
+		*target = word
 		return nil
 	}
 }

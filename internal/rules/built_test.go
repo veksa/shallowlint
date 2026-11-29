@@ -7,12 +7,12 @@ import (
 
 	"github.com/veksa/shallowlint/internal/build"
 	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/model"
-	"github.com/veksa/shallowlint/internal/report"
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
-// built is the model the build makes of test/fixtures/rules/<path>.
+// built is the model the build makes of test/fixtures/rules/<path>, with its entries, as a check reads them.
 func built(t *testing.T, path string) *model.Model {
 	t.Helper()
 	root, err := filepath.Abs(filepath.Join("..", "..", "test", "fixtures", "rules", path))
@@ -23,7 +23,9 @@ func built(t *testing.T, path string) *model.Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return build.Build(workspace, "0.0.0-test", nil).Model
+	m := build.Build(workspace, "0.0.0-test", nil).Model
+	m.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, m.Projects)
+	return m
 }
 
 func checkBuilt(t *testing.T, path string) []rules.Finding {
@@ -44,7 +46,7 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 			if len(findings) == 0 {
 				t.Fatal("no findings")
 			}
-			matches(t, expected, string(rule)+" > fires where it should, with a stable message", report.FormatFindings(findings))
+			matches(t, expected, string(rule)+" > fires where it should, with a stable message", formatted(findings))
 			if clean := checkBuilt(t, string(rule)+"/clean"); len(clean) != 0 {
 				t.Errorf("clean fixture has findings: %+v", clean)
 			}

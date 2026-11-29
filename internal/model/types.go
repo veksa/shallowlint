@@ -7,7 +7,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"slices"
-	"strings"
 )
 
 // DeclKey is `file:offset`, the offset in UTF-16 code units of the declaration's name.
@@ -155,6 +154,24 @@ type Model struct {
 	// UnresolvedImports are imports no platform could resolve, as `file: specifier`.
 	UnresolvedImports []string `json:"unresolvedImports"`
 	Diagnostics       []string `json:"diagnostics"`
+	// Entries is what reaches the code from outside it, read from file names and manifests; nil when not read.
+	Entries *Entries `json:"entries,omitempty"`
+}
+
+// Entries are the ways into the code that no reference in it shows: files a tool or the platform starts, class names
+// a manifest names, packages others import.
+type Entries struct {
+	// Files are source files the platform or a tool loads by itself: a package's main or bin, a router's pages, a
+	// config, a script, a Rust binary, a Python `__main__`.
+	Files []string `json:"files,omitempty"`
+	// Names are type names a manifest, a plist, a storyboard or a module config names: the platform builds them.
+	Names []string `json:"names,omitempty"`
+	// Surface are the files a published package hands to its users (a non-private package's exports), kept alive
+	// when the rules read the project as a library.
+	Surface []string `json:"surface,omitempty"`
+	// Libraries are the configs of the projects that read as libraries by their build files: a SwiftPM `.library`
+	// product or a pod, a Gradle project that publishes, a Rust crate with a lib and no binary.
+	Libraries []string `json:"libraries,omitempty"`
 }
 
 // Merge adds part's records after the model's own and keeps the modules in order by compare.
@@ -252,21 +269,4 @@ func Quote(s string) []byte {
 	encoder.SetEscapeHTML(false)
 	_ = encoder.Encode(s)
 	return bytes.TrimRight(b.Bytes(), "\n")
-}
-
-// Stringify writes a value as JSON.stringify(value, null, 2) does.
-func Stringify(value any) ([]byte, error) {
-	var b bytes.Buffer
-	encoder := json.NewEncoder(&b)
-	encoder.SetEscapeHTML(false)
-	encoder.SetIndent("", "  ")
-	if err := encoder.Encode(value); err != nil {
-		return nil, err
-	}
-	// JSON.stringify leaves U+2028 and U+2029 as they are; encoding/json escapes them.
-	out := bytes.TrimRight(b.Bytes(), "\n")
-	if bytes.Contains(out, []byte(`\u202`)) {
-		out = []byte(strings.NewReplacer(` `, " ", ` `, " ").Replace(string(out)))
-	}
-	return out, nil
 }

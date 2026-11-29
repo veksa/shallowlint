@@ -1,5 +1,5 @@
-// Package rules runs the rules over a model: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state
-// and layers.
+// Package rules runs the rules over a model: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state,
+// layers and dead-export.
 package rules
 
 import (
@@ -18,6 +18,7 @@ const (
 	// SharedMutableState and Layers come after the four first rules: their order is the order findings are listed.
 	SharedMutableState RuleID = "shared-mutable-state"
 	Layers             RuleID = "layers"
+	DeadExport         RuleID = "dead-export"
 )
 
 // Note is a line under a finding: a `note` or a `help`.
