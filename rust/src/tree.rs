@@ -101,6 +101,9 @@ pub struct Crate {
     pub package: usize,
     pub root: ModId,
     pub externs: HashMap<String, Extern>,
+    /// An integration test, example, bench or build script: built for tests, so its `#[cfg(test)]` code and its
+    /// `#[test]` functions are its own code.
+    pub test: bool,
 }
 
 /// What a type declares and what its impl blocks add.
@@ -508,21 +511,24 @@ impl World {
         for (index, package) in self.packages.iter().enumerate() {
             let lib_name = package.lib.as_ref().map(|l| l.name.clone());
             if let Some(lib) = &package.lib {
-                targets.push((index, lib.name.clone(), lib.root.clone(), None));
+                targets.push((index, lib.name.clone(), lib.root.clone(), None, false));
             }
             for bin in &package.bins {
-                targets.push((index, bin.name.clone(), bin.root.clone(), lib_name.clone()));
+                targets.push((index, bin.name.clone(), bin.root.clone(), lib_name.clone(), false));
+            }
+            for test in &package.tests {
+                targets.push((index, test.name.clone(), test.root.clone(), lib_name.clone(), true));
             }
         }
         let mut lib_crates: HashMap<String, CrateId> = HashMap::new();
         let mut pending_externs = vec![];
-        for (package, name, root, own_lib) in targets {
+        for (package, name, root, own_lib, dev) in targets {
             let Some(krate) = self.add_crate(package, &name, &root) else { continue };
             if own_lib.is_none() {
                 lib_crates.insert(self.packages[package].dir.clone(), krate);
                 lib_crates.insert(format!("@name:{}", self.packages[package].name), krate);
             }
-            pending_externs.push((krate, package, own_lib));
+            pending_externs.push((krate, package, own_lib, dev));
         }
         // Files no crate root reaches: read each as a crate of its own, so its code still counts.
         let mut orphans: Vec<String> = listed
@@ -540,13 +546,15 @@ impl World {
             let Some(package) = self.package_of(&file) else { continue };
             if let Some(krate) = self.add_crate(package, "", &file) {
                 let lib = self.packages[package].lib.as_ref().map(|l| l.name.clone());
-                pending_externs.push((krate, package, lib));
+                let dev = crate::cargo::is_excluded(&self.packages[package].dir, &file);
+                pending_externs.push((krate, package, lib, dev));
                 eprintln!("shallowlint-rust: {file} is not reached from a crate root; read on its own");
             }
         }
-        for (krate, package, own_lib) in pending_externs {
+        for (krate, package, own_lib, dev) in pending_externs {
             let mut externs = HashMap::new();
-            for dep in &self.packages[package].deps {
+            let dev_deps: &[crate::cargo::Dep] = if dev { &self.packages[package].dev_deps } else { &[] };
+            for dep in self.packages[package].deps.iter().chain(dev_deps) {
                 let local = dep
                     .path
                     .as_ref()
@@ -574,7 +582,8 @@ impl World {
     fn add_crate(&mut self, package: usize, name: &str, root: &str) -> Option<CrateId> {
         let file = self.load(root)?;
         let krate = self.crates.len();
-        self.crates.push(Crate { name: name.to_string(), package, root: 0, externs: HashMap::new() });
+        let test = crate::cargo::is_excluded(&self.packages[package].dir, root);
+        self.crates.push(Crate { name: name.to_string(), package, root: 0, externs: HashMap::new(), test });
         let module = self.load_module(krate, None, file, child_dir(root), None);
         self.crates[krate].root = module;
         Some(krate)
@@ -627,7 +636,7 @@ impl World {
                     let name = m.ident.to_string();
                     let attr_path = path_attr(&m.attrs);
                     if let Some((_, content)) = &m.content {
-                        if is_cfg_test(&m.attrs) {
+                        if self.cfg_test(file, &m.attrs) {
                             continue;
                         }
                         let child_dir = match &attr_path {
@@ -645,7 +654,7 @@ impl World {
                             vec![cargo::join(dir, &format!("{name}.rs")), cargo::join(dir, &format!("{name}/mod.rs"))]
                         }
                     };
-                    if is_cfg_test(&m.attrs) {
+                    if self.cfg_test(file, &m.attrs) {
                         self.test_files.extend(candidates);
                         continue;
                     }
@@ -712,6 +721,20 @@ impl World {
     }
 
     /// Whether a module's items from a file are the model's: the owning crate's walk, not generated code.
+    /// Test-only code left out of a crate's own code: `#[cfg(test)]` items, outside a test crate.
+    pub fn cfg_test(&self, file: FileId, attrs: &[Attribute]) -> bool {
+        !self.in_test_crate(file) && is_cfg_test(attrs)
+    }
+
+    /// A `#[test]` or `#[bench]` function outside a test crate.
+    pub fn test_fn(&self, file: FileId, attrs: &[Attribute]) -> bool {
+        !self.in_test_crate(file) && is_test_fn(attrs)
+    }
+
+    fn in_test_crate(&self, file: FileId) -> bool {
+        self.file_owner.get(file).copied().flatten().is_some_and(|k| self.crates[k].test)
+    }
+
     pub fn emits(&self, module: ModId, file: FileId) -> bool {
         self.file_owner[file] == Some(self.mods[module].krate) && !self.files[file].generated
     }
@@ -773,7 +796,7 @@ impl World {
             Item::Impl(i) => &i.attrs,
             _ => &[],
         };
-        if is_cfg_test(attrs) {
+        if self.cfg_test(file, attrs) {
             return;
         }
         match item {
@@ -801,7 +824,7 @@ impl World {
                 self.bind(module, Ns::Type, &e.ident.to_string(), def);
                 let mut variants = vec![];
                 for v in &e.variants {
-                    if is_cfg_test(&v.attrs) {
+                    if self.cfg_test(file, &v.attrs) {
                         continue;
                     }
                     variants.push(self.add_def(
@@ -825,7 +848,7 @@ impl World {
                 let mut info = TypeInfo::default();
                 for ti in &t.items {
                     match ti {
-                        TraitItem::Fn(f) if !is_cfg_test(&f.attrs) => {
+                        TraitItem::Fn(f) if !self.cfg_test(file, &f.attrs) => {
                             let m = self.add_def(
                                 module,
                                 file,
@@ -838,7 +861,7 @@ impl World {
                             );
                             info.assoc.entry(f.sig.ident.to_string()).or_default().push(m);
                         }
-                        TraitItem::Const(c) if !is_cfg_test(&c.attrs) => {
+                        TraitItem::Const(c) if !self.cfg_test(file, &c.attrs) => {
                             let m = self.add_def(
                                 module,
                                 file,
@@ -862,7 +885,7 @@ impl World {
                 self.bind(module, Ns::Type, &t.ident.to_string(), def);
             }
             Item::Fn(f) => {
-                if is_test_fn(&f.attrs) {
+                if self.test_fn(file, &f.attrs) {
                     return;
                 }
                 let def =
@@ -942,7 +965,7 @@ impl World {
             Fields::Unnamed(u) => {
                 let mut out = vec![];
                 for (i, f) in u.unnamed.iter().enumerate() {
-                    if is_cfg_test(&f.attrs) {
+                    if self.cfg_test(file, &f.attrs) {
                         continue;
                     }
                     let at = self.files[file].byte(f.span());
@@ -976,7 +999,7 @@ impl World {
     ) -> Vec<DefId> {
         let mut out = vec![];
         for f in fields {
-            if is_cfg_test(&f.attrs) {
+            if self.cfg_test(file, &f.attrs) {
                 continue;
             }
             let Some(ident) = &f.ident else { continue };
@@ -1311,7 +1334,7 @@ impl World {
             let mut added: Vec<(String, DefId, bool)> = vec![];
             for ii in &item.items {
                 match ii {
-                    ImplItem::Fn(f) if !is_cfg_test(&f.attrs) && !is_test_fn(&f.attrs) => {
+                    ImplItem::Fn(f) if !self.cfg_test(file, &f.attrs) && !self.test_fn(file, &f.attrs) => {
                         let vis = if inherent { vis_of(&f.vis) } else { Vis::Public };
                         let def = self.add_def(
                             module,
@@ -1325,7 +1348,7 @@ impl World {
                         );
                         added.push((f.sig.ident.to_string(), def, f.sig.receiver().is_some()));
                     }
-                    ImplItem::Const(c) if !is_cfg_test(&c.attrs) => {
+                    ImplItem::Const(c) if !self.cfg_test(file, &c.attrs) => {
                         let vis = if inherent { vis_of(&c.vis) } else { Vis::Public };
                         let def = self.add_def(
                             module,

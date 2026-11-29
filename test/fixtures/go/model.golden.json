@@ -3,7 +3,7 @@
 ],"modules":[
 {"id":"","parent":null,"files":[],"project":"go.mod"},
 {"id":".","parent":"","files":["main.go"],"project":"go.mod"},
-{"id":"store","parent":"store/","files":["store/cgo.go","store/methods.go","store/store.go","store/store_linux.go"],"project":"go.mod"},
+{"id":"store","parent":"store/","files":["store/cgo.go","store/methods.go","store/store.go","store/store_linux.go","store/store_test.go"],"project":"go.mod"},
 {"id":"store/","parent":"","files":[],"project":"go.mod"}
 ],"items":[
 {"key":"main.go:76","name":"main","kind":"function","module":".","file":"main.go","line":10,"column":6,"parent":null,"exported":false,"visibility":"private","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
@@ -30,7 +30,8 @@
 {"key":"store/store.go:958","name":"items","kind":"field","module":"store","file":"store/store.go","line":44,"column":2,"parent":"store/store.go:921","exported":false,"visibility":"private","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"store/store.go:997","name":"Set","kind":"method","module":"store","file":"store/store.go","line":47,"column":23,"parent":"store/store.go:921","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"store/store.go:1095","name":"New","kind":"function","module":"store","file":"store/store.go","line":54,"column":6,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
-{"key":"store/store_linux.go:117","name":"platform","kind":"function","module":"store","file":"store/store_linux.go","line":4,"column":6,"parent":null,"exported":false,"visibility":"private","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}
+{"key":"store/store_linux.go:117","name":"platform","kind":"function","module":"store","file":"store/store_linux.go","line":4,"column":6,"parent":null,"exported":false,"visibility":"private","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"store/store_test.go:38","name":"TestPut","kind":"function","module":"store","file":"store/store_test.go","line":5,"column":6,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}
 ],"references":[
 {"target":"store/store.go:1095","from":"main.go:76","module":".","file":"main.go","line":11,"column":13,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"store/methods.go:107","from":"main.go:76","module":".","file":"main.go","line":12,"column":4,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
@@ -65,11 +66,14 @@
 {"target":"store/store.go:644","from":"store/store.go:1095","module":"store","file":"store/store.go","line":54,"column":29,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"store/store.go:182","from":"store/store.go:1095","module":"store","file":"store/store.go","line":54,"column":47,"access":"type","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"store/store.go:368","from":null,"module":"store","file":"store/store.go","line":56,"column":15,"access":"write","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
-{"target":"store/store.go:302","from":null,"module":"store","file":"store/store.go","line":56,"column":25,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null}
+{"target":"store/store.go:302","from":null,"module":"store","file":"store/store.go","line":56,"column":25,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"store/store.go:1095","from":"store/store_test.go:38","module":"store","file":"store/store_test.go","line":5,"column":30,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"store/methods.go:107","from":"store/store_test.go:38","module":"store","file":"store/store_test.go","line":5,"column":36,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null}
 ],"imports":[
 {"from":".","to":"package:fmt","kind":"value","reexport":false,"specifier":"fmt","file":"main.go","line":4,"platforms":null},
 {"from":".","to":"store","kind":"value","reexport":false,"specifier":"demo/store","file":"main.go","line":6,"platforms":null},
-{"from":"store","to":"package:sync","kind":"value","reexport":false,"specifier":"sync","file":"store/store.go","line":4,"platforms":null}
+{"from":"store","to":"package:sync","kind":"value","reexport":false,"specifier":"sync","file":"store/store.go","line":4,"platforms":null},
+{"from":"store","to":"package:testing","kind":"value","reexport":false,"specifier":"testing","file":"store/store_test.go","line":3,"platforms":null}
 ],"generated":{"store/zz_generated.go":"generated header"},"unresolvedImports":[
 "main.go: example.com/missing"
 ],"diagnostics":[]}

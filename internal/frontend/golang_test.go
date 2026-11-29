@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -179,7 +180,11 @@ func TestGoModelMapsTheLanguage(t *testing.T) {
 		t.Errorf("an unexported field: %+v", values)
 	}
 	expect("platform", "function")
-	for _, absent := range []string{"init", "Generated", "TestPut", "Sample", "Other", "K", "V"} {
+	// A test is read as test code: its file is among the tests.
+	if test := expect("TestPut", "function"); !slices.Contains(output.Tests, test.File) {
+		t.Errorf("%s is not among the tests %v", test.File, output.Tests)
+	}
+	for _, absent := range []string{"init", "Generated", "Sample", "Other", "K", "V"} {
 		if _, ok := items[absent]; ok {
 			t.Errorf("%s should not be an item", absent)
 		}

@@ -121,7 +121,8 @@ func TestPythonProjectsAreMarkerFoldersAndLooseScripts(t *testing.T) {
 		{Dir: "", Config: "*.py", Files: []string{"tools/run.py"}},
 		{Dir: "lib", Config: "lib/setup.py", Files: []string{"lib/lib/core.py"}},
 		{Dir: "services/api", Config: "services/api/pyproject.toml",
-			Files: []string{"services/api/api/__init__.py", "services/api/api/app.py", "services/api/api/wire_pb2.py"}},
+			Files: []string{"services/api/api/__init__.py", "services/api/api/app.py", "services/api/api/wire_pb2.py"},
+			Tests: []string{"services/api/tests/test_app.py", "services/api/api/conftest.py", "services/api/api/app_test.py"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)

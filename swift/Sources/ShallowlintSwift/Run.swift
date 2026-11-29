@@ -85,7 +85,7 @@ public func buildModel(_ options: Options, log: (String) -> Void = { _ in }) -> 
     }
     let store = ItemStore()
     var tables: [SymbolTable] = []
-    // Test targets are left out: their uses of the code are not callers for the rules.
+    // Test targets are read with --tests: their files are listed as tests, which the rules never count as callers.
     for target in targets where (options.tests || !target.isTest) && !target.files.isEmpty {
         let table = SymbolTable(target: target, files: target.files.map(sourceFile), store: store)
         table.build()
@@ -98,8 +98,7 @@ public func buildModel(_ options: Options, log: (String) -> Void = { _ in }) -> 
     var references: [MReference] = []
     var seen = Set<String>()
     var stats = Stats()
-    // A test target's references are not callers for the rules.
-    for table in tables where !table.target.isTest {
+    for table in tables {
         let (found, counted) = Walker(table: table).walk()
         for r in found where seen.insert("\(r.target)|\(r.file)|\(r.line)|\(r.column)").inserted {
             references.append(r)
@@ -155,14 +154,15 @@ public func buildModel(_ options: Options, log: (String) -> Void = { _ in }) -> 
     }
 
     var counts: [String: Int] = [:]
-    for table in tables { counts[table.target.dir, default: 0] += table.target.files.count }
+    for table in tables where !table.target.isTest { counts[table.target.dir, default: 0] += table.target.files.count }
     var diagnostics: [String] = []
     if modelFiles.isEmpty { diagnostics.append("swift: no Swift sources found in the projects' targets") }
     let model = MModel(
         frontend: "shallowlint-swift \(frontendVersion)", backend: backend,
         projects: projects.map { MProject(config: $0.config, dir: $0.dir, files: counts[$0.dir] ?? 0) },
         modules: modules.values.sorted { $0.id < $1.id }, items: items, references: references,
-        imports: edgeOrder.map { edges[$0]! }, diagnostics: diagnostics)
+        imports: edgeOrder.map { edges[$0]! }, diagnostics: diagnostics,
+        tests: Set(tables.filter(\.target.isTest).flatMap(\.target.files)).sorted())
     let ms = Int(Date().timeIntervalSince(started) * 1000)
     log("shallowlint-swift: \(tables.count) targets, \(modelFiles.count) files, \(items.count) items, "
         + "\(references.count) references, \(edges.count) imports, \(ms) ms; open questions: "

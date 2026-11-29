@@ -105,8 +105,9 @@ fixing it is one change in one place — an operation on the type that the modul
 - **A value the function owns is its own**, for any type: a `let` bound from a struct literal, a call or a clone
   (`let mut copy = dial.clone(); copy.level = 3`), and a parameter taken by value (`mut fresh: Dial`). Writing its
   fields changes no one else's state. A write through `&mut` still counts, from another crate too.
-- Code under `#[cfg(test)]`, the crate's `tests/`, benches, examples and build scripts are left out. A module named
-  `tests` inside `src/` (`src/tests/mod.rs` without `#[cfg(test)]`) is the crate's own code and counts.
+- Code under `#[cfg(test)]`, the crate's `tests/`, benches, examples and build scripts are tests: their accesses do
+  not count. A module named `tests` inside `src/` (`src/tests/mod.rs` without `#[cfg(test)]`) is the crate's own
+  code and counts.
 
 ## Go
 

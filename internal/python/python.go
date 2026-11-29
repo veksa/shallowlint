@@ -23,10 +23,12 @@ import (
 
 // Project is a folder whose Python files are read together; Config is its marker file, or `<dir>/*.py` for
 // files no marker owns.
+// Tests are its test files, read as tests.
 type Project struct {
 	Config string
 	Dir    string
 	Files  []string
+	Tests  []string
 }
 
 // Summary is a project as the model lists it.
@@ -46,7 +48,12 @@ type Result struct {
 	Diagnostics []string
 	// Generated are the files left out as generated, with the reason, by path.
 	Generated []model.Pair
+	// Tests are the test files: those the projects name, and those that import pytest or unittest.
+	Tests []string
 }
+
+// testImport: a test framework import, which makes the file a test wherever it lies.
+var testImport = regexp.MustCompile(`(?m)^[ \t]*(?:import[ \t]+(?:pytest|unittest)\b|from[ \t]+(?:pytest|unittest|_pytest)\b)`)
 
 // generatedPath: protoc's and gRPC's modules, Alembic's revisions and generated folders.
 var generatedPath = regexp.MustCompile(`_pb2(?:_grpc)?\.py$|(?:^|/)alembic/versions/|(?:^|/)(?:__generated__|generated)/`)
@@ -90,6 +97,7 @@ type file struct {
 	units []int32
 
 	generated string // why the file is left out as generated, or ""
+	test      bool   // a test file
 	init      bool   // __init__.py
 	top       map[string]*binding
 	stars     []*binding // `from x import *`
@@ -146,8 +154,9 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 	}
 	for i := range projects {
 		project := &projects[i]
-		for _, name := range project.Files {
+		for i, name := range append(slices.Clip(project.Files), project.Tests...) {
 			f := &file{path: name, dir: dirOf(name), project: project, init: path.Base(name) == "__init__.py"}
+			f.test = i >= len(project.Files)
 			f.module = strings.TrimSuffix(name, ".py")
 			if f.init {
 				f.module = f.dir
@@ -164,7 +173,14 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 			b.result.Generated = append(b.result.Generated, model.Pair{Key: f.path, Value: f.generated})
 			continue
 		}
-		counts[f.project]++
+		if !f.test && testImport.MatchString(f.src) {
+			f.test = true
+		}
+		if f.test {
+			b.result.Tests = append(b.result.Tests, f.path)
+		} else {
+			counts[f.project]++
+		}
 		kept = append(kept, f)
 	}
 	b.files = kept

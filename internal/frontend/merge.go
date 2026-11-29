@@ -74,6 +74,22 @@ func merge(d Descriptor, m *model.Model, output *Output) {
 		}
 		part.Imports = append(part.Imports, edge)
 	}
+	// The files the frontend calls tests, and those its language's test pattern names.
+	tests := map[string]bool{}
+	for _, file := range output.Tests {
+		if !tests[file] {
+			tests[file] = true
+			part.Tests = append(part.Tests, file)
+		}
+	}
+	for _, module := range output.Modules {
+		for _, file := range module.Files {
+			if d.Tests != nil && d.Tests.MatchString(file) && !tests[file] {
+				tests[file] = true
+				part.Tests = append(part.Tests, file)
+			}
+		}
+	}
 	part.Generated = output.Generated
 	part.UnresolvedImports = output.UnresolvedImports
 	part.Diagnostics = output.Diagnostics

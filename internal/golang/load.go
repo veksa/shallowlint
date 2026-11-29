@@ -48,6 +48,9 @@ type pkg struct {
 	// is read for the platform of the package that imports it, once per platform.
 	platform int
 
+	// sources are the parsed files of a package the model is written for, for the build of its tests.
+	sources []*source
+
 	once  sync.Once
 	types *types.Package
 	out   *packageModel
@@ -108,6 +111,8 @@ type Stats struct {
 	Unresolved               int64
 	TypeErrors               int64
 	ConstrainedOut           int64
+	// Tests counts the test files read.
+	Tests int64
 }
 
 var errUnresolved = errors.New("not found")
@@ -306,6 +311,9 @@ type importer struct {
 	from  *pkg
 	chain []string
 	files map[string]string
+	// override are packages that stand in for a folder's: an external test package imports the build of its
+	// package that holds the in-package tests.
+	override map[string]*types.Package
 }
 
 func (im *importer) Import(importPath string) (*types.Package, error) {
@@ -317,6 +325,9 @@ func (im *importer) ImportFrom(importPath, _ string, _ types.ImportMode) (*types
 		return types.Unsafe, nil
 	}
 	dir, k := im.l.resolve(importPath, im.from)
+	if stand, ok := im.override[dir]; ok && dir != "" {
+		return stand, nil
+	}
 	if dir == "" || im.l.blocked[[2]string{im.from.dir, dir}] || slices.Contains(im.chain, dir) {
 		if im.from.emitted != nil {
 			atomic.AddInt64(&im.l.stats.Unresolved, 1)
@@ -516,6 +527,7 @@ func (l *loader) check(p *pkg, chain []string) {
 				s.generated = reason
 			}
 		}
+		p.sources = sources
 		l.emit(p, sources, info)
 	}
 }

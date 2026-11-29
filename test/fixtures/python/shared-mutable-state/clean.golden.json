@@ -5,7 +5,8 @@
 {"id":"demo","parent":"","files":["demo/__init__.py"],"project":"pyproject.toml"},
 {"id":"demo/a","parent":"demo","files":["demo/a.py"],"project":"pyproject.toml"},
 {"id":"demo/b","parent":"demo","files":["demo/b.py"],"project":"pyproject.toml"},
-{"id":"demo/state","parent":"demo","files":["demo/state.py"],"project":"pyproject.toml"}
+{"id":"demo/state","parent":"demo","files":["demo/state.py"],"project":"pyproject.toml"},
+{"id":"demo/test_state","parent":"demo","files":["demo/test_state.py"],"project":"pyproject.toml"}
 ],"items":[
 {"key":"demo/a.py:65","name":"a","kind":"function","module":"demo/a","file":"demo/a.py","line":4,"column":5,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"demo/b.py:29","name":"b","kind":"function","module":"demo/b","file":"demo/b.py","line":4,"column":5,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
@@ -17,7 +18,8 @@
 {"key":"demo/state.py:316","name":"NAMES","kind":"variable","module":"demo/state","file":"demo/state.py","line":22,"column":1,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
 {"key":"demo/state.py:335","name":"started","kind":"variable","module":"demo/state","file":"demo/state.py","line":23,"column":1,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"demo/state.py:365","name":"Registry","kind":"class","module":"demo/state","file":"demo/state.py","line":26,"column":7,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
-{"key":"demo/state.py:379","name":"ID","kind":"field","module":"demo/state","file":"demo/state.py","line":27,"column":5,"parent":"demo/state.py:365","exported":true,"visibility":"public","static":true,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null}
+{"key":"demo/state.py:379","name":"ID","kind":"field","module":"demo/state","file":"demo/state.py","line":27,"column":5,"parent":"demo/state.py:365","exported":true,"visibility":"public","static":true,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
+{"key":"demo/test_state.py:29","name":"test_reset","kind":"function","module":"demo/test_state","file":"demo/test_state.py","line":4,"column":5,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}
 ],"references":[
 {"target":"demo/state.py:299","from":null,"module":"demo/a","file":"demo/a.py","line":1,"column":24,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/state.py:316","from":null,"module":"demo/a","file":"demo/a.py","line":1,"column":31,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
@@ -35,10 +37,13 @@
 {"target":"demo/state.py:113","from":"demo/state.py:143","module":"demo/state","file":"demo/state.py","line":12,"column":5,"access":"write","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/state.py:126","from":"demo/state.py:143","module":"demo/state","file":"demo/state.py","line":13,"column":5,"access":"mutate","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/state.py:113","from":"demo/state.py:143","module":"demo/state","file":"demo/state.py","line":13,"column":18,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":true,"platforms":[]},
-{"target":"demo/state.py:113","from":"demo/state.py:222","module":"demo/state","file":"demo/state.py","line":17,"column":12,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]}
+{"target":"demo/state.py:113","from":"demo/state.py:222","module":"demo/state","file":"demo/state.py","line":17,"column":12,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
+{"target":"demo/state.py:335","from":"demo/test_state.py:29","module":"demo/test_state","file":"demo/test_state.py","line":5,"column":11,"access":"write","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
+{"target":"demo/state.py:143","from":"demo/test_state.py:29","module":"demo/test_state","file":"demo/test_state.py","line":6,"column":11,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]}
 ],"imports":[
 {"from":"demo/a","to":"demo/state","kind":"value","reexport":false,"specifier":"demo.state","file":"demo/a.py","line":1,"platforms":[]},
 {"from":"demo/b","to":"demo/state","kind":"value","reexport":false,"specifier":"demo.state","file":"demo/b.py","line":1,"platforms":[]},
 {"from":"demo/state","to":"package:time","kind":"value","reexport":false,"specifier":"time","file":"demo/state.py","line":3,"platforms":[]},
-{"from":"demo/state","to":"package:typing","kind":"value","reexport":false,"specifier":"typing","file":"demo/state.py","line":4,"platforms":[]}
+{"from":"demo/state","to":"package:typing","kind":"value","reexport":false,"specifier":"typing","file":"demo/state.py","line":4,"platforms":[]},
+{"from":"demo/test_state","to":"demo/state","kind":"value","reexport":false,"specifier":"demo.state","file":"demo/test_state.py","line":1,"platforms":[]}
 ],"diagnostics":[]}

@@ -243,14 +243,14 @@ impl<'w> Walker<'w> {
         self.reset();
         match item {
             Item::Fn(f) => {
-                if crate::tree::is_cfg_test(&f.attrs) || crate::tree::is_test_fn(&f.attrs) {
+                if self.w.cfg_test(self.file, &f.attrs) || self.w.test_fn(self.file, &f.attrs) {
                     return;
                 }
                 self.from = self.lookup_def(f.sig.ident.span());
                 self.walk_fn(&f.sig, Some(&f.block));
             }
             Item::Struct(s) => {
-                if crate::tree::is_cfg_test(&s.attrs) {
+                if self.w.cfg_test(self.file, &s.attrs) {
                     return;
                 }
                 let me = self.lookup_def(s.ident.span());
@@ -275,7 +275,7 @@ impl<'w> Walker<'w> {
                 }
             }
             Item::Enum(e) => {
-                if crate::tree::is_cfg_test(&e.attrs) {
+                if self.w.cfg_test(self.file, &e.attrs) {
                     return;
                 }
                 let me = self.lookup_def(e.ident.span());
@@ -293,7 +293,7 @@ impl<'w> Walker<'w> {
                 }
             }
             Item::Trait(t) => {
-                if crate::tree::is_cfg_test(&t.attrs) {
+                if self.w.cfg_test(self.file, &t.attrs) {
                     return;
                 }
                 let me = self.lookup_def(t.ident.span());
@@ -306,7 +306,7 @@ impl<'w> Walker<'w> {
                 }
                 for ti in &t.items {
                     match ti {
-                        syn::TraitItem::Fn(f) if !crate::tree::is_cfg_test(&f.attrs) => {
+                        syn::TraitItem::Fn(f) if !self.w.cfg_test(self.file, &f.attrs) => {
                             self.from = self.lookup_def(f.sig.ident.span()).or(me);
                             self.scopes.clear();
                             self.walk_fn(&f.sig, f.default.as_ref());
@@ -333,7 +333,7 @@ impl<'w> Walker<'w> {
                 self.lower(&t.ty, true);
             }
             Item::Const(c) => {
-                if crate::tree::is_cfg_test(&c.attrs) {
+                if self.w.cfg_test(self.file, &c.attrs) {
                     return;
                 }
                 self.from = self.lookup_def(c.ident.span());
@@ -342,7 +342,7 @@ impl<'w> Walker<'w> {
                 self.expr(&c.expr, Access::Read);
             }
             Item::Static(s) => {
-                if crate::tree::is_cfg_test(&s.attrs) {
+                if self.w.cfg_test(self.file, &s.attrs) {
                     return;
                 }
                 self.from = self.lookup_def(s.ident.span());
@@ -350,7 +350,7 @@ impl<'w> Walker<'w> {
                 self.expr(&s.expr, Access::Read);
             }
             Item::Impl(i) => {
-                if crate::tree::is_cfg_test(&i.attrs) {
+                if self.w.cfg_test(self.file, &i.attrs) {
                     return;
                 }
                 self.walk_impl(i);
@@ -383,7 +383,7 @@ impl<'w> Walker<'w> {
             self.self_def = self_def;
             match ii {
                 syn::ImplItem::Fn(f) => {
-                    if crate::tree::is_cfg_test(&f.attrs) || crate::tree::is_test_fn(&f.attrs) {
+                    if self.w.cfg_test(self.file, &f.attrs) || self.w.test_fn(self.file, &f.attrs) {
                         continue;
                     }
                     self.from = self.lookup_def(f.sig.ident.span());

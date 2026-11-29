@@ -257,6 +257,9 @@ package, or (Swift and Rust) as `shallowlint-swift` or `shallowlint-rust` on `PA
 language with one warning; a frontend that speaks another protocol is refused with a message to install the same
 version of both. `shallowlint model` lists every project with its language.
 
+Tests are read in every language, by its own rules (below), and listed in the model's `tests`: the model knows
+what only tests use, and the rules never count a test as a caller.
+
 | Variable | What it does |
 |---|---|
 | `SHALLOWLINT_BINARY` | The `npx shallowlint` launcher runs this binary instead of the platform package's. |
@@ -280,7 +283,7 @@ npm install --save-dev shallowlint @veksa/shallowlint-kotlin   # the same versio
   bytecode.
 - **No Gradle run.** A Gradle project is a folder with a `build.gradle(.kts)` or `settings.gradle(.kts)` that holds
   `.kt` files. Its sources are `src/<set>/kotlin` and `src/<set>/java` of the project and of the modules its settings
-  `include(...)`; test source sets are left out.
+  `include(...)`; test source sets (`src/test*`, `src/androidTest*`, `src/*Test`) are read as tests.
 - **No classpath by default.** References into libraries stay unresolved and are left out, which the rules do not
   need: they look at the repository's own code. `SHALLOWLINT_KOTLIN_CLASSPATH` names a file of classpath entries, one
   per line, for a fuller model.
@@ -308,7 +311,7 @@ npm install --save-dev shallowlint @veksa/shallowlint-swift   # the same version
 - **Projects are what Xcode and SwiftPM see.** A project is a folder with a `Package.swift`, an `.xcodeproj` or a
   `.podspec`. Targets come from `Package.swift` (`target`, `executableTarget`, their `path`, `sources` and `exclude`),
   from `project.pbxproj` (build-phase files and synchronized folders with their exceptions) and from a podspec's
-  `source_files`; test targets are left out. A file no target claims is read as a target of its own folder.
+  `source_files`; test targets are read as tests. A file no target claims is read as a target of its own folder.
 - **Names resolve within the repository.** A target sees its own files and the targets it imports; references into
   Apple's frameworks and other packages are left out.
 - `SHALLOWLINT_SWIFT` points at a binary instead of the package. Without the frontend, Swift is skipped with one
@@ -330,8 +333,9 @@ npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version 
 - **Projects are Cargo packages.** A project is a folder with a `Cargo.toml` that holds `.rs` files; a workspace's
   members are projects of their own. Its library and binaries (`src/lib.rs`, `src/main.rs`, `src/bin/`, or the
   paths `[lib]` and `[[bin]]` give) are walked through their `mod` declarations, `#[path]` included; a file no `mod`
-  reaches is read as a module of its own. Integration tests, benches, examples, fuzz targets, build scripts and
-  `#[cfg(test)]` code are left out.
+  reaches is read as a module of its own. Integration tests, benches, examples, fuzz targets and build scripts are
+  read as tests: crates of their own that see the library by its name and the `[dev-dependencies]`. `#[cfg(test)]`
+  code inside the crate is left out.
 - **Names resolve within the repository.** A crate sees its own modules and the path dependencies of its
   `Cargo.toml`, workspace ones included; references into the standard library and crates.io are left out, and a
   `use` of one gives a `package:` edge. Macros are not expanded: items a macro declares are not in the model, and the
@@ -358,7 +362,9 @@ library's parser and type checker (`go/parser`, `go/types`).
   repository's own code and rarely need it.
 - **One platform per package**: Linux, macOS or Windows, whichever keeps the most of its files under their build
   constraints. A cgo file is read with its C names unknown.
-- **Left out**: `_test.go` files, `testdata/`, `vendor/`, folders starting with `_` or `.`, and generated files (a
+- **Tests**: `_test.go` files are read as `go test` builds them — the in-package ones with the package, the external
+  `_test` package against that build — and marked as tests.
+- **Left out**: `testdata/`, `vendor/`, folders starting with `_` or `.`, and generated files (a
   `// Code generated … DO NOT EDIT.` header, the config's `generated` globs, `linguist-generated`).
 - **The mapping**: a struct is a class — a data shape when a field has a serialization tag (`json`, `yaml`, `db`, …) or every field is exported;
   an interface is an interface, abstract with its methods; any other named type or alias is a type. Methods belong
@@ -388,7 +394,9 @@ shallowlint checks Python too, with nothing more to install: its Python frontend
 - `_name` is not exported and private (in a class and at module level), `__name` is mangled (`#private`), and a literal `__all__` names
   the exports. A dataclass, `NamedTuple`, `TypedDict`, `Enum` or pydantic model is a data shape, a `Protocol` an
   interface, and a `@property` an accessor.
-- **Left out:** tests (`test`, `tests` and `testing` folders, `test_*.py`, `*_test.py`, `conftest.py`), migrations,
+- **Tests** are read and marked as tests: `test`, `tests` and `testing` folders, `test_*.py`, `*_test.py`,
+  `conftest.py`, and any file that imports `pytest` or `unittest` (`unittest.mock` included).
+- **Left out:** migrations,
   virtual environments, build output, notebooks, and generated files (`*_pb2.py`, Alembic versions, a `generated`
   folder, a header comment such as `# Code generated … DO NOT EDIT`, the config's `generated` globs,
   `linguist-generated`).

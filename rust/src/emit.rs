@@ -116,7 +116,11 @@ pub fn model(w: &World, out: &Out) -> String {
         let rel = &w.file(file).rel;
         let id = model_id(rel);
         module_files.entry(id.clone()).or_default().insert(rel.clone());
-        package_files.entry(package).or_default().insert(rel.clone());
+        // A package counts its own code, not its tests.
+        let own = package_files.entry(package).or_default();
+        if !crate::cargo::is_excluded(&w.packages[package].dir, rel) {
+            own.insert(rel.clone());
+        }
         module_package.entry(id).or_insert(package);
     }
 
@@ -389,7 +393,7 @@ pub fn measure(w: &World, out: &Out) -> String {
                 continue;
             }
             let attrs = attrs_of(Src::Item(item));
-            if tree::is_cfg_test(attrs) {
+            if w.cfg_test(*file, attrs) {
                 continue;
             }
             let f = w.file(*file);

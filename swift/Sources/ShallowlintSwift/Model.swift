@@ -68,6 +68,8 @@ struct MModel {
     var references: [MReference]
     var imports: [MImport]
     var diagnostics: [String]
+    /// The files of test targets: read so that their uses of the code are known, never callers for the rules.
+    var tests: [String] = []
 }
 
 /// A small JSON writer for the model's flat records.
@@ -237,6 +239,7 @@ extension MModel {
                 }
             }
             w.array("diagnostics") { w in for d in diagnostics { w.value(d) } }
+            if !tests.isEmpty { w.array("tests") { w in for t in tests { w.value(t) } } }
         }
         return w.out
     }

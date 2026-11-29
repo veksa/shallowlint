@@ -74,7 +74,7 @@ fn projects(files: &[String]) -> Vec<String> {
 /// The model of a case, with the frontend's version written as 0.0.0: a release bumps the version, not the goldens.
 fn model(case: &Path) -> String {
     let files = files(case);
-    let (world, out) = shallowlint_rust::analyze(case, &projects(&files), &files);
+    let (world, out) = shallowlint_rust::analyze(case, &projects(&files), &files, true);
     shallowlint_rust::emit::model(&world, &out).replacen(shallowlint_rust::emit::FRONTEND, "shallowlint-rust 0.0.0", 1)
 }
 
@@ -110,9 +110,17 @@ fn the_output_is_the_same_on_every_run() {
 }
 
 #[test]
-fn tests_benches_build_scripts_and_cfg_test_are_left_out() {
+fn cfg_test_code_is_left_out_and_test_crates_are_read_with_their_tests() {
     let output = model(&fixtures().join("model"));
-    for absent in ["tests/api.rs", "benches/speed.rs", "build.rs\"", "\"limit\""] {
-        assert!(!output.contains(absent), "{absent} is in the model");
+    assert!(!output.contains("\"limit\""), "cfg(test) code is in the model");
+    for present in ["tests/api.rs", "benches/speed.rs", "build.rs\""] {
+        assert!(output.contains(present), "{present} is not in the model");
     }
+    // The integration test's call through the library's name is a reference from the test file.
+    assert!(output.contains("\"file\":\"crates/core/tests/api.rs\""), "no reference from the integration test");
+    let files = files(&fixtures().join("model"));
+    let case = fixtures().join("model");
+    let (world, out) = shallowlint_rust::analyze(&case, &projects(&files), &files, false);
+    let without = shallowlint_rust::emit::model(&world, &out);
+    assert!(!without.contains("tests/api.rs"), "tests are read without --tests");
 }

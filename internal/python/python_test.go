@@ -338,3 +338,27 @@ func TestGeneratedFilesAreListedNotRead(t *testing.T) {
 		t.Errorf("items %+v, projects %+v", r.Items, r.Projects)
 	}
 }
+
+func TestAFileThatImportsATestFrameworkIsATest(t *testing.T) {
+	r := build(t, map[string]string{
+		"pyproject.toml":   "",
+		"app/core.py":      "def run():\n    return 1\n",
+		"app/checks.py":    "from unittest.mock import patch\nfrom app.core import run\n",
+		"app/fixtures.py":  "import pytest\n",
+		"app/late.py":      "def probe():\n    import unittest\n",
+		"app/mentions.py":  "# import pytest\nTEXT = 'import unittest'\n",
+		"app/pytesting.py": "import pytesting\n",
+	})
+	want := []string{"app/checks.py", "app/fixtures.py", "app/late.py"}
+	if !reflect.DeepEqual(r.Tests, want) {
+		t.Errorf("tests %v, want %v", r.Tests, want)
+	}
+	// Their code is still read: a test's uses of the code are references.
+	found := false
+	for _, ref := range r.References {
+		found = found || ref.File == "app/checks.py"
+	}
+	if !found {
+		t.Error("no reference from the test file")
+	}
+}

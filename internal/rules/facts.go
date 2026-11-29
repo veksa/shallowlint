@@ -38,6 +38,10 @@ type facts struct {
 	parents map[string]*string
 	tops    map[string]*model.Item
 	tests   map[string]bool
+	// imports are the import edges, for the facts drawn from them on demand.
+	imports []model.ImportEdge
+	files   map[string][]string
+	helpers map[string]bool
 	shapes  map[string]bool
 	// languages is the language of each module's project: "kotlin", "swift", "rust", "go", "python"; "" for TypeScript.
 	languages map[string]string
@@ -55,6 +59,8 @@ func buildFacts(m *model.Model) *facts {
 		languages: map[string]string{},
 	}
 	f.all = m.ItemList()
+	f.imports = m.Imports
+	f.files = make(map[string][]string, len(m.Modules))
 	for _, item := range f.all {
 		if _, ok := f.items[item.Key]; !ok {
 			f.itemOrder = append(f.itemOrder, item.Key)
@@ -73,6 +79,7 @@ func buildFacts(m *model.Model) *facts {
 	}
 	for i := range m.Modules {
 		f.parents[m.Modules[i].ID] = m.Modules[i].Parent
+		f.files[m.Modules[i].ID] = m.Modules[i].Files
 		if language := projects[m.Modules[i].Project]; language != "" {
 			f.languages[m.Modules[i].ID] = language
 		}
@@ -84,8 +91,12 @@ func buildFacts(m *model.Model) *facts {
 			}
 		}
 	}
+	// Other languages' tests are named by the frontends, by their language's rules.
+	for _, file := range m.Tests {
+		f.tests[file] = true
+	}
 	for _, reference := range m.ReferenceList() {
-		if f.isTest(reference.File) {
+		if reference.Test || f.isTest(reference.File) {
 			continue
 		}
 		f.references = append(f.references, reference)
@@ -169,6 +180,44 @@ func (f *facts) isTest(file string) bool {
 		f.tests[file] = value
 	}
 	return value
+}
+
+// isTestHelper: a module only tests import — a fixture builder, a fake, a test server — named by what uses it, not by
+// its path. A module nothing imports is not one, and neither is a test itself.
+func (f *facts) isTestHelper(module string) bool {
+	if f.helpers == nil {
+		f.helpers = map[string]bool{}
+		fromCode := map[string]bool{}
+		for i := range f.imports {
+			edge := &f.imports[i]
+			if edge.From == edge.To {
+				continue
+			}
+			if f.isTest(edge.File) {
+				f.helpers[edge.To] = true
+			} else {
+				fromCode[edge.To] = true
+			}
+		}
+		for to := range fromCode {
+			delete(f.helpers, to)
+		}
+	}
+	return f.helpers[module] && !f.moduleIsTest(module)
+}
+
+// moduleIsTest: every file of the module is a test.
+func (f *facts) moduleIsTest(module string) bool {
+	files := f.files[module]
+	if len(files) == 0 {
+		return false
+	}
+	for _, file := range files {
+		if !f.isTest(file) {
+			return false
+		}
+	}
+	return true
 }
 
 // isDataShape: a class or a type that only describes data, with no behaviour to protect.

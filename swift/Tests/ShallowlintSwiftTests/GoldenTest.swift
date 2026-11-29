@@ -48,7 +48,7 @@ final class GoldenTest: XCTestCase {
         }
     }
 
-    func model(_ caseDir: URL, tests: Bool = false) -> String {
+    func model(_ caseDir: URL, tests: Bool = true) -> String {
         buildModel(Options(root: caseDir.path, projects: projects(caseDir), tests: tests))
     }
 
@@ -79,10 +79,13 @@ final class GoldenTest: XCTestCase {
         XCTAssertEqual(model(caseDir), model(caseDir))
     }
 
-    func testTestTargetsAreLeftOut() {
+    func testTestTargetsAreReadAndListedAsTestsOnlyWithTheFlag() {
         let caseDir = fixtures.appendingPathComponent("model")
-        XCTAssertFalse(model(caseDir).contains("StoreTests"))
-        XCTAssertTrue(model(caseDir, tests: true).contains("StoreTests"))
+        XCTAssertFalse(model(caseDir, tests: false).contains("StoreTests"))
+        let output = model(caseDir)
+        XCTAssertTrue(output.contains("\"tests\":[\""), output)
+        // The test's uses of the code are references from its file.
+        XCTAssertTrue(output.contains("\"module\":\"kit/Tests/KitTests/FormatterTests\""), output)
     }
 
     func testTheFileListLimitsTheModel() {

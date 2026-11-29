@@ -34,9 +34,11 @@ type Input struct {
 }
 
 // Project is a go.mod folder, relative to the root ("" for the root), and the files it owns.
+// Tests are its `_test.go` files.
 type Project struct {
 	Dir   string
 	Files []string
+	Tests []string
 }
 
 // Result is the reader's part of the model.
@@ -49,7 +51,9 @@ type Result struct {
 	Generated         []model.Pair
 	UnresolvedImports []string
 	Diagnostics       []string
-	Stats             Stats
+	// Tests are the test files the model holds.
+	Tests []string
+	Stats Stats
 }
 
 // ProjectSummary is a project as the model lists it.
@@ -76,6 +80,8 @@ func Read(input Input) (*Result, error) {
 	type rootPackage struct {
 		p       *pkg
 		project Project
+		tests   map[string]bool
+		testOut *packageModel
 	}
 	var roots []rootPackage
 	for _, project := range input.Projects {
@@ -97,6 +103,18 @@ func Read(input Input) (*Result, error) {
 			}
 			byDir[folder][file] = true
 		}
+		testsByDir := map[string]map[string]bool{}
+		for _, file := range project.Tests {
+			folder := folderOf(file)
+			if testsByDir[folder] == nil {
+				testsByDir[folder] = map[string]bool{}
+			}
+			testsByDir[folder][file] = true
+			// A folder of tests alone is a package too: the build of its tests.
+			if byDir[folder] == nil {
+				byDir[folder] = map[string]bool{}
+			}
+		}
 		for folder, files := range byDir {
 			rel := strings.TrimPrefix(strings.TrimPrefix(folder, project.Dir), "/")
 			importPath := mod.Path
@@ -108,7 +126,7 @@ func Read(input Input) (*Result, error) {
 			}
 			p := l.get(filepath.Join(root, filepath.FromSlash(folder)), importPath, fromRepo, s, 0)
 			p.emitted = files
-			roots = append(roots, rootPackage{p, project})
+			roots = append(roots, rootPackage{p: p, project: project, tests: testsByDir[folder]})
 		}
 	}
 	sort.Slice(roots, func(i, j int) bool { return roots[i].p.dir < roots[j].p.dir })
@@ -133,6 +151,25 @@ func Read(input Input) (*Result, error) {
 		work <- p
 	}
 	close(work)
+	wg.Wait()
+
+	// Tests, once every package of the repository is read.
+	testWork := make(chan *rootPackage)
+	for range max(1, runtime.GOMAXPROCS(0)) {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for r := range testWork {
+				r.testOut = l.readTests(r.p, r.tests)
+			}
+		}()
+	}
+	for i := range roots {
+		if len(roots[i].tests) > 0 {
+			testWork <- &roots[i]
+		}
+	}
+	close(testWork)
 	wg.Wait()
 
 	modules := map[string]*model.Module{}
@@ -163,9 +200,13 @@ func Read(input Input) (*Result, error) {
 		return add(packageModule(folder), &parent, config)
 	}
 	for _, r := range roots {
-		out := r.p.out
-		if out == nil {
-			continue
+		out := &packageModel{}
+		out.add(r.p.out)
+		if r.testOut != nil {
+			out.add(r.testOut)
+			for _, file := range r.testOut.files {
+				result.Tests = append(result.Tests, file)
+			}
 		}
 		config := path.Join(r.project.Dir, "go.mod")
 		for _, file := range out.files {
@@ -186,6 +227,7 @@ func Read(input Input) (*Result, error) {
 	}
 	slices.SortFunc(result.Generated, func(a, b model.Pair) int { return strings.Compare(a.Key, b.Key) })
 	result.UnresolvedImports = sortedUnique(result.UnresolvedImports)
+	sort.Strings(result.Tests)
 	notes := make([]string, 0, len(l.notes))
 	for note := range l.notes {
 		notes = append(notes, "go: "+note)

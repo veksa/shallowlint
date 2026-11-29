@@ -15,22 +15,9 @@ use std::path::Path;
 use body::{Out, Walker};
 use tree::World;
 
-/// Files that are not the package's own code: integration tests, benches, examples, fuzz targets and the build script.
-pub fn is_excluded(package_dir: &str, file: &str) -> bool {
-    let rest = if package_dir.is_empty() {
-        file
-    } else {
-        match file.strip_prefix(&format!("{package_dir}/")) {
-            Some(r) => r,
-            None => return true,
-        }
-    };
-    rest == "build.rs"
-        || ["tests/", "benches/", "examples/", "fuzz_targets/", "target/"].iter().any(|p| rest.starts_with(p))
-}
-
-/// Reads the projects (package folders relative to the root) and their files, and resolves their references.
-pub fn analyze(root: &Path, projects: &[String], files: &[String]) -> (World, Out) {
+/// Reads the projects (package folders relative to the root) and their files, and resolves their references. With
+/// `tests`, integration tests, examples, benches and build scripts are read too, as crates of their own.
+pub fn analyze(root: &Path, projects: &[String], files: &[String], tests: bool) -> (World, Out) {
     let mut projects: Vec<String> = projects.to_vec();
     projects.sort();
     projects.dedup();
@@ -40,14 +27,19 @@ pub fn analyze(root: &Path, projects: &[String], files: &[String]) -> (World, Ou
     let listed: Vec<String> = files
         .iter()
         .filter(|f| f.ends_with(".rs"))
-        .filter(|f| owner(f).map(|p| !is_excluded(p, f)).unwrap_or(false))
+        .filter(|f| owner(f).map(|p| tests || !cargo::is_excluded(p, f)).unwrap_or(false))
         .cloned()
         .collect();
     let mut packages = vec![];
     let mut errors = vec![];
     for dir in &projects {
         match cargo::read_package(root, dir, &listed) {
-            Ok(Some(p)) => packages.push(p),
+            Ok(Some(mut p)) => {
+                if !tests {
+                    p.tests.clear();
+                }
+                packages.push(p)
+            }
             Ok(None) => {}
             Err(e) => errors.push(format!("{e}; the package is left out")),
         }

@@ -4,6 +4,7 @@ import (
 	"go/ast"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"path/filepath"
 	"reflect"
@@ -68,7 +69,12 @@ func folderOf(file string) string {
 }
 
 func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
-	e := &emitter{l: l, p: p, info: info, keys: map[token.Pos]string{}, out: &packageModel{}, known: map[*types.Package]*pkg{}, types: map[string]*model.Item{}}
+	// A test build of a package starts from the keys of the package's own items.
+	keys := maps.Clone(p.keys)
+	if keys == nil {
+		keys = map[token.Pos]string{}
+	}
+	e := &emitter{l: l, p: p, info: info, keys: keys, out: &packageModel{}, known: map[*types.Package]*pkg{}, types: map[string]*model.Item{}}
 	var kept []*source
 	for _, s := range sources {
 		switch s.generated {

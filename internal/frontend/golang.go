@@ -12,7 +12,7 @@ var toolchain = sync.OnceValue(golang.FindToolchain)
 func readGo(options Options, projects []Project) (*Output, error) {
 	input := golang.Input{Root: options.Root, Generated: options.Generated, Toolchain: toolchain()}
 	for _, project := range projects {
-		input.Projects = append(input.Projects, golang.Project{Dir: project.Dir, Files: project.Files})
+		input.Projects = append(input.Projects, golang.Project{Dir: project.Dir, Files: project.Files, Tests: project.Tests})
 	}
 	result, err := golang.Read(input)
 	if err != nil {
@@ -25,7 +25,7 @@ func outputOf(result *golang.Result) *Output {
 	output := &Output{
 		Protocol: Protocol, Frontend: "go", Backend: "go/types", Modules: result.Modules, Items: result.Items,
 		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics,
-		Generated: result.Generated, UnresolvedImports: result.UnresolvedImports,
+		Generated: result.Generated, UnresolvedImports: result.UnresolvedImports, Tests: result.Tests,
 	}
 	for _, project := range result.Projects {
 		output.Projects = append(output.Projects, struct {

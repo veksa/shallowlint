@@ -58,7 +58,10 @@ type Descriptor struct {
 	Inputs []string
 	// Skip are folder names whose files never belong to a project: build outputs, build logic.
 	Skip []string
-	// Tests matches the source files of tests, which the frontend leaves out: a project with only them is none.
+	// Ignore matches the source files the language's build never reads, as if they were not there.
+	Ignore *regexp.Regexp
+	// Tests matches the source files of tests: the frontend reads them as test code, marked in the model's Tests, and
+	// a project with only them is none.
 	Tests *regexp.Regexp
 	// Package is the npm package that carries the artifact, Artifact its path inside the package. {platform} and
 	// {arch} in Package stand for Node's names of the running system, for a package per platform.
@@ -170,20 +173,26 @@ var Go = Descriptor{
 	Markers:  []string{"go.mod"},
 	Sources:  []string{".go"},
 	Skip:     []string{"vendor", "testdata"},
-	// Tests, and the folders the go command ignores: `_` and `.` ones.
-	Tests: regexp.MustCompile(`_test\.go$|(?:^|/)[_.][^/]*/`),
-	Read:  readGo,
+	Tests:    regexp.MustCompile(`_test\.go$`),
+	// The folders the go command ignores: `_` and `.` ones.
+	Ignore: regexp.MustCompile(`(?:^|/)[_.][^/]*/`),
+	Read:   readGo,
 }
 
 // All are the frontends shallowlint knows, in the order they run.
 var All = []Descriptor{Kotlin, Swift, Rust, Go, Python}
 
 // Project is a folder the frontend reads, and the source files it owns; Config is the marker that makes it one.
+// Tests are its test sources, apart from Files.
 type Project struct {
 	Dir    string
 	Config string
 	Files  []string
+	Tests  []string
 }
+
+// sources are the project's files and its tests.
+func (p Project) sources() []string { return append(slices.Clip(p.Files), p.Tests...) }
 
 // Projects finds the descriptor's projects among the repository's files: marker folders that own a source file.
 func Projects(d Descriptor, files []string, excluded func(string) bool) []Project {
@@ -198,19 +207,27 @@ func Projects(d Descriptor, files []string, excluded func(string) bool) []Projec
 		}
 	}
 	owned := map[string][]string{}
-	var loose []string
+	tests := map[string][]string{}
+	var loose, looseTests []string
 	for _, file := range files {
 		if !slices.Contains(d.Sources, path.Ext(file)) || isMarker[file] || excluded(file) || skipped(d, file) ||
-			(d.Tests != nil && d.Tests.MatchString(file)) {
+			(d.Ignore != nil && d.Ignore.MatchString(file)) {
 			continue
 		}
+		test := d.Tests != nil && d.Tests.MatchString(file)
 		for folder := dir(file); ; folder = parent(folder) {
 			if _, ok := markers[folder]; ok {
-				owned[folder] = append(owned[folder], file)
+				if test {
+					tests[folder] = append(tests[folder], file)
+				} else {
+					owned[folder] = append(owned[folder], file)
+				}
 				break
 			}
 			if folder == "" {
-				if d.Loose != "" {
+				if d.Loose != "" && test {
+					looseTests = append(looseTests, file)
+				} else if d.Loose != "" {
 					loose = append(loose, file)
 				}
 				break
@@ -219,10 +236,10 @@ func Projects(d Descriptor, files []string, excluded func(string) bool) []Projec
 	}
 	projects := make([]Project, 0, len(owned)+1)
 	for folder, sources := range owned {
-		projects = append(projects, Project{Dir: folder, Config: markers[folder], Files: sources})
+		projects = append(projects, Project{Dir: folder, Config: markers[folder], Files: sources, Tests: tests[folder]})
 	}
 	if len(loose) > 0 {
-		projects = append(projects, Project{Dir: "", Config: d.Loose, Files: loose})
+		projects = append(projects, Project{Dir: "", Config: d.Loose, Files: loose, Tests: looseTests})
 	}
 	slices.SortFunc(projects, func(a, b Project) int { return strings.Compare(a.Dir, b.Dir) })
 	return projects
@@ -348,6 +365,9 @@ type Output struct {
 	// nothing provides, as `file: specifier`.
 	Generated         model.Ordered `json:"generated,omitempty"`
 	UnresolvedImports []string      `json:"unresolvedImports,omitempty"`
+	// Tests are optional: source files the frontend knows to be tests beyond the language's test pattern (a Swift
+	// test target named in its manifest, a Python file that imports pytest).
+	Tests []string `json:"tests,omitempty"`
 }
 
 // Decode reads a frontend's output and checks that it speaks this protocol.
@@ -370,11 +390,11 @@ func heapMB(files int) int {
 
 // command is the frontend's command line, or an error that says what is missing.
 func command(d Descriptor, artifact, root string, projects []Project, classpath string) (*exec.Cmd, error) {
-	args := []string{"--root", root}
+	args := []string{"--root", root, "--tests"}
 	files := 0
 	for _, project := range projects {
 		args = append(args, "--project", project.Dir)
-		files += len(project.Files)
+		files += len(project.sources())
 	}
 	if classpath != "" {
 		args = append(args, "--classpath-file", classpath)
@@ -417,7 +437,7 @@ func run(d Descriptor, artifact, root string, projects []Project, classpath stri
 	if d.FileList {
 		var list strings.Builder
 		for _, project := range projects {
-			for _, file := range project.Files {
+			for _, file := range project.sources() {
 				list.WriteString(file + "\n")
 			}
 		}

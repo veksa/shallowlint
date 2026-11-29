@@ -45,16 +45,17 @@ func TestSwiftProjectsComeFromPackagesXcodeProjectsAndPodspecs(t *testing.T) {
 	}
 	got := Projects(Swift, files, func(string) bool { return false })
 	want := []Project{
-		{Dir: "", Config: "Package.swift", Files: []string{"Sources/Core/Core.swift"}},
-		{Dir: "apps/demo", Config: "apps/demo/Demo.xcodeproj/project.pbxproj", Files: []string{"apps/demo/Demo/App.swift"}},
-		{Dir: "pods/kit", Config: "pods/kit/Kit.podspec", Files: []string{"pods/kit/ios/Kit.swift"}},
+		{Dir: "", Config: "Package.swift", Files: []string{"Sources/Core/Core.swift"}, Tests: []string{"Tests/CoreTests/CoreTests.swift"}},
+		{Dir: "apps/demo", Config: "apps/demo/Demo.xcodeproj/project.pbxproj", Files: []string{"apps/demo/Demo/App.swift"},
+			Tests: []string{"apps/demo/DemoTests/AppTests.swift", "apps/demo/DemoUITests/Launch.swift"}},
+		{Dir: "pods/kit", Config: "pods/kit/Kit.podspec", Files: []string{"pods/kit/ios/Kit.swift"}, Tests: []string{"pods/kit/ios/KitTest.swift"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
 	}
 }
 
-func TestRustProjectsAreCargoPackagesWithoutTestsBenchesExamplesOrBuildScripts(t *testing.T) {
+func TestRustProjectsAreCargoPackagesWithTestsBenchesExamplesAndBuildScriptsAsTests(t *testing.T) {
 	files := []string{
 		"Cargo.toml", "src/main.rs", "build.rs", "tests/api.rs", "benches/speed.rs", "examples/demo.rs",
 		"crates/core/Cargo.toml", "crates/core/src/lib.rs", "crates/core/src/model/mod.rs",
@@ -63,8 +64,10 @@ func TestRustProjectsAreCargoPackagesWithoutTestsBenchesExamplesOrBuildScripts(t
 	}
 	got := Projects(Rust, files, func(string) bool { return false })
 	want := []Project{
-		{Dir: "", Config: "Cargo.toml", Files: []string{"src/main.rs"}},
-		{Dir: "crates/core", Config: "crates/core/Cargo.toml", Files: []string{"crates/core/src/lib.rs", "crates/core/src/model/mod.rs", "crates/core/src/tests/mod.rs"}},
+		{Dir: "", Config: "Cargo.toml", Files: []string{"src/main.rs"},
+			Tests: []string{"build.rs", "tests/api.rs", "benches/speed.rs", "examples/demo.rs"}},
+		{Dir: "crates/core", Config: "crates/core/Cargo.toml", Files: []string{"crates/core/src/lib.rs", "crates/core/src/model/mod.rs", "crates/core/src/tests/mod.rs"},
+			Tests: []string{"crates/core/tests/flow.rs"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)

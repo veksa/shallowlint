@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"io"
 	"reflect"
+	"strings"
 
 	"github.com/veksa/shallowlint/internal/jsjson"
 	"github.com/veksa/shallowlint/internal/model"
@@ -27,17 +28,22 @@ func WriteJSON(w io.Writer, m *model.Model) error {
 	if _, err := out.WriteString("{"); err != nil {
 		return err
 	}
+	written := 0
 	for i := 0; i < kind.NumField(); i++ {
-		name := kind.Field(i).Tag.Get("json")
+		name, options, _ := strings.Cut(kind.Field(i).Tag.Get("json"), ",")
+		field := value.Field(i)
+		if options == "omitempty" && field.Kind() == reflect.Slice && field.Len() == 0 {
+			continue
+		}
 		separator := ",\n  "
-		if i == 0 {
+		if written == 0 {
 			separator = "\n  "
 		}
+		written++
 		key, _ := jsjson.Marshal(name)
 		if _, err := out.WriteString(separator + string(key) + ": "); err != nil {
 			return err
 		}
-		field := value.Field(i)
 		if field.Kind() == reflect.Slice && !field.Type().Implements(marshaler) {
 			if field.Len() == 0 {
 				if _, err := out.WriteString("[]"); err != nil {
