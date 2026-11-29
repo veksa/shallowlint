@@ -1,10 +1,12 @@
 // Package entries reads the ways into the code that no reference in it shows: the files a platform or a tool starts
 // by itself, the class names manifests, plists, storyboards and module configs name, and what a published package
-// hands to its users. It reads file names and a few small manifests, never the sources of the main languages.
+// hands to its users. It reads file names and a few small manifests; of the sources, only a Python main guard and a
+// first line `#!`.
 package entries
 
 import (
 	"encoding/json"
+	"io"
 	"os"
 	"path"
 	"path/filepath"
@@ -72,6 +74,18 @@ type packageJSON struct {
 	Dependencies    map[string]string `json:"dependencies"`
 	DevDependencies map[string]string `json:"devDependencies"`
 	PeerDeps        map[string]string `json:"peerDependencies"`
+}
+
+// shebang tells a file whose first line is `#!`, reading only its first two bytes.
+func (s *scanner) shebang(file string) bool {
+	handle, err := os.Open(filepath.Join(s.root, filepath.FromSlash(file)))
+	if err != nil {
+		return false
+	}
+	defer handle.Close()
+	head := make([]byte, 2)
+	n, _ := io.ReadFull(handle, head)
+	return n == 2 && string(head) == "#!"
 }
 
 func skipped(file string) bool {
@@ -443,6 +457,8 @@ func (s *scanner) byName(file string, projects []model.ProjectSummary) {
 	default:
 		return
 	}
+	// A file that starts with `#!` is run as a program.
+	entry = entry || s.shebang(file)
 	for _, part := range parts[:len(parts)-1] {
 		// A hidden folder (`.storybook`, `.github`) holds what a tool loads by itself.
 		if toolFolders[part] && ext != ".rs" || strings.HasPrefix(part, ".") && len(part) > 1 {
