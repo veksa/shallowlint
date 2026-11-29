@@ -78,6 +78,8 @@ type Descriptor struct {
 	OptionsEnv string
 	// Runtime is how the artifact runs: "java" for a jar, "" for an executable.
 	Runtime string
+	// Windows: the artifact is also built for Windows, where its name ends in .exe.
+	Windows bool
 	// Requirement is what the runtime needs, for the message when it is missing or too old.
 	Requirement string
 	// Read reads the projects inside shallowlint itself, for a language it reads with no frontend to install; nil
@@ -157,6 +159,7 @@ var Rust = Descriptor{
 	Command:  "shallowlint-rust",
 	FileList: true,
 	Env:      "SHALLOWLINT_RUST",
+	Windows:  true,
 }
 
 // Go is read inside shallowlint, by package golang: no frontend to install.
@@ -265,7 +268,7 @@ func Locate(d Descriptor, root string) string {
 		return value
 	}
 	artifact := d.Artifact
-	if d.Runtime == "" && runtime.GOOS == "windows" {
+	if d.Windows && runtime.GOOS == "windows" {
 		artifact += ".exe"
 	}
 	relative := filepath.Join(filepath.FromSlash(packageName(d)), filepath.FromSlash(artifact))
