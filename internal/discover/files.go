@@ -1,4 +1,5 @@
-// Package discover finds the files and TypeScript projects of a repository, as src/discover does.
+// Package discover finds the files and the TypeScript projects of a repository; the other languages find their own
+// projects among those files.
 package discover
 
 import (
