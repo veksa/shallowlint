@@ -1234,6 +1234,16 @@ func (w *walker) visit(n *ast.Node) {
 	case ast.KindTypeQuery:
 		w.visit(n.AsTypeQueryNode().ExprName)
 		w.typeList(n.TypeArguments())
+	case ast.KindImportType:
+		// `import('./types').Input`: the qualifier names a declaration of the module the string points at.
+		if qualifier := n.AsImportTypeNode().Qualifier; qualifier != nil {
+			if qualifier.Kind == ast.KindIdentifier {
+				w.plainReference(qualifier, AccessType)
+			} else {
+				w.visit(qualifier)
+			}
+		}
+		w.typeList(n.TypeArguments())
 	case ast.KindTypeLiteral:
 		w.list(n.Members())
 	case ast.KindPropertySignature:
