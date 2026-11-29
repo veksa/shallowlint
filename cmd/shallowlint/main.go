@@ -296,7 +296,7 @@ func discoverOrFail(root string, cfg config.Config, io Io) *discover.Workspace {
 	if len(workspace.Projects) > 0 || frontend.Found(frontendOptions(workspace, cfg, false)) {
 		return workspace
 	}
-	io.Err("no TypeScript or Kotlin projects found under " + workspace.Root + "\n")
+	io.Err("no TypeScript, Kotlin or Swift projects found under " + workspace.Root + "\n")
 	for _, diagnostic := range workspace.Diagnostics {
 		io.Err("warning: " + diagnostic + "\n")
 	}

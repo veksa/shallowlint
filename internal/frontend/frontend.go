@@ -5,8 +5,9 @@
 // The protocol, version 1:
 //
 //   - shallowlint finds the language's projects: folders holding a marker file (a Gradle build or settings file
-//     for Kotlin) that own at least one source file, the nearest marker owning a file. Files come from the
-//     repository listing, so .gitignore and the config's exclude apply.
+//     for Kotlin; a Package.swift, an Xcode project or a podspec for Swift) that own at least one source file, the
+//     nearest marker owning a file. Files come from the repository listing, so .gitignore and the config's exclude
+//     apply.
 //   - It finds the frontend: the descriptor's variable, then its npm package (one per platform for a native
 //     binary) above the repository or beside shallowlint, then, for a native binary, its command on PATH.
 //   - It runs the frontend once per repository: `[java -Xmx… -jar] <artifact> --root <abs> --project <dir>...`
@@ -48,7 +49,8 @@ type Descriptor struct {
 	Language string
 	// Noun is what the projects are called in messages: "Gradle project".
 	Noun string
-	// Markers are the file names that make a folder a project.
+	// Markers are the files that make a folder a project: a name, or a pattern of the path's last segments
+	// ("*.xcodeproj/project.pbxproj" makes the folder that holds the .xcodeproj one).
 	Markers []string
 	// Sources are the extensions of the language's source files: a project is read only when it owns one.
 	Sources []string
@@ -61,6 +63,9 @@ type Descriptor struct {
 	// Package is the npm package that carries the artifact, Artifact its path inside the package. {platform} and
 	// {arch} in Package stand for Node's names of the running system, for a package per platform.
 	Package, Artifact string
+	// Meta is the package users install when Package is one per platform: it depends on them all, and npm keeps
+	// the one for the running system. "" when users install Package itself.
+	Meta string
 	// Command is the frontend's name on PATH, looked up last; "" for none.
 	Command string
 	// FileList: the frontend reads the projects' source files from stdin instead of walking their folders.
@@ -95,8 +100,27 @@ var Kotlin = Descriptor{
 	Requirement:  "Java 17+",
 }
 
+// Swift is the frontend of Swift, @veksa/shallowlint-swift: a native binary built for macOS, where Swift code is.
+var Swift = Descriptor{
+	Language: "swift",
+	Noun:     "Swift project",
+	Markers:  []string{"Package.swift", "*.xcodeproj/project.pbxproj", "*.podspec"},
+	Sources:  []string{".swift"},
+	Inputs:   []string{".swift", ".pbxproj", ".podspec"},
+	Skip:     []string{".build", "build", "Pods", "DerivedData", "SourcePackages", "Carthage", ".swiftpm"},
+	// Test folders of SwiftPM (Tests/, FooTests/) and Xcode (FooTests/, FooUITests/), and test files elsewhere.
+	Tests:       regexp.MustCompile(`(?:^|/)(?:Tests?|[^/]*Tests)/|Tests?\.swift$`),
+	Package:     "@veksa/shallowlint-swift-{platform}-{arch}",
+	Artifact:    "bin/shallowlint-swift",
+	Meta:        "@veksa/shallowlint-swift",
+	Command:     "shallowlint-swift",
+	FileList:    true,
+	Env:         "SHALLOWLINT_SWIFT",
+	Requirement: "macOS",
+}
+
 // All are the frontends shallowlint knows, in the order they run.
-var All = []Descriptor{Kotlin}
+var All = []Descriptor{Kotlin, Swift}
 
 // Project is a folder the frontend reads, and the source files it owns.
 type Project struct {
@@ -107,14 +131,16 @@ type Project struct {
 // Projects finds the descriptor's projects among the repository's files: marker folders that own a source file.
 func Projects(d Descriptor, files []string, excluded func(string) bool) []Project {
 	markers := map[string]bool{}
+	isMarker := map[string]bool{}
 	for _, file := range files {
-		if slices.Contains(d.Markers, path.Base(file)) && !excluded(file) && !skipped(d, file) {
-			markers[dir(file)] = true
+		if folder, ok := markerDir(d, file); ok && !excluded(file) && !skipped(d, folder+"/") {
+			markers[folder] = true
+			isMarker[file] = true
 		}
 	}
 	owned := map[string][]string{}
 	for _, file := range files {
-		if !slices.Contains(d.Sources, path.Ext(file)) || excluded(file) || skipped(d, file) ||
+		if !slices.Contains(d.Sources, path.Ext(file)) || isMarker[file] || excluded(file) || skipped(d, file) ||
 			(d.Tests != nil && d.Tests.MatchString(file)) {
 			continue
 		}
@@ -134,6 +160,21 @@ func Projects(d Descriptor, files []string, excluded func(string) bool) []Projec
 	}
 	slices.SortFunc(projects, func(a, b Project) int { return strings.Compare(a.Dir, b.Dir) })
 	return projects
+}
+
+// markerDir is the project folder a marker file makes, and whether the file is a marker.
+func markerDir(d Descriptor, file string) (string, bool) {
+	segments := strings.Split(file, "/")
+	for _, marker := range d.Markers {
+		k := strings.Count(marker, "/") + 1
+		if len(segments) < k {
+			continue
+		}
+		if ok, _ := path.Match(marker, strings.Join(segments[len(segments)-k:], "/")); ok {
+			return strings.Join(segments[:len(segments)-k], "/"), true
+		}
+	}
+	return "", false
 }
 
 func dir(file string) string {
@@ -164,6 +205,17 @@ func Locate(d Descriptor, root string) string {
 	relative := filepath.Join(filepath.FromSlash(packageName(d)), filepath.FromSlash(d.Artifact))
 	var starts []string
 	starts = append(starts, root)
+	if d.Meta != "" {
+		// pnpm keeps a package's dependencies beside its real folder, not in the node_modules that links it.
+		for folder := root; ; folder = filepath.Dir(folder) {
+			if real, err := filepath.EvalSymlinks(filepath.Join(folder, "node_modules", filepath.FromSlash(d.Meta))); err == nil {
+				starts = append(starts, real)
+			}
+			if filepath.Dir(folder) == folder {
+				break
+			}
+		}
+	}
 	if self, err := os.Executable(); err == nil {
 		if resolved, err := filepath.EvalSymlinks(self); err == nil {
 			self = resolved
@@ -327,7 +379,7 @@ func cacheKey(d Descriptor, artifact, root string, projects []Project, classpath
 		fmt.Fprintf(hash, "project %s\n", project.Dir)
 	}
 	for _, file := range files {
-		if !slices.Contains(d.Inputs, path.Ext(file)) && !slices.Contains(d.Markers, path.Base(file)) {
+		if _, marker := markerDir(d, file); !slices.Contains(d.Inputs, path.Ext(file)) && !marker {
 			continue
 		}
 		data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
@@ -392,7 +444,11 @@ func extend(d Descriptor, m *model.Model, options Options) string {
 	}
 	artifact := Locate(d, options.Root)
 	if artifact == "" {
-		return skippedNote(fmt.Sprintf("install %s (needs %s) or set %s to check them", d.Package, d.Requirement, d.Env))
+		name := d.Package
+		if d.Meta != "" {
+			name = d.Meta
+		}
+		return skippedNote(fmt.Sprintf("install %s (needs %s) or set %s to check them", name, d.Requirement, d.Env))
 	}
 	classpath := os.Getenv(d.ClasspathEnv)
 	var output *Output

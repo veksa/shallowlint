@@ -33,6 +33,66 @@ func TestProjectsAreMarkerFoldersThatOwnSources(t *testing.T) {
 	}
 }
 
+func TestSwiftProjectsComeFromPackagesXcodeProjectsAndPodspecs(t *testing.T) {
+	files := []string{
+		"Package.swift", "Sources/Core/Core.swift", "Tests/CoreTests/CoreTests.swift",
+		"apps/demo/Demo.xcodeproj/project.pbxproj", "apps/demo/Demo/App.swift", "apps/demo/DemoTests/AppTests.swift",
+		"apps/demo/DemoUITests/Launch.swift", "apps/demo/build/Generated.swift",
+		"pods/kit/Kit.podspec", "pods/kit/ios/Kit.swift", "pods/kit/ios/KitTest.swift",
+		"pods/kit/.build/checkouts/Dep/Dep.swift",
+		"tools/lint/Package.swift",
+		"Pods/Vendored/Vendored.podspec", "Pods/Vendored/Vendored.swift",
+	}
+	got := Projects(Swift, files, func(string) bool { return false })
+	want := []Project{
+		{Dir: "", Files: []string{"Sources/Core/Core.swift"}},
+		{Dir: "apps/demo", Files: []string{"apps/demo/Demo/App.swift"}},
+		{Dir: "pods/kit", Files: []string{"pods/kit/ios/Kit.swift"}},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestAMissingSwiftFrontendNamesThePackageToInstall(t *testing.T) {
+	t.Setenv(Swift.Env, "")
+	t.Setenv("PATH", "")
+	m := &model.Model{Diagnostics: []string{}}
+	notes := Extend(m, Options{Root: t.TempDir(), Files: []string{"Package.swift", "Sources/A/A.swift"}})
+	if len(notes) != 1 || !strings.Contains(notes[0], "swift: skipped 1 Swift project: install @veksa/shallowlint-swift (needs macOS) or set SHALLOWLINT_SWIFT") {
+		t.Errorf("notes: %q", notes)
+	}
+}
+
+func TestTheSwiftBinaryIsFoundBesideItsMetaPackage(t *testing.T) {
+	t.Setenv(Swift.Env, "")
+	t.Setenv("PATH", "")
+	// pnpm's layout: the meta package is a link into its store folder, where its platform package lies beside it.
+	root := t.TempDir()
+	store := filepath.Join(root, "node_modules", ".pnpm", "meta", "node_modules")
+	binary := filepath.Join(store, filepath.FromSlash(packageName(Swift)), "bin", "shallowlint-swift")
+	if err := os.MkdirAll(filepath.Dir(binary), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(binary, []byte("#!/bin/sh\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(store, "@veksa", "shallowlint-swift"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(root, "node_modules", "@veksa"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(store, "@veksa", "shallowlint-swift"), filepath.Join(root, "node_modules", "@veksa", "shallowlint-swift")); err != nil {
+		t.Fatal(err)
+	}
+	got, _ := filepath.EvalSymlinks(Locate(Swift, root))
+	want, _ := filepath.EvalSymlinks(binary)
+	if got != want {
+		t.Errorf("located %q, want %q", got, want)
+	}
+}
+
 func TestAMissingFrontendIsOneNote(t *testing.T) {
 	t.Setenv(Kotlin.Env, "")
 	root := t.TempDir()
