@@ -231,7 +231,7 @@ func (e *emitter) declareType(s *source, spec *ast.TypeSpec, typeKeys map[string
 			if embedded := firstEmbedded(t); embedded != "" {
 				item.Extends = &embedded
 			}
-			item.DataShape = isTagged(t)
+			item.DataShape = isTagged(t) || allExported(t)
 		case *ast.InterfaceType:
 			item.Kind = "interface"
 			item.Abstract = true
@@ -326,6 +326,29 @@ func firstEmbedded(st *ast.StructType) string {
 // serializationTags are the struct tag keys of encoders, decoders and mappers: a struct whose fields carry them
 // describes data that is stored or sent, like a class with a serialization annotation in other languages.
 var serializationTags = []string{"json", "yaml", "xml", "toml", "db", "bson", "gorm", "protobuf", "msgpack", "mapstructure", "sql", "bun", "pg", "dynamodbav", "firestore", "datastore", "csv", "form", "query", "env", "hcl", "cbor", "avro", "parquet", "redis", "ini", "koanf", "validate"}
+
+// allExported: a struct whose every field is exported. A Go field is private to its package unless its name says
+// otherwise, so a struct that exports them all is a record handed out on purpose (a key, a wire value, options),
+// as a Rust struct with every field `pub` is.
+func allExported(st *ast.StructType) bool {
+	if st.Fields == nil || len(st.Fields.List) == 0 {
+		return false
+	}
+	for _, field := range st.Fields.List {
+		if len(field.Names) == 0 {
+			if name := embeddedName(field.Type); name == nil || !name.IsExported() {
+				return false
+			}
+			continue
+		}
+		for _, name := range field.Names {
+			if !token.IsExported(name.Name) {
+				return false
+			}
+		}
+	}
+	return true
+}
 
 func isTagged(st *ast.StructType) bool {
 	if st.Fields == nil {

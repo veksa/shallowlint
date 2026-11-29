@@ -106,7 +106,9 @@ fixing it is one change in one place — an operation on the type that the modul
 ## Go
 
 - A module is a package: the files of one folder. A data shape — a struct with a serialization tag on a field
-  (`json:"id"`) — belongs to its package's folder, the package and the packages below it.
+  (`json:"id"`), or one that exports every field (a field is private to its package unless capitalized, so a struct
+  exporting them all is a record handed out on purpose, as an all-`pub` Rust struct is), methods or not — belongs to
+  its package's folder, the package and the packages below it.
 - A capitalized field is public; the field of an embedded struct is the embedded type's.
 - Building a value is local: writing the fields of a variable the function declares, or of a parameter or receiver
   passed by value (a copy), down through struct fields and arrays but not through a pointer, slice or map. Writing

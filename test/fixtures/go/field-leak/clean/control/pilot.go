@@ -33,3 +33,6 @@ func Configure() (*engine.Options, engine.Options) {
 
 // Stalled reads the error's fields.
 func Stalled(err *engine.StallError) bool { return err.RPM == 0 }
+
+// Label reads a record's fields.
+func Label(k engine.Key) string { return k.Unit + string(rune(k.Slot)) }

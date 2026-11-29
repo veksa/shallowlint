@@ -41,3 +41,11 @@ type StallError struct {
 }
 
 func (e *StallError) Error() string { return "stall" }
+
+// Key exports every field: a record handed out on purpose, read anywhere, even with a method to format it.
+type Key struct {
+	Unit string
+	Slot int
+}
+
+func (k Key) String() string { return k.Unit }

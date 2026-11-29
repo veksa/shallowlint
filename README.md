@@ -345,7 +345,7 @@ library's parser and type checker (`go/parser`, `go/types`).
   constraints. A cgo file is read with its C names unknown.
 - **Left out**: `_test.go` files, `testdata/`, `vendor/`, folders starting with `_` or `.`, and generated files (a
   `// Code generated … DO NOT EDIT.` header, the config's `generated` globs, `linguist-generated`).
-- **The mapping**: a struct is a class — a data shape when a field has a serialization tag (`json`, `yaml`, `db`, …);
+- **The mapping**: a struct is a class — a data shape when a field has a serialization tag (`json`, `yaml`, `db`, …) or every field is exported;
   an interface is an interface, abstract with its methods; any other named type or alias is a type. Methods belong
   to their receiver's type in whichever file they are. An embedded field is a field named after its type, and the
   first one is what the struct extends. A capitalized name is exported. Constants are read-only variables; `init`

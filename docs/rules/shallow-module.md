@@ -25,8 +25,9 @@ A caller needs to know more of a module than it can keep in mind, and the module
   - Uses of interfaces and types, enums, fully abstract classes, and the types their language declares as data
     (Kotlin data and value classes, and classes annotated `@Entity`, `@Serializable` and the like; Swift structs
     without methods and `Codable` classes; Rust structs without inherent `self` methods, deriving `Copy`, or with
-    every field `pub`; Python dataclasses, `NamedTuple`, `TypedDict`, `Enum`, pydantic models and `Protocol`s), down
-    to a nested one: knowing them is knowing the data, not the module.
+    every field `pub`; Go structs with a serialization tag or every field exported; Python dataclasses,
+    `NamedTuple`, `TypedDict`, `Enum`, pydantic models and `Protocol`s), down to a nested one: knowing them is
+    knowing the data, not the module.
 - When a folder and a file inside it both fire for the same caller, only the folder is reported.
 
 ## Go
