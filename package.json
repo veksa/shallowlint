@@ -1,6 +1,6 @@
 {
   "name": "shallowlint",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python: finds shallow modules, leaky fields, import cycles and tangles.",
   "license": "MIT",
   "author": "Aleksandr Khizhnyi <mendler88@gmail.com>",
@@ -39,11 +39,11 @@
     "release": "node scripts/release.mjs"
   },
   "optionalDependencies": {
-    "@veksa/shallowlint-darwin-arm64": "0.2.1",
-    "@veksa/shallowlint-darwin-x64": "0.2.1",
-    "@veksa/shallowlint-linux-arm64": "0.2.1",
-    "@veksa/shallowlint-linux-x64": "0.2.1",
-    "@veksa/shallowlint-win32-arm64": "0.2.1",
-    "@veksa/shallowlint-win32-x64": "0.2.1"
+    "@veksa/shallowlint-darwin-arm64": "0.2.2",
+    "@veksa/shallowlint-darwin-x64": "0.2.2",
+    "@veksa/shallowlint-linux-arm64": "0.2.2",
+    "@veksa/shallowlint-linux-x64": "0.2.2",
+    "@veksa/shallowlint-win32-arm64": "0.2.2",
+    "@veksa/shallowlint-win32-x64": "0.2.2"
   }
 }
