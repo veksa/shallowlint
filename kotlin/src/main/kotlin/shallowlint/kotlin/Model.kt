@@ -39,6 +39,9 @@ import org.jetbrains.kotlin.fir.symbols.impl.FirConstructorSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirPropertySymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirValueParameterSymbol
 import org.jetbrains.kotlin.fir.types.ConeClassLikeType
+import org.jetbrains.kotlin.fir.types.ConeErrorType
+import org.jetbrains.kotlin.fir.types.FirErrorTypeRef
+import org.jetbrains.kotlin.fir.types.FirUserTypeRef
 import org.jetbrains.kotlin.fir.types.ConeKotlinType
 import org.jetbrains.kotlin.fir.types.ConeKotlinTypeProjection
 import org.jetbrains.kotlin.fir.types.FirResolvedTypeRef
@@ -199,8 +202,16 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         else -> "public"
     }
 
+    /**
+     * The annotations' simple names. One from a library is unresolved without the classpath — `@Entity` is an error
+     * type then — so its name comes from the source as written.
+     */
     private fun annotationNames(annotations: List<FirAnnotation>): List<String> = annotations.mapNotNull { annotation ->
-        (annotation.annotationTypeRef.coneTypeOrNull as? ConeClassLikeType)?.lookupTag?.classId?.shortClassName?.asString()
+        val typeRef = annotation.annotationTypeRef
+        val written = ((typeRef as? FirErrorTypeRef)?.delegatedTypeRef as? FirUserTypeRef)?.qualifier?.lastOrNull()?.name?.asString()
+        val resolved = (typeRef.coneTypeOrNull as? ConeClassLikeType)?.takeUnless { it is ConeErrorType }
+            ?.lookupTag?.classId?.shortClassName?.asString()
+        resolved ?: written
     }
 
     private fun add(
