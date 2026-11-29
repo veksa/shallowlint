@@ -359,3 +359,20 @@ func TestConstructorsWithLogicAndThoseThatOnlySetFieldsUp(t *testing.T) {
 	}
 	equal(t, "constructorLogic", got, []bool{false, false, true, false})
 }
+
+func TestInterfaceMembersAndParameterDecoratorsAreReferences(t *testing.T) {
+	source := lines(
+		"interface Holder { admin: Admin; roles(mode: Mode): Role[] }",
+		"class Ctl { handle(@CurrentAdmin() admin: Admin, @Body(Shape) body: unknown) {} }",
+	)
+	equal(t, "Admin", refs(source, "Admin"), []string{AccessType, AccessType})
+	equal(t, "Mode", refs(source, "Mode"), []string{AccessType})
+	equal(t, "Role", refs(source, "Role"), []string{AccessType})
+	equal(t, "CurrentAdmin", refs(source, "CurrentAdmin"), []string{AccessCall})
+	equal(t, "Shape", refs(source, "Shape"), []string{AccessRead})
+	for _, reference := range named(ReadFacts("a.ts", source), "CurrentAdmin") {
+		if !reference.InDecorator {
+			t.Error("a parameter decorator's reference is not marked as in a decorator")
+		}
+	}
+}

@@ -169,6 +169,7 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 			w.inType(func() {
 				w.typeParameters(node)
 				w.interfaceHeritage(node)
+				w.list(node.Members())
 			})
 		})
 	case ast.KindTypeAliasDeclaration:
@@ -665,9 +666,7 @@ func (w *walker) bindingPattern(n *ast.Node) {
 }
 
 func (w *walker) parameter(parameter *ast.Node) {
-	if isParameterProperty(parameter) {
-		w.decorators(parameter)
-	}
+	w.decorators(parameter)
 	w.bindingPattern(parameter.Name())
 	w.visitType(ownType(parameter))
 	w.visit(parameter.Initializer())
