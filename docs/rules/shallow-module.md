@@ -24,7 +24,7 @@ A caller needs to know more of a module than it can keep in mind, and the module
   - Uses only as types. Turn these on with `rules.shallow-module.types: true`.
   - Uses of interfaces and types, enums, fully abstract classes, and the types their language declares as data
     (Kotlin data and value classes, and classes annotated `@Entity`, `@Serializable` and the like; Swift structs
-    without methods and `Codable` classes; Rust structs without `self` methods or with value derives; Python
+    without methods and `Codable` classes; Rust structs without inherent `self` methods or deriving `Copy`; Python
     dataclasses, `NamedTuple`, `TypedDict`, `Enum`, pydantic models and `Protocol`s), down to a nested one: knowing
     them is knowing the data, not the module.
 - When a folder and a file inside it both fire for the same caller, only the folder is reported.
@@ -34,6 +34,28 @@ A caller needs to know more of a module than it can keep in mind, and the module
 A module is a package, or a folder with the packages below it. Exports are capitalized top-level names; a struct
 counts once with its fields and methods. Named non-struct types, interfaces and tagged structs are data and do not
 count.
+
+## Kotlin
+
+A module is a `.kt` file, or a folder with everything below it. `internal` counts as exported. A class counts once
+with its members and its companion object. A class that only arrives as a constructor parameter (an injected
+service) is used, not only named as a type: the caller cannot be built without it.
+
+## Swift
+
+A module is a `.swift` file, or a folder with everything below it. `internal`, `package` and `public` count as
+exported; `private` and `fileprivate` items are hidden. A type counts once with its members and its extensions.
+
+## Rust
+
+A module is a `.rs` file (a `mod.rs`, `lib.rs` or `main.rs` stands for its folder), or a folder with everything
+below it. Any `pub`, `pub(crate)` included, counts as exported. A type counts once with the methods of all its
+`impl` blocks.
+
+## Python
+
+A module is a `.py` file, or a package folder with everything below it. A name without a leading `_`, or one a
+literal `__all__` lists, is exported. A class counts once with its members.
 
 ## Why
 

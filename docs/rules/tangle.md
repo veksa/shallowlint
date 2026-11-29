@@ -15,6 +15,12 @@ Items of a module and items of a module below it use each other, in both directi
 Rarely fires: references between packages follow their imports, and a package cannot import the one that imports it.
 Only code with an import cycle, which does not build, can tangle a package with one below it.
 
+## Kotlin, Swift, Rust and Python
+
+The modules are their files and folders, as in `module-cycle`, and references between them follow the code, `import`
+or not. In Rust a child module using its crate root's items through `crate::` or `super::` while the root calls into
+it is the usual tangle. A Python `_name` or a Kotlin `internal` item counts like any other.
+
 ## Why
 
 The folder tree says the child is a part of the parent: something the parent is built from. When the child also

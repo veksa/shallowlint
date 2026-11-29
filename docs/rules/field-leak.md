@@ -2,6 +2,9 @@
 
 A module's state is changed, or an object's internals are read, from other modules.
 
+One finding for each type and each module that reaches into it, listing the fields that module changes or reads:
+fixing it is one change in one place — an operation on the type that the module calls instead.
+
 ## What counts
 
 - **Writes**: assigning a field (`queue.items = []`), changing it in place (`queue.items.push(1)`, `x.count++`,
@@ -17,8 +20,12 @@ A module's state is changed, or an object's internals are read, from other modul
     of an immer recipe: the first parameter of a function passed to `produce`, `createReducer` or a reducer builder's
     `case`/`addCase`, or of a method under `reducers` in `createSlice`. Writing into it builds the next state.
 - **Reads**: reading a public field of a class with behaviour (methods, private state or constructor logic) in at least
-  `minPlaces` places (default 2) across at least `minModules` modules (default 2). Turn off with
+  `minPlaces` places (default 2) across at least `minModules` modules (default 2), counted over all the modules that
+  read it; each of them then gets its own finding, with a note naming the others. Turn off with
   `rules.field-leak.reads: false`.
+- **Private names** used from another package: a module-level name the language marks private by convention (Python's
+  `_name`) used outside the package that declares it — its folder and the folders below it. Languages whose compiler
+  enforces privacy never reach this.
 - Not counted:
   - `protected` members.
   - References inside decorators.
@@ -32,6 +39,10 @@ A module's state is changed, or an object's internals are read, from other modul
   - Reads of the fields of a class that extends `…Error` or `…Exception` (`error.status`, `error.code`): they are
     what the error is thrown to tell. Writes to them still count.
   - Reads of a field whose name ends in `$` (`cache.connect$`): an observable stream made to be subscribed to.
+  - Writes to a value the function owns outright — one it built itself or holds by value (Go's composite literals,
+    Rust's by-value bindings and parameters): setting its fields builds it, whatever its type.
+  - Writes inside an Expo `Prop(...)` closure (Swift and Kotlin): the declaration that wires a view prop sets the view
+    from the prop.
 
 ## Kotlin
 
@@ -41,7 +52,11 @@ A module's state is changed, or an object's internals are read, from other modul
   is read like a TypeScript interface.
 - A nested class is judged by itself: `Engine.Gauge.level` belongs to `Gauge`, not to `Engine`.
 - An `init` block is constructor logic. Companion object members are static members of the class.
-- A `val` is read like a `readonly` field: reading it from outside counts as a read like any field's.
+- **A `val` is read-only**: reading it from outside is not a leak, whatever the class — nothing can change it behind
+  the owner's back. Reading a `var` still counts, and so does every write.
+- An entity (`@Entity` and the other JPA annotations) is a data shape, so it belongs to its folder: a write from
+  another module still counts. Give the entity, or a service next to it, the operation that makes the change.
+- A write inside an Expo `Prop("name") { view: V, value: T -> view.x = value }` closure does not count.
 
 ## Swift
 
@@ -52,7 +67,11 @@ A module's state is changed, or an object's internals are read, from other modul
 - A stored property is a field; a computed property, or one with `willSet`/`didSet`, is an accessor. A nested type is
   judged by itself, as in Kotlin.
 - **Observed state is made to be read.** Reads of the stored properties of an `@Observable` class, and of `@Published`
-  properties, do not count: views read them by design. Writes to them still count, a view's too.
+  properties, do not count: views read them by design. Writes to them still count, a view's too: give the model an
+  intent method (`model.select(item)`) and let the view call it.
+- A closure property that another module assigns (`player.onFinish = { … }`) is a write like any other: pass the
+  callback in the initializer or as a `let`, or hand out an `AsyncStream` of the events instead.
+- A write inside an Expo `Prop("name") { (view: V, value: T) in view.x = value }` closure does not count.
 - A SwiftUI binding (`$model.isOn` handed to a `Toggle`) counts as a read: the binding is the channel the observed
   object offers, and the control writes through it, not the view's code.
 
@@ -60,14 +79,18 @@ A module's state is changed, or an object's internals are read, from other modul
 
 - `pub(crate)`, `pub(super)` and `pub(in …)` count as public, as Kotlin's `internal` does; a field without `pub` is
   private.
-- A struct or a union is a data shape when no `impl` gives it a method that takes `self`, or when it derives what makes
-  it a value — `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord`, `Serialize` or `Deserialize`: it is compared,
-  hashed, copied or sent by its fields, which are what it is. An enum is always one; a trait is read like a TypeScript
-  interface.
+- A struct or a union is a data shape when no inherent `impl` gives it a method that takes `self`, or when it derives
+  `Copy`: it is copied by its fields, which are what it is. Deriving `PartialEq`, `Eq`, `Hash`, `Ord`, `Serialize` or
+  `Deserialize` says nothing of the kind — a type with behaviour derives them too. An enum is always one; a trait is
+  read like a TypeScript interface.
 - Methods attach to their type from every `impl`, in any file of the crate.
 - Filling in a value the function holds is building it: a local it owns, or a value kept in a field of `self`
   (`self.size.width = …` changes the type's own state, not the size's).
-- Code under `#[cfg(test)]`, integration tests, benches, examples and build scripts are left out.
+- **A value the function owns is its own**, for any type: a `let` bound from a struct literal, a call or a clone
+  (`let mut copy = dial.clone(); copy.level = 3`), and a parameter taken by value (`mut fresh: Dial`). Writing its
+  fields changes no one else's state. A write through `&mut` still counts, from another crate too.
+- Code under `#[cfg(test)]`, the crate's `tests/`, benches, examples and build scripts are left out. A module named
+  `tests` inside `src/` (`src/tests/mod.rs` without `#[cfg(test)]`) is the crate's own code and counts.
 
 ## Go
 
@@ -77,13 +100,22 @@ A module's state is changed, or an object's internals are read, from other modul
 - Building a value is local: writing the fields of a variable the function declares, or of a parameter or receiver
   passed by value (a copy), down through struct fields and arrays but not through a pointer, slice or map. Writing
   through a pointer parameter still counts.
+- **A struct the function builds is its own**, for any struct: a local whose every assignment is a composite literal
+  (`&engine.Options{}`, `engine.Options{}`), `new(T)` or a zero-value `var`, then field by field. A pointer it got from
+  elsewhere (`current := engine.Current()`) is not built, and writing through it counts.
+- A type that implements `error` is read like an error class: reading its fields (`err.RPM`) is what the error is
+  returned to tell. Writes still count.
 - The fields of a struct type declared inside a function are not items.
 
 ## Python
 
 - A field is an attribute assigned through `self` in a method (`self.speed = 0`) or annotated in the class body; a
   `@property` is an accessor. `_name` is private and `__name` is `#private`, so a class that has either has behaviour.
-  Python has no `protected`: a subclass in another module that reads or writes an inherited public field counts.
+- **A subclass is inside**: a subclass in another module that reads or writes a field its base class declares uses its
+  own state, as Kotlin's `protected` allows.
+- **A module-level `_name` is the package's own.** Using it from a module of the same package — its folder and the
+  folders below — is fine; using it from another package is a finding (`_registry of demo/engine is used by
+  report/summary, outside demo`): give the package a public name for what the other one needs.
 - A data shape is also a `@dataclass` (and attrs' `@define`, `@frozen`, `@attr.s`), a `NamedTuple`, a `TypedDict`, an
   `Enum`, a pydantic `BaseModel` or `BaseSettings`, a msgspec `Struct` and an SQLAlchemy or SQLModel table; a `Protocol`
   is read like a TypeScript interface, and an `ABC` whose methods are all `@abstractmethod` like a fully abstract class.
@@ -103,14 +135,19 @@ it means changing them all.
 ## The message
 
 ```text
-error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
+error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
   --> src/queue/ring.ts:2:3
-   = note: show reads it at src/report.ts:4:16
+   = note: drain reads it at src/sched/policy.ts:4:23
    = note: drain writes it at src/sched/policy.ts:5:9
+   = note: also read by src/report
    = note: still kept inside: #size, limit
    = help: give src/queue/ring an operation that makes the change, and keep items inside
-   = key: field-leak:src/queue/ring.ts#RunQueue.items
+   = key: field-leak:src/queue/ring.ts#RunQueue<-src/sched/policy
 ```
+
+When the module reaches several fields of the type, the message counts them (`2 fields of Engine are changed by
+control, outside engine: 2 places`) and a note lists them; each place names the field. The key is the type and the
+module, so it survives adding or removing a field from the list; the metric is the number of places.
 
 ## How to fix
 

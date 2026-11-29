@@ -25,18 +25,18 @@ of hiding the symptom.
 |---|---|
 | [`module-cycle`](docs/rules/module-cycle.md) | Modules that import each other in a circle. Type-only imports do not count; a circle closed only by lazy imports is a warning. |
 | [`tangle`](docs/rules/tangle.md) | Items in a parent module and a child module that use each other, even with no import cycle. |
-| [`field-leak`](docs/rules/field-leak.md) | A field written outside the module that owns it, or an object's field read across several modules. |
+| [`field-leak`](docs/rules/field-leak.md) | A field written outside the module that owns it, or an object's field read across several modules: one finding per type and module that reaches in. |
 | [`shallow-module`](docs/rules/shallow-module.md) | A caller that uses more of a module's exports than it can keep in mind, while the module hides less than that. |
 
 ```text
-error[field-leak]: RunQueue.items is changed and read outside src/queue/ring: 3 places in 2 modules
+error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
   --> src/queue/ring.ts:2:3
-   = note: show reads it at src/report.ts:4:16
    = note: drain reads it at src/sched/policy.ts:4:23
    = note: drain writes it at src/sched/policy.ts:5:9
+   = note: also read by src/report
    = note: still kept inside: #size, limit
    = help: give src/queue/ring an operation that makes the change, and keep items inside
-   = key: field-leak:src/queue/ring.ts#RunQueue.items
+   = key: field-leak:src/queue/ring.ts#RunQueue<-src/sched/policy
 ```
 
 ## Built for real TypeScript projects
@@ -85,7 +85,7 @@ npx shallowlint --shrink            # drop keys that no longer fire and lower im
 npx shallowlint --base origin/main  # compare with a git revision instead: did this branch make it worse?
 ```
 
-Each finding has a key without line numbers (`field-leak:src/queue/ring.ts#RunQueue.items`) and a metric (places,
+Each finding has a key without line numbers (`field-leak:src/queue/ring.ts#RunQueue<-src/sched/policy`) and a metric (places,
 modules, exports): moving code around keeps the key, and adding one more place that reaches into the field makes it
 worse. With a baseline the text output lists only the new and worse findings (`--all` lists every one) and the keys
 that no longer fire. `--base` checks the revision out into a temporary git worktree under `.git/shallowlint/`, links
@@ -156,7 +156,8 @@ npm install --save-dev shallowlint @veksa/shallowlint-kotlin   # the same versio
   `SHALLOWLINT_KOTLIN_JAR` points at a jar instead of the package.
 - Without the frontend, Kotlin is skipped with one warning; `shallowlint model` lists the Kotlin projects with
   `"language": "kotlin"` in `--json`.
-- How the rules read Kotlin — `internal`, data classes, nested classes, `init` — is in each rule's docs
+- How the rules read Kotlin — `internal`, data classes, `val` reads, constructor injection, Expo `Prop` closures,
+  nested classes, `init` — is in each rule's docs
   (`shallowlint explain <rule>`).
 
 ## Swift
@@ -178,7 +179,8 @@ npm install --save-dev shallowlint @veksa/shallowlint-swift   # the same version
   Apple's frameworks and other packages are left out.
 - `SHALLOWLINT_SWIFT` points at a binary instead of the package. Without the frontend, Swift is skipped with one
   warning; `shallowlint model --json` lists the Swift projects with `"language": "swift"`.
-- How the rules read Swift — structs and enums, `internal`, `@Observable` and `@Published`, lazy globals — is in each
+- How the rules read Swift — structs and enums, `internal`, `@Observable` and `@Published`, Expo `Prop` closures, lazy
+  globals — is in each
   rule's docs (`shallowlint explain <rule>`).
 
 ## Rust
@@ -203,7 +205,8 @@ npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version 
   model's diagnostics count the macro calls it skipped and name each `include!` of build output.
 - `SHALLOWLINT_RUST` points at a binary instead of the package. Without the frontend, Rust is skipped with one
   warning; `shallowlint model --json` lists the Rust projects with `"language": "rust"`.
-- How the rules read Rust — `pub(crate)`, value structs, `impl` blocks in other files, why every cycle is lazy — is in
+- How the rules read Rust — `pub(crate)`, value structs, owned values, `impl` blocks in other files, why every cycle
+  is lazy — is in
   each rule's docs (`shallowlint explain <rule>`).
 
 ## Go
@@ -231,7 +234,8 @@ library's parser and type checker (`go/parser`, `go/types`).
   first one is what the struct extends. A capitalized name is exported. Constants are read-only variables; `init`
   and type parameters are not items.
 - **Speed**: about 0.7 s and 240 MB for this repository; 0.5 s to read the 540 Go files of typescript-go.
-- How the rules read Go is in each rule's docs (`shallowlint explain <rule>`).
+- How the rules read Go — structs a function builds, `error` types, why every cycle is an error — is in each rule's
+  docs (`shallowlint explain <rule>`).
 
 ## Python
 
@@ -249,14 +253,15 @@ shallowlint checks Python too, with nothing more to install: its Python frontend
 - **Imports** resolve from the script's own folder, the folder above its top package, the project's folder and its
   `src`, and the folders above the file — the places code is run from. Relative, star (honouring `__all__`) and
   `TYPE_CHECKING` imports are read; an import inside a function is lazy.
-- `_name` is not exported (inside a class, private), `__name` is mangled (`#private`), and a literal `__all__` names
+- `_name` is not exported and private (in a class and at module level), `__name` is mangled (`#private`), and a literal `__all__` names
   the exports. A dataclass, `NamedTuple`, `TypedDict`, `Enum` or pydantic model is a data shape, a `Protocol` an
   interface, and a `@property` an accessor.
 - **Left out:** tests (`test`, `tests` and `testing` folders, `test_*.py`, `*_test.py`, `conftest.py`), migrations,
   virtual environments, build output, notebooks, and generated files (`*_pb2.py`, Alembic versions, a `generated`
   folder, a header comment such as `# Code generated … DO NOT EDIT`, the config's `generated` globs,
   `linguist-generated`).
-- How the rules read Python — no `protected`, `self` fields, lazy imports, `TYPE_CHECKING` — is in each rule's docs
+- How the rules read Python — subclasses inside, module-level `_name` kept to its package, `self` fields, lazy
+  imports, `__init__.py` on the import path, `TYPE_CHECKING` — is in each rule's docs
   (`shallowlint explain <rule>`).
 
 ## For agents

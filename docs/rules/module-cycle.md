@@ -17,15 +17,16 @@ Two or more modules import each other at load time.
 Kotlin has no load-time imports: a module is a `.kt` file, and an edge is a reference from one file to a declaration
 in another — a value edge when anything but a type is used, lazy when every use runs only later: inside a
 function, a constructor, an `init` block or a member property's initializer. Only top-level and `object`
-initializers run at load time. A type that only arrives as a constructor parameter, as injected services do, gives a
-type edge, which does not count.
+initializers run at load time. **A constructor parameter's type is a value edge, used at once**: a class cannot be
+built without what it is given, so two classes that take each other in their constructors (injected services) form a
+cycle that is an **error**, even if each uses the other only in its methods.
 
 ## Swift
 
 Swift has no imports between the files of a target: a module is a `.swift` file, and an edge is a reference from one
 file to a declaration in another, as in Kotlin. Swift initializes globals and static properties lazily, on first use,
 so every edge is lazy — only the top-level code of a `main.swift` runs at load time — and a Swift cycle is a
-**warning**. A type used only as a type gives a type edge, which does not count.
+**warning**, between the files of one target too. A type used only as a type gives a type edge, which does not count.
 
 ## Rust
 
@@ -34,15 +35,14 @@ one file to an item in another, `use` or not. Rust runs no code when a module lo
 compiler and a `static` is initialized before `main` without code of the crate — so every edge is lazy and a Rust
 cycle is a **warning**. A type used only as a type, in a signature or a field, gives a type edge, which does not
 count. Most Rust cycles run between a crate root and its children: the root calls into a child, and the child uses
-the root's types and helpers through `crate::` or `super::`.
+the root's types and helpers through `crate::` or `super::`; they stay warnings too.
 
 ## Go
 
 A module is a package and an edge is an import. The go command refuses an import cycle between packages, so this
-fires only on code that does not build yet. A cycle is lazy when every name it uses from the other package is used
-inside a function body; a package-level variable built from one is a load-time use, and a name used only as a type
-does not count. File by file, cycles
-inside a package would be common and harmless: they are not reported.
+fires only on code that does not build yet — and **every Go cycle is an error**, however late the names are used: no
+edge is lazy. A name used only as a type does not count. File by file, cycles inside a package would be common and
+harmless: they are not reported.
 
 ## Python
 
@@ -50,8 +50,9 @@ A module is a `.py` file; a package is its folder, through `__init__.py` when it
 at module level runs when the module loads: a value edge. One inside a function runs only when the function is called,
 so it is lazy, as is a module-level import whose names are used only inside functions; a cycle closed only by them is a
 **warning** — the usual way Python code breaks a cycle, which still leaves the modules depending on each other.
-Imports under `if TYPE_CHECKING:` are type edges and do not count. `import a.b.c` gives one edge, to the deepest module
-of the repository it names.
+Imports under `if TYPE_CHECKING:` are type edges and do not count. `import a.b.c` gives an edge to the deepest module
+of the repository it names, and one to each package on the way whose `__init__.py` holds code (`a`, `a.b`): Python runs
+them first. An empty `__init__.py`, or one with only a docstring, gives none.
 
 ## Why
 
