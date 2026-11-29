@@ -13,7 +13,7 @@ import (
 )
 
 // The cases of the frontends are the golden models of test/fixtures/<language>/<rule>/{fires,clean}, which
-// each frontend's own tests keep in step with its output (kotlin/src/test, swift/Tests, internal/frontend for Go).
+// each frontend's own tests keep in step with its output (kotlin/src/test, swift/Tests, internal/frontend for Go and Python).
 func frontendFindings(t *testing.T, d frontend.Descriptor, rule rules.RuleID, side string) []rules.Finding {
 	t.Helper()
 	file := filepath.Join("..", "..", "test", "fixtures", d.Language, string(rule), side+".golden.json")

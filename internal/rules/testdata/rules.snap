@@ -327,3 +327,64 @@ exports[`go module-cycle > fires where it should, with a stable message 1`] = `
 shallowlint: 1 error, 0 warnings
 "
 `;
+
+exports[`python field-leak > fires where it should, with a stable message 1`] = `
+"error[field-leak]: Engine._load is changed outside demo/engine: 1 place in 1 module
+  --> demo/engine.py:4:14
+   = note: steer writes it at demo/control.py:7:12
+   = note: still kept inside: __ticks
+   = help: give demo/engine an operation that makes the change, and keep _load inside
+   = key: field-leak:demo/engine.py#Engine._load
+
+error[field-leak]: Engine.Gauge.level is changed outside demo/engine: 1 place in 1 module
+  --> demo/engine.py:14:18
+   = note: steer writes it at demo/control.py:8:11
+   = help: give demo/engine an operation that makes the change, and keep level inside
+   = key: field-leak:demo/engine.py#Engine.Gauge.level
+
+error[field-leak]: Engine.speed is changed outside demo/engine: 1 place in 1 module
+  --> demo/engine.py:3:14
+   = note: steer writes it at demo/control.py:6:12
+   = note: still kept inside: __ticks
+   = help: give demo/engine an operation that makes the change, and keep speed inside
+   = key: field-leak:demo/engine.py#Engine.speed
+
+error[field-leak]: Meter.value is changed outside demo/engine: 1 place in 1 module
+  --> demo/engine.py:25:14
+   = note: steer writes it at demo/control.py:11:11
+   = help: give demo/engine an operation that makes the change, and keep value inside
+   = key: field-leak:demo/engine.py#Meter.value
+
+error[field-leak]: Plan.steps is changed outside demo/plan: 1 place in 1 module
+  --> demo/plan/plan.py:6:5
+   = note: steer writes it at demo/control.py:9:10
+   = help: give demo/plan an operation that makes the change, and keep steps inside
+   = key: field-leak:demo/plan/plan.py#Plan.steps
+
+shallowlint: 5 errors, 0 warnings
+"
+`;
+
+exports[`python shallow-module > fires where it should, with a stable message 1`] = `
+"error[shallow-module]: demo/app uses 8 exports of demo/tools, which hides 0
+  --> demo/tools.py:1:5
+   = note: uses: close, format, load, lock, open, parse, save, unlock
+   = note: hides nothing
+   = help: find the two or three operations demo/app really needs and let demo/tools do the rest
+   = key: shallow-module:demo/tools<-demo/app
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`python module-cycle > fires where it should, with a stable message 1`] = `
+"error[module-cycle]: 2 modules import each other: demo/alpha, demo/beta
+  --> demo/beta.py:1:1
+   = note: demo/alpha -> demo/beta at demo/alpha.py:1 uses Beta
+   = note: demo/beta -> demo/alpha at demo/beta.py:1 uses ALPHA_DEFAULT
+   = help: cut demo/beta -> demo/alpha: 2 references
+   = key: module-cycle:demo/alpha+demo/beta
+
+shallowlint: 1 error, 0 warnings
+"
+`;

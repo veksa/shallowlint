@@ -1,6 +1,6 @@
 // Package frontend runs external frontends: programs that read the code of one language and print its part of the
-// model. shallowlint reads TypeScript itself; other languages come from a frontend shipped as a package of its own,
-// found next to shallowlint, and skipped with one diagnostic when it is not installed.
+// model. shallowlint reads TypeScript, Go and Python itself; other languages come from a frontend shipped as a
+// package of its own, found next to shallowlint, and skipped with one diagnostic when it is not installed.
 //
 // The protocol, version 1:
 //
@@ -83,6 +83,8 @@ type Descriptor struct {
 	// Read reads the projects inside shallowlint itself, for a language it reads with no frontend to install; nil
 	// for a frontend that runs as a program.
 	Read func(options Options, projects []Project) (*Output, error)
+	// Loose: source files no marker owns form one more project, at the root, named after its files (`*.py`).
+	Loose string
 }
 
 // Kotlin is the frontend of Kotlin, @veksa/shallowlint-kotlin.
@@ -122,6 +124,22 @@ var Swift = Descriptor{
 	Requirement: "macOS",
 }
 
+// Python is read by shallowlint itself (internal/python): a project is a folder with a packaging file, and the
+// scripts no packaging file owns are one project at the root.
+var Python = Descriptor{
+	Language: "python",
+	Noun:     "Python project",
+	Markers:  []string{"pyproject.toml", "setup.py", "setup.cfg", "Pipfile"},
+	Sources:  []string{".py"},
+	Inputs:   []string{".py"},
+	Skip: []string{"__pycache__", ".venv", "venv", "site-packages", ".tox", ".nox", ".mypy_cache",
+		".pytest_cache", "build", "dist", "node_modules", ".eggs", "migrations"},
+	// Test folders, pytest's test files, and its conftest.py.
+	Tests: regexp.MustCompile(`(?:^|/)(?:tests?|testing)/|(?:^|/)test_[^/]*\.py$|_test\.py$|(?:^|/)conftest\.py$`),
+	Loose: "*.py",
+	Read:  readPython,
+}
+
 // Rust is the frontend of Rust, @veksa/shallowlint-rust: a native binary for each platform Rust is built on.
 var Rust = Descriptor{
 	Language: "rust",
@@ -154,43 +172,53 @@ var Go = Descriptor{
 }
 
 // All are the frontends shallowlint knows, in the order they run.
-var All = []Descriptor{Kotlin, Swift, Rust, Go}
+var All = []Descriptor{Kotlin, Swift, Rust, Go, Python}
 
-// Project is a folder the frontend reads, and the source files it owns.
+// Project is a folder the frontend reads, and the source files it owns; Config is the marker that makes it one.
 type Project struct {
-	Dir   string
-	Files []string
+	Dir    string
+	Config string
+	Files  []string
 }
 
 // Projects finds the descriptor's projects among the repository's files: marker folders that own a source file.
 func Projects(d Descriptor, files []string, excluded func(string) bool) []Project {
-	markers := map[string]bool{}
+	markers := map[string]string{}
 	isMarker := map[string]bool{}
 	for _, file := range files {
 		if folder, ok := markerDir(d, file); ok && !excluded(file) && !skipped(d, folder+"/") {
-			markers[folder] = true
+			if _, seen := markers[folder]; !seen {
+				markers[folder] = file
+			}
 			isMarker[file] = true
 		}
 	}
 	owned := map[string][]string{}
+	var loose []string
 	for _, file := range files {
 		if !slices.Contains(d.Sources, path.Ext(file)) || isMarker[file] || excluded(file) || skipped(d, file) ||
 			(d.Tests != nil && d.Tests.MatchString(file)) {
 			continue
 		}
 		for folder := dir(file); ; folder = parent(folder) {
-			if markers[folder] {
+			if _, ok := markers[folder]; ok {
 				owned[folder] = append(owned[folder], file)
 				break
 			}
 			if folder == "" {
+				if d.Loose != "" {
+					loose = append(loose, file)
+				}
 				break
 			}
 		}
 	}
-	projects := make([]Project, 0, len(owned))
+	projects := make([]Project, 0, len(owned)+1)
 	for folder, sources := range owned {
-		projects = append(projects, Project{Dir: folder, Files: sources})
+		projects = append(projects, Project{Dir: folder, Config: markers[folder], Files: sources})
+	}
+	if len(loose) > 0 {
+		projects = append(projects, Project{Dir: "", Config: d.Loose, Files: loose})
 	}
 	slices.SortFunc(projects, func(a, b Project) int { return strings.Compare(a.Dir, b.Dir) })
 	return projects

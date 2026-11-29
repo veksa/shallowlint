@@ -24,9 +24,9 @@ func TestProjectsAreMarkerFoldersThatOwnSources(t *testing.T) {
 	excluded := func(file string) bool { return strings.HasPrefix(file, "vendor/") }
 	got := Projects(Kotlin, files, excluded)
 	want := []Project{
-		{Dir: "", Files: []string{"scripts/Tool.kt"}},
-		{Dir: "app", Files: []string{"app/src/main/kotlin/demo/App.kt"}},
-		{Dir: "lib", Files: []string{"lib/src/main/kotlin/demo/Lib.kt"}},
+		{Dir: "", Config: "settings.gradle.kts", Files: []string{"scripts/Tool.kt"}},
+		{Dir: "app", Config: "app/build.gradle.kts", Files: []string{"app/src/main/kotlin/demo/App.kt"}},
+		{Dir: "lib", Config: "lib/build.gradle", Files: []string{"lib/src/main/kotlin/demo/Lib.kt"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
@@ -45,9 +45,9 @@ func TestSwiftProjectsComeFromPackagesXcodeProjectsAndPodspecs(t *testing.T) {
 	}
 	got := Projects(Swift, files, func(string) bool { return false })
 	want := []Project{
-		{Dir: "", Files: []string{"Sources/Core/Core.swift"}},
-		{Dir: "apps/demo", Files: []string{"apps/demo/Demo/App.swift"}},
-		{Dir: "pods/kit", Files: []string{"pods/kit/ios/Kit.swift"}},
+		{Dir: "", Config: "Package.swift", Files: []string{"Sources/Core/Core.swift"}},
+		{Dir: "apps/demo", Config: "apps/demo/Demo.xcodeproj/project.pbxproj", Files: []string{"apps/demo/Demo/App.swift"}},
+		{Dir: "pods/kit", Config: "pods/kit/Kit.podspec", Files: []string{"pods/kit/ios/Kit.swift"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
@@ -63,8 +63,8 @@ func TestRustProjectsAreCargoPackagesWithoutTestsBenchesExamplesOrBuildScripts(t
 	}
 	got := Projects(Rust, files, func(string) bool { return false })
 	want := []Project{
-		{Dir: "", Files: []string{"src/main.rs"}},
-		{Dir: "crates/core", Files: []string{"crates/core/src/lib.rs", "crates/core/src/model/mod.rs"}},
+		{Dir: "", Config: "Cargo.toml", Files: []string{"src/main.rs"}},
+		{Dir: "crates/core", Config: "crates/core/Cargo.toml", Files: []string{"crates/core/src/lib.rs", "crates/core/src/model/mod.rs"}},
 	}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v\nwant %+v", got, want)
