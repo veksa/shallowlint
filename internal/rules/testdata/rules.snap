@@ -724,7 +724,15 @@ shallowlint: 1 error, 0 warnings
 `;
 
 exports[`dead-export > fires where it should, with a stable message 1`] = `
-"warning[dead-export]: shout is exported but never used
+"warning[dead-export]: ping is used only by dead code: pong
+  --> src/ring/ping.ts:4:17
+   = note: nothing else in src/ring/ping.ts is used: the file can go
+   = note: only it keeps 1 more dead export: pong (src/ring/pong.ts) — they go with it
+   = help: nothing alive reaches the code that uses it: delete them together
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:src/ring/ping.ts#ping
+
+warning[dead-export]: shout is exported but never used
   --> src/text/greet.ts:6:17
    = help: delete it
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
@@ -732,14 +740,23 @@ exports[`dead-export > fires where it should, with a stable message 1`] = `
 
 warning[dead-export]: nothing in src/text/legacy.ts is used: its 2 exports are dead (oldGreet, oldShout)
   --> src/text/legacy.ts:2:17
-   = note: oldShout is used only by dead code: oldGreet
    = help: delete the file
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:src/text/legacy.ts
 
+warning[dead-export]: oldLayout is exported but never used
+  --> src/ui/oldLayout.ts:3:14
+   = note: nothing else in src/ui/oldLayout.ts is used: the file can go
+   = note: with other dead code it keeps 1 more export: spacing (src/ui/theme.ts)
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:src/ui/oldLayout.ts#oldLayout
+
 warning[dead-export]: oldTheme is exported but never used
   --> src/ui/oldTheme.ts:3:14
    = note: nothing else in src/ui/oldTheme.ts is used: the file can go
+   = note: only it keeps 1 more dead export: palette (src/ui/theme.ts) — they go with it
+   = note: with other dead code it keeps 1 more export: spacing (src/ui/theme.ts)
    = help: delete it
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:src/ui/oldTheme.ts#oldTheme
@@ -750,12 +767,6 @@ warning[dead-export]: debugRender is used only by tests
    = help: a test does not keep code alive: delete it with its tests, or put it to use
    = key: dead-export:src/ui/render.ts#debugRender
 
-warning[dead-export]: palette is used only by dead code: oldTheme
-  --> src/ui/theme.ts:4:14
-   = help: nothing alive reaches the code that uses it: delete them together
-   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
-   = key: dead-export:src/ui/theme.ts#palette
-
-shallowlint: 0 errors, 5 warnings
+shallowlint: 0 errors, 6 warnings
 "
 `;

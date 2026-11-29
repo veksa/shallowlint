@@ -30,7 +30,7 @@ of hiding the symptom.
 | [`shallow-module`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shallow-module.md) | A caller that uses more of a module's exports than it can keep in mind, while the module hides less than that. |
 | [`shared-mutable-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shared-mutable-state.md) | A global (top-level variable or static member) changed at runtime and touched from more than one module. An error when another module writes it, a warning when only its own module does. |
 | [`layers`](https://github.com/veksa/shallowlint/blob/main/docs/rules/layers.md) | A use of a layer above, with the layers set in the config (off until they are). Uses count with or without an import line. |
-| [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, used only by tests, or used only by dead code. One finding for a file when all of it is dead. A warning. |
+| [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, or used only by tests. Dead code that only other dead code uses is listed on the root that keeps it. One finding for a file when all of it is dead. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places

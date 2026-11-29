@@ -454,15 +454,33 @@ func (d *liveness) markSurface(module string, seen map[string]bool) {
 // deadItem is a dead candidate and why it is dead.
 type deadItem struct {
 	item *model.Item
-	// tests are the test files that use it; dead the dead items and modules whose code uses it.
+	// tests are the test files that use it; dead the dead code outside every reported unit that uses it.
 	tests []string
 	dead  []string
+	unit  *deadUnit
+}
+
+// deadUnit is one thing to delete: a dead item in a file that keeps other, live items, or a whole dead file. Dead
+// code reached only through other units is not a unit of its own finding: it goes with the root unit that alone
+// keeps it, and is deleted with it.
+type deadUnit struct {
+	key   string
+	file  string
+	items []*deadItem
+	// whole: every item of the file is dead and the file is no entry: the file goes as one.
+	whole bool
+	// users are the units whose code uses this one.
+	users map[*deadUnit]bool
+	// kept are the units this root keeps alone; shared those it keeps with other roots; ring the units that use
+	// only each other with it, the root included.
+	kept, shared, ring []*deadUnit
+	// whoUses names, by user unit, the code there that uses this unit's items, by item key.
+	whoUses map[*deadUnit]map[string]*orderedSet
 }
 
 func (d *liveness) findings() []Finding {
 	f := d.f
 	var dead []*deadItem
-	byFile := map[string][]*deadItem{}
 	aliveFile := map[string]bool{}
 	for _, item := range d.tops {
 		if d.alive[item.Key] {
@@ -470,6 +488,7 @@ func (d *liveness) findings() []Finding {
 		}
 	}
 	index := map[string]*deadItem{}
+	byFile := map[string][]*deadItem{}
 	for _, item := range d.tops {
 		// An extension of a type outside the repository is not a thing of its own to delete: its members are.
 		if d.alive[item.Key] || !item.Exported || f.isTest(item.File) || f.isTestHelper(item.Module) || item.Name == "" ||
@@ -479,17 +498,56 @@ func (d *liveness) findings() []Finding {
 		entry := &deadItem{item: item}
 		dead = append(dead, entry)
 		index[item.Key] = entry
+		byFile[item.File] = append(byFile[item.File], entry)
 	}
 	if len(dead) == 0 {
 		return nil
 	}
+
+	// Units: a wholly dead file is one, a dead item in a file with live items another.
+	var units []*deadUnit
+	fileUnit := map[string]*deadUnit{}
+	for _, entry := range dead {
+		file := entry.item.File
+		if !aliveFile[file] && !d.entryFiles[file] {
+			unit := fileUnit[file]
+			if unit == nil {
+				unit = &deadUnit{key: "dead-export:" + file, file: file, whole: true, users: map[*deadUnit]bool{}}
+				fileUnit[file] = unit
+				units = append(units, unit)
+			}
+			unit.items = append(unit.items, entry)
+			entry.unit = unit
+			continue
+		}
+		unit := &deadUnit{key: fmt.Sprintf("dead-export:%s#%s", file, entry.item.Name), file: file,
+			items: []*deadItem{entry}, users: map[*deadUnit]bool{}}
+		units = append(units, unit)
+		entry.unit = unit
+	}
+	// A wholly dead file that holds one item reads as that item, with a note that the file can go.
+	for _, unit := range units {
+		if unit.whole && len(unit.items) == 1 {
+			unit.key = fmt.Sprintf("dead-export:%s#%s", unit.file, unit.items[0].item.Name)
+		}
+	}
+
+	// Who uses each dead item: tests, other units, or dead code that belongs to no unit (a private function of a
+	// file that keeps live items, module code of a file nothing loads).
 	tests := map[string]*orderedSet{}
-	users := map[string]*orderedSet{}
+	orphans := map[string]*orderedSet{}
+	add := func(sets map[string]*orderedSet, key, value string) {
+		if sets[key] == nil {
+			sets[key] = newOrderedSet()
+		}
+		sets[key].add(value)
+	}
 	for _, reference := range d.c.model.ReferenceList() {
 		top := f.topOf(reference.Target)
 		if top == nil || index[top.Key] == nil {
 			continue
 		}
+		target := index[top.Key]
 		var from *model.Item
 		if reference.From != nil {
 			from = f.topOf(*reference.From)
@@ -498,46 +556,245 @@ func (d *liveness) findings() []Finding {
 			continue
 		}
 		if reference.Test || f.isTest(reference.File) || f.isTestHelper(reference.Module) {
-			if tests[top.Key] == nil {
-				tests[top.Key] = newOrderedSet()
-			}
-			tests[top.Key].add(reference.File)
+			add(tests, top.Key, reference.File)
+			continue
+		}
+		var user *deadUnit
+		switch {
+		case from != nil && index[from.Key] != nil:
+			user = index[from.Key].unit
+		default:
+			user = fileUnit[reference.File]
+		}
+		if user == target.unit {
 			continue
 		}
 		who := "module code of " + Show(reference.Module)
 		if from != nil {
 			who = qualifiedName(from, f.items)
 		}
-		if users[top.Key] == nil {
-			users[top.Key] = newOrderedSet()
+		if user != nil {
+			target.unit.users[user] = true
+			if target.unit.whoUses == nil {
+				target.unit.whoUses = map[*deadUnit]map[string]*orderedSet{}
+			}
+			if target.unit.whoUses[user] == nil {
+				target.unit.whoUses[user] = map[string]*orderedSet{}
+			}
+			add(target.unit.whoUses[user], top.Key, who)
+			continue
 		}
-		users[top.Key].add(who)
+		add(orphans, top.Key, who)
 	}
 	for _, entry := range dead {
 		if set := tests[entry.item.Key]; set != nil {
 			entry.tests = set.list
 		}
-		if set := users[entry.item.Key]; set != nil {
+		if set := orphans[entry.item.Key]; set != nil {
 			entry.dead = set.list
 		}
-		byFile[entry.item.File] = append(byFile[entry.item.File], entry)
+	}
+
+	roots := deadRoots(units)
+	// In a ring of dead code that uses only itself, the root is used — by the rest of the ring.
+	for _, unit := range roots {
+		for _, other := range unit.ring {
+			for _, entry := range unit.items {
+				if set := unit.whoUses[other][entry.item.Key]; set != nil && other != unit {
+					for _, who := range set.list {
+						if !slices.Contains(entry.dead, who) {
+							entry.dead = append(entry.dead, who)
+						}
+					}
+				}
+			}
+		}
 	}
 	var findings []Finding
-	done := map[string]bool{}
-	for _, entry := range dead {
-		file := entry.item.File
-		group := byFile[file]
-		if len(group) >= 2 && !aliveFile[file] && !d.entryFiles[file] {
-			if !done[file] {
-				done[file] = true
-				findings = append(findings, deadFileFinding(file, group))
-			}
-			continue
+	for _, unit := range roots {
+		var finding Finding
+		if unit.whole && len(unit.items) >= 2 {
+			finding = deadFileFinding(unit.file, unit.items)
+		} else {
+			finding = deadItemFinding(unit.items[0], unit.whole)
 		}
-		findings = append(findings, deadItemFinding(entry, !aliveFile[file] && len(group) == 1))
+		finding.Key = unit.key
+		addKept(&finding, unit)
+		findings = append(findings, finding)
 	}
 	slices.SortStableFunc(findings, func(a, b Finding) int { return textorder.Compare(a.Key, b.Key) })
 	return findings
+}
+
+// deadRoots are the units no other unit uses — the dead code to delete first. A ring of units that use only each
+// other is one root, at its first unit. Every other unit goes with the roots that reach it: kept by one, it is
+// deleted with that root; reached by several, it is listed under each as shared.
+func deadRoots(units []*deadUnit) []*deadUnit {
+	order := map[*deadUnit]int{}
+	for i, unit := range units {
+		order[unit] = i
+	}
+	sorted := func(set map[*deadUnit]bool) []*deadUnit {
+		list := make([]*deadUnit, 0, len(set))
+		for unit := range set {
+			list = append(list, unit)
+		}
+		slices.SortFunc(list, func(a, b *deadUnit) int { return order[a] - order[b] })
+		return list
+	}
+	// uses: the units a unit's code uses, the reverse of users.
+	uses := map[*deadUnit][]*deadUnit{}
+	for _, unit := range units {
+		for _, user := range sorted(unit.users) {
+			uses[user] = append(uses[user], unit)
+		}
+	}
+	// Rings: strongly connected components over uses (Tarjan), so a ring of dead code nobody else uses is a root.
+	component := map[*deadUnit]int{}
+	var members [][]*deadUnit
+	indexOf := map[*deadUnit]int{}
+	low := map[*deadUnit]int{}
+	onStack := map[*deadUnit]bool{}
+	var stack []*deadUnit
+	next := 0
+	var connect func(unit *deadUnit)
+	connect = func(unit *deadUnit) {
+		indexOf[unit], low[unit] = next, next
+		next++
+		stack = append(stack, unit)
+		onStack[unit] = true
+		for _, used := range uses[unit] {
+			if _, seen := indexOf[used]; !seen {
+				connect(used)
+				low[unit] = min(low[unit], low[used])
+			} else if onStack[used] {
+				low[unit] = min(low[unit], indexOf[used])
+			}
+		}
+		if low[unit] == indexOf[unit] {
+			var ring []*deadUnit
+			for {
+				top := stack[len(stack)-1]
+				stack = stack[:len(stack)-1]
+				onStack[top] = false
+				component[top] = len(members)
+				ring = append(ring, top)
+				if top == unit {
+					break
+				}
+			}
+			slices.SortFunc(ring, func(a, b *deadUnit) int { return order[a] - order[b] })
+			members = append(members, ring)
+		}
+	}
+	for _, unit := range units {
+		if _, seen := indexOf[unit]; !seen {
+			connect(unit)
+		}
+	}
+	// A root component: no unit outside it uses any unit in it.
+	isRoot := make([]bool, len(members))
+	for i, ring := range members {
+		isRoot[i] = true
+		for _, unit := range ring {
+			for user := range unit.users {
+				if component[user] != i {
+					isRoot[i] = false
+				}
+			}
+		}
+	}
+	// reachedBy: for every unit, the root components whose code reaches it.
+	reachedBy := map[*deadUnit]map[int]bool{}
+	for i, ring := range members {
+		if !isRoot[i] {
+			continue
+		}
+		seen := map[*deadUnit]bool{}
+		work := append([]*deadUnit(nil), ring...)
+		for _, unit := range ring {
+			seen[unit] = true
+		}
+		for len(work) > 0 {
+			unit := work[len(work)-1]
+			work = work[:len(work)-1]
+			for _, used := range uses[unit] {
+				if seen[used] || component[used] == i {
+					continue
+				}
+				seen[used] = true
+				if reachedBy[used] == nil {
+					reachedBy[used] = map[int]bool{}
+				}
+				reachedBy[used][i] = true
+				work = append(work, used)
+			}
+		}
+	}
+	var roots []*deadUnit
+	for i, ring := range members {
+		if isRoot[i] {
+			head := ring[0]
+			head.kept = append(head.kept, ring[1:]...)
+			head.ring = ring
+			roots = append(roots, head)
+		}
+	}
+	for _, unit := range units {
+		by := reachedBy[unit]
+		if len(by) == 0 {
+			continue
+		}
+		for i := range by {
+			head := members[i][0]
+			if len(by) == 1 {
+				head.kept = append(head.kept, unit)
+			} else {
+				head.shared = append(head.shared, unit)
+			}
+		}
+	}
+	slices.SortFunc(roots, func(a, b *deadUnit) int { return order[a] - order[b] })
+	return roots
+}
+
+// addKept notes on a root's finding the dead code that goes with it, before its help.
+func addKept(finding *Finding, unit *deadUnit) {
+	var added []Note
+	defer func() {
+		at := len(finding.Notes)
+		for i, existing := range finding.Notes {
+			if existing.Kind == "help" {
+				at = i
+				break
+			}
+		}
+		finding.Notes = slices.Concat(finding.Notes[:at:at], added, finding.Notes[at:])
+	}()
+	names := func(list []*deadUnit) ([]string, int) {
+		var out []string
+		count := 0
+		for _, kept := range list {
+			count += len(kept.items)
+			if kept.whole && len(kept.items) >= 2 {
+				out = append(out, kept.file)
+			} else {
+				out = append(out, kept.items[0].item.Name+" ("+kept.file+")")
+			}
+		}
+		return out, count
+	}
+	if len(unit.kept) > 0 {
+		list, count := names(unit.kept)
+		added = append(added, note(fmt.Sprintf("only it keeps %d more dead %s: %s — they go with it",
+			count, pluralWord(count, "export", "exports"), listed(list, 4))))
+		finding.Metric += count
+	}
+	if len(unit.shared) > 0 {
+		list, count := names(unit.shared)
+		added = append(added, note(fmt.Sprintf("with other dead code it keeps %d more %s: %s",
+			count, pluralWord(count, "export", "exports"), listed(list, 4))))
+	}
 }
 
 // class is how an item is dead: "unused", "test-only" or "dead-code".

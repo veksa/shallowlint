@@ -2,8 +2,22 @@
 
 A top-level item that nothing alive uses: no entry point reaches it.
 
-One finding per dead item, at its declaration, as a warning. When every top-level item of a file is dead, the file
-gets one finding instead, listing them.
+A warning per thing to delete: a dead item at its declaration, or a whole file when every top-level item in it is dead
+(one finding that lists them).
+
+### Roots and what they keep
+
+Dead code often hangs off other dead code. The rule reports only the **roots**: dead items and dead files that no other
+dead code uses. A ring of dead code that uses only itself counts as one root. Everything below a root is listed on the
+root's finding and gets no finding of its own:
+
+- `only it keeps 3 more dead exports: … — they go with it`: dead code that only this root reaches. Delete the root and
+  these go too. The finding's metric counts them.
+- `with other dead code it keeps 2 more exports: …`: dead code that several roots reach. It goes when the last of
+  those roots goes.
+
+So the number of findings is the number of things to delete or to declare as an entry. When a root turns out to be
+started by a framework, listing it as an entry brings back everything it keeps.
 
 ## What counts
 
@@ -13,8 +27,8 @@ one of three classes:
 - **Unused**: nothing refers to it (`shout is exported but never used`).
 - **Used only by tests**: only tests refer to it (`debugRender is used only by tests`). Tests never keep code alive:
   the test goes with the code it tests.
-- **Used only by dead code**: only other dead items refer to it (`palette is used only by dead code: oldTheme`).
-  Delete the dead users first, and this goes with them.
+- **Used only by dead code**: only other dead items refer to it. Such an item is listed on its root's finding (see
+  above). It gets its own finding (`ping is used only by dead code: pong`) only as the head of a dead ring.
 
 Only top-level items are reported: functions, classes, interfaces, types, enums, constants and variables, and
 namespaces. Members are not reported. A member keeps its type alive, and a live type keeps all its members alive.
