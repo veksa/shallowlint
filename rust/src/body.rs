@@ -40,7 +40,21 @@ pub struct RefRec {
     pub at: usize,
     pub access: Access,
     pub on_local: bool,
+    /// The access lands on a value the function holds by value: a binding it owns outright (a struct literal, a
+    /// clone, a constructor's result) or a by-value parameter. Its writes build the function's own copy.
+    pub owned: bool,
     pub handed: bool,
+}
+
+/// What the place an access lands on starts from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Root {
+    /// Another object's state, or nothing the function holds.
+    Elsewhere,
+    /// A local the function owns, or a field of `self`: its own state.
+    Local,
+    /// A value the function holds by value: its own copy.
+    Owned,
 }
 
 /// A resolved name, for measuring against an oracle: where it is and what it names.
@@ -63,6 +77,8 @@ pub struct Out {
 struct Local {
     ty: Ty,
     owned: bool,
+    /// Held by value: bound from a struct literal, a clone or a constructor, or a by-value parameter.
+    value: bool,
 }
 
 pub struct Walker<'w> {
@@ -79,6 +95,8 @@ pub struct Walker<'w> {
     local_uses: Vec<HashMap<String, Vec<DefId>>>,
     hint: Option<Vec<Ty>>,
     keyed: HashMap<(FileId, usize), DefId>,
+    /// The binding being made holds its value by value: a `let` of a literal, clone or call, a by-value parameter.
+    binding_value: bool,
 }
 
 /// Substitution of generic parameters, and what `Self` is, when lowering a type declared elsewhere.
@@ -152,6 +170,7 @@ impl<'w> Walker<'w> {
             scopes: vec![],
             local_uses: vec![],
             hint: None,
+            binding_value: false,
             keyed: w
                 .defs
                 .iter()
@@ -167,6 +186,11 @@ impl<'w> Walker<'w> {
     }
 
     fn rec(&mut self, target: DefId, at: usize, access: Access, on_local: bool, handed: bool, kind: char) {
+        let root = if on_local { Root::Local } else { Root::Elsewhere };
+        self.rec_at(target, at, access, root, handed, kind);
+    }
+
+    fn rec_at(&mut self, target: DefId, at: usize, access: Access, root: Root, handed: bool, kind: char) {
         let def = &self.w.defs[target];
         if def.kind == Kind::Mod {
             return;
@@ -180,7 +204,8 @@ impl<'w> Walker<'w> {
                 file: self.file,
                 at,
                 access,
-                on_local,
+                on_local: root != Root::Elsewhere,
+                owned: root == Root::Owned,
                 handed,
             });
         }
@@ -391,7 +416,13 @@ impl<'w> Walker<'w> {
                 }
                 FnArg::Typed(pt) => {
                     let ty = self.lower(&pt.ty, true);
-                    self.pat(&pt.pat, &ty, false);
+                    // A parameter taken by value, a type of the repository itself rather than a reference or a
+                    // shared pointer to one, is the function's own copy.
+                    let by_value =
+                        !matches!(&*pt.ty, syn::Type::Reference(_) | syn::Type::Ptr(_)) && matches!(ty, Ty::Adt(..));
+                    self.binding_value = by_value;
+                    self.pat(&pt.pat, &ty, by_value);
+                    self.binding_value = false;
                 }
             }
         }
@@ -697,7 +728,8 @@ impl<'w> Walker<'w> {
         if self.scopes.is_empty() {
             self.scopes.push(HashMap::new());
         }
-        self.scopes.last_mut().unwrap().insert(name.to_string(), Local { ty, owned });
+        let value = owned && self.binding_value;
+        self.scopes.last_mut().unwrap().insert(name.to_string(), Local { ty, owned, value });
     }
 
     fn push(&mut self) {
@@ -931,7 +963,9 @@ impl<'w> Walker<'w> {
                     Some(d) if !d.is_unknown() => d,
                     _ => ty,
                 };
+                self.binding_value = owned && l.init.as_ref().is_some_and(|init| holds_value(&init.expr));
                 self.pat(pat, &ty, owned);
+                self.binding_value = false;
                 Ty::Unknown
             }
             Stmt::Item(item) => {
@@ -1019,10 +1053,10 @@ impl<'w> Walker<'w> {
                     Member::Named(ident) => {
                         let name = ident.to_string();
                         if let Some((field, ty)) = self.field_of(&base, &name) {
-                            let on_local = matches!(acc, Access::Write | Access::Mutate) && self.owned_root(&f.base);
+                            let root = self.write_root(acc, &f.base);
                             let at = self.at(ident.span());
                             self.out.resolved_members += 1;
-                            self.rec(field, at, acc, on_local, false, 'f');
+                            self.rec_at(field, at, acc, root, false, 'f');
                             ty
                         } else {
                             if deref(&base).is_unknown() {
@@ -1037,10 +1071,9 @@ impl<'w> Walker<'w> {
                             Ty::Tuple(elems) => elems.get(i).cloned().unwrap_or(Ty::Unknown),
                             b @ Ty::Adt(..) => match self.field_of(&b, &i.to_string()) {
                                 Some((field, ty)) => {
-                                    let on_local =
-                                        matches!(acc, Access::Write | Access::Mutate) && self.owned_root(&f.base);
+                                    let root = self.write_root(acc, &f.base);
                                     let at = self.at(index.span);
-                                    self.rec(field, at, acc, on_local, false, 'f');
+                                    self.rec_at(field, at, acc, root, false, 'f');
                                     ty
                                 }
                                 None => Ty::Unknown,
@@ -1258,10 +1291,19 @@ impl<'w> Walker<'w> {
         }
     }
 
-    /// The local an expression's place starts from is the function's own value: a `let` that owns what it holds.
-    /// The place is a value the function holds: a local it owns, or a value kept in a field of `self` (`self.info`
-    /// in `self.info.width = …`), which is the type's own state rather than another object's.
-    fn owned_root(&self, e: &Expr) -> bool {
+    /// What a write's place starts from; a read lands on no held value.
+    fn write_root(&self, acc: Access, base: &Expr) -> Root {
+        if matches!(acc, Access::Write | Access::Mutate) {
+            self.root(base)
+        } else {
+            Root::Elsewhere
+        }
+    }
+
+    /// What an expression's place starts from: a local the function owns, or a value kept in a field of `self`
+    /// (`self.info` in `self.info.width = …`), which is the type's own state rather than another object's; a local
+    /// held by value is the function's own copy.
+    fn root(&self, e: &Expr) -> Root {
         let mut current = e;
         let mut through_field = false;
         loop {
@@ -1270,7 +1312,7 @@ impl<'w> Walker<'w> {
                     through_field = true;
                     &f.base
                 }
-                Expr::Path(p) if through_field && p.qself.is_none() && p.path.is_ident("self") => return true,
+                Expr::Path(p) if through_field && p.qself.is_none() && p.path.is_ident("self") => return Root::Local,
                 Expr::Index(i) => &i.expr,
                 Expr::Paren(p) => &p.expr,
                 Expr::Group(g) => &g.expr,
@@ -1278,13 +1320,19 @@ impl<'w> Walker<'w> {
                 Expr::MethodCall(m) if types::is_passthrough(&m.method.to_string()) => &m.receiver,
                 Expr::Try(t) => &t.expr,
                 Expr::Path(p) => {
-                    return p.qself.is_none()
-                        && p.path
-                            .get_ident()
-                            .map(|i| self.local(&i.to_string()).map(|l| l.owned).unwrap_or(false))
-                            .unwrap_or(false)
+                    let local = p
+                        .qself
+                        .is_none()
+                        .then(|| p.path.get_ident())
+                        .flatten()
+                        .and_then(|i| self.local(&i.to_string()));
+                    return match local {
+                        Some(l) if l.value => Root::Owned,
+                        Some(l) if l.owned => Root::Local,
+                        _ => Root::Elsewhere,
+                    };
                 }
-                _ => return false,
+                _ => return Root::Elsewhere,
             };
         }
     }
@@ -1953,6 +2001,23 @@ pub fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<&'static Expr> {
 
 /// A `let` that owns its value: built here (a literal, a call, a constructor, a macro), not a place borrowed or
 /// moved out of something else.
+/// The expression makes a value the binding then holds by value: a struct literal, a call (a constructor's
+/// result), a clone.
+fn holds_value(e: &Expr) -> bool {
+    match e {
+        Expr::Struct(_) | Expr::Call(_) => true,
+        Expr::Try(t) => holds_value(&t.expr),
+        Expr::Await(a) => holds_value(&a.base),
+        Expr::Paren(p) => holds_value(&p.expr),
+        Expr::MethodCall(m) => match m.method.to_string().as_str() {
+            "clone" | "to_owned" | "cloned" => true,
+            "unwrap" | "expect" | "unwrap_or_default" | "unwrap_or" | "unwrap_or_else" => holds_value(&m.receiver),
+            _ => false,
+        },
+        _ => false,
+    }
+}
+
 fn owns(e: &Expr) -> bool {
     match e {
         Expr::Struct(_)

@@ -27,9 +27,9 @@ fn module_id(w: &World, module: ModId) -> String {
     model_id(&w.file(w.mods[module].file).rel)
 }
 
-/// Derives that make a struct a value: compared, hashed, copied or serialized by its fields, which are what it is.
-/// Its methods compute from the fields; reading them is not reaching into an object's state.
-const VALUE_DERIVES: &[&str] = &["Copy", "PartialEq", "Eq", "Hash", "PartialOrd", "Ord", "Serialize", "Deserialize"];
+/// Derives that make a struct a value even with methods: a `Copy` type is copied by its fields, which are what it
+/// is. Comparing, hashing or serializing says nothing of the kind: an object with state derives them too.
+const VALUE_DERIVES: &[&str] = &["Copy"];
 
 fn kind_name(kind: Kind) -> &'static str {
     match kind {
@@ -259,8 +259,8 @@ pub fn model(w: &World, out: &Out) -> String {
             *entry = (*entry).min(line);
         }
         let mut text = String::new();
-        Record::new(&mut text)
-            .str("target", target_key)
+        let mut rec = Record::new(&mut text);
+        rec.str("target", target_key)
             .opt("from", from_key.as_deref())
             .str("module", &module)
             .str("file", &file.rel)
@@ -272,8 +272,11 @@ pub fn model(w: &World, out: &Out) -> String {
             .bool("onLocal", r.on_local)
             .bool("jsx", false)
             .bool("handedOver", r.handed)
-            .raw("platforms", "[null]")
-            .end();
+            .raw("platforms", "[null]");
+        if r.owned {
+            rec.bool("owned", true);
+        }
+        rec.end();
         refs.push((file.rel.clone(), offset, target_key.clone(), text));
     }
     refs.sort();

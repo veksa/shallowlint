@@ -1,4 +1,4 @@
-use crate::engine::{Engine, Point, Settings};
+use crate::engine::{Dial, Engine, Point, Settings};
 
 pub struct Cursor {
     at: Point,
@@ -18,4 +18,12 @@ pub fn steer(engine: &mut Engine, point: Point) -> i32 {
     let mut copy = point;
     copy.y = 2;
     point.x + copy.y + i32::from(settings.verbose)
+}
+
+/// A clone and a by-value parameter are the function's own values: setting them builds them.
+pub fn preset(dial: &Dial, mut fresh: Dial) -> (Dial, Dial) {
+    let mut copy = dial.clone();
+    copy.level = 3;
+    fresh.level = 4;
+    (copy, fresh)
 }

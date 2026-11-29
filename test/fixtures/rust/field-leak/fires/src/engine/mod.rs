@@ -25,3 +25,16 @@ impl Gauge {
         self.level += 1;
     }
 }
+
+/// Comparing and hashing an account by its fields does not make it a value: it has behaviour, and its balance is
+/// its state.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct Account {
+    pub balance: u32,
+}
+
+impl Account {
+    pub fn deposit(&mut self, amount: u32) {
+        self.balance += amount;
+    }
+}

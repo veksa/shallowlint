@@ -35,3 +35,15 @@ impl Point {
 pub struct Settings {
     pub verbose: bool,
 }
+
+/// A dial with behaviour: other modules change only copies of it they own.
+#[derive(Clone)]
+pub struct Dial {
+    pub level: u32,
+}
+
+impl Dial {
+    pub fn bump(&mut self) {
+        self.level += 1;
+    }
+}
