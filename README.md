@@ -181,6 +181,31 @@ npm install --save-dev shallowlint @veksa/shallowlint-swift   # the same version
 - How the rules read Swift — structs and enums, `internal`, `@Observable` and `@Published`, lazy globals — is in each
   rule's docs (`shallowlint explain <rule>`).
 
+## Rust
+
+shallowlint checks the Rust of Cargo packages too, when its Rust frontend is installed next to it:
+
+```bash
+npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version as shallowlint
+```
+
+- **Nothing else to install.** The frontend is a native binary (macOS arm64 and x64, Linux arm64 and x64, Windows x64;
+  npm picks the machine's) with syn inside: it parses the code and resolves names itself — no cargo, no rustc, no
+  rust-analyzer, no build. On another platform the package installs nothing and Rust is skipped with one warning.
+- **Projects are Cargo packages.** A project is a folder with a `Cargo.toml` that holds `.rs` files; a workspace's
+  members are projects of their own. Its library and binaries (`src/lib.rs`, `src/main.rs`, `src/bin/`, or the
+  paths `[lib]` and `[[bin]]` give) are walked through their `mod` declarations, `#[path]` included; a file no `mod`
+  reaches is read as a module of its own. Integration tests, benches, examples, fuzz targets, build scripts and
+  `#[cfg(test)]` code are left out.
+- **Names resolve within the repository.** A crate sees its own modules and the path dependencies of its
+  `Cargo.toml`, workspace ones included; references into the standard library and crates.io are left out, and a
+  `use` of one gives a `package:` edge. Macros are not expanded: items a macro declares are not in the model, and the
+  model's diagnostics count the macro calls it skipped and name each `include!` of build output.
+- `SHALLOWLINT_RUST` points at a binary instead of the package. Without the frontend, Rust is skipped with one
+  warning; `shallowlint model --json` lists the Rust projects with `"language": "rust"`.
+- How the rules read Rust — `pub(crate)`, value structs, `impl` blocks in other files, why every cycle is lazy — is in
+  each rule's docs (`shallowlint explain <rule>`).
+
 ## For agents
 
 Add this to your `AGENTS.md` or `CLAUDE.md`:
@@ -281,7 +306,7 @@ repository costs a fraction of this.
   lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
-- **TypeScript, JavaScript and, with their frontends, Kotlin and Swift.** Other JVM languages are not read: Java
+- **TypeScript, JavaScript and, with their frontends, Kotlin, Swift and Rust.** Other JVM languages are not read: Java
   sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no references there.
 
 ## Inspired by

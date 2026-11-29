@@ -56,6 +56,19 @@ A module's state is changed, or an object's internals are read, from other modul
 - A SwiftUI binding (`$model.isOn` handed to a `Toggle`) counts as a read: the binding is the channel the observed
   object offers, and the control writes through it, not the view's code.
 
+## Rust
+
+- `pub(crate)`, `pub(super)` and `pub(in …)` count as public, as Kotlin's `internal` does; a field without `pub` is
+  private.
+- A struct or a union is a data shape when no `impl` gives it a method that takes `self`, or when it derives what makes
+  it a value — `Copy`, `PartialEq`, `Eq`, `Hash`, `PartialOrd`, `Ord`, `Serialize` or `Deserialize`: it is compared,
+  hashed, copied or sent by its fields, which are what it is. An enum is always one; a trait is read like a TypeScript
+  interface.
+- Methods attach to their type from every `impl`, in any file of the crate.
+- Filling in a value the function holds is building it: a local it owns, or a value kept in a field of `self`
+  (`self.size.width = …` changes the type's own state, not the size's).
+- Code under `#[cfg(test)]`, integration tests, benches, examples and build scripts are left out.
+
 ## Why
 
 A field that others write is a field the owner can no longer reason about: any invariant it keeps can be broken from

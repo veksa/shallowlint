@@ -27,6 +27,15 @@ file to a declaration in another, as in Kotlin. Swift initializes globals and st
 so every edge is lazy — only the top-level code of a `main.swift` runs at load time — and a Swift cycle is a
 **warning**. A type used only as a type gives a type edge, which does not count.
 
+## Rust
+
+A module is a `.rs` file (a `mod.rs`, `lib.rs` or `main.rs` stands for its folder), and an edge is a reference from
+one file to an item in another, `use` or not. Rust runs no code when a module loads — a `const` is computed by the
+compiler and a `static` is initialized before `main` without code of the crate — so every edge is lazy and a Rust
+cycle is a **warning**. A type used only as a type, in a signature or a field, gives a type edge, which does not
+count. Most Rust cycles run between a crate root and its children: the root calls into a child, and the child uses
+the root's types and helpers through `crate::` or `super::`.
+
 ## Why
 
 A cycle makes the modules one unit: you can't understand, test or move one without the others. At load time it shows
