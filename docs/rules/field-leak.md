@@ -33,6 +33,16 @@ A module's state is changed, or an object's internals are read, from other modul
     what the error is thrown to tell. Writes to them still count.
   - Reads of a field whose name ends in `$` (`cache.connect$`): an observable stream made to be subscribed to.
 
+## Kotlin
+
+- `internal` counts as public: it is visible to the whole Gradle module, as `public` is to the repository.
+- A data shape is also a `data` or `value` class, an enum, and a class annotated `@Entity`, `@Table`, `@Embeddable`,
+  `@MappedSuperclass`, `@Serializable`, `@ConfigurationProperties` or `@JvmRecord`; a sealed class or an interface
+  is read like a TypeScript interface.
+- A nested class is judged by itself: `Engine.Gauge.level` belongs to `Gauge`, not to `Engine`.
+- An `init` block is constructor logic. Companion object members are static members of the class.
+- A `val` is read like a `readonly` field: reading it from outside counts as a read like any field's.
+
 ## Why
 
 A field that others write is a field the owner can no longer reason about: any invariant it keeps can be broken from

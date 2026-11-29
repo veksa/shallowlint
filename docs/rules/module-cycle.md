@@ -12,6 +12,14 @@ Two or more modules import each other at load time.
 - A **lazy** edge is a dynamic `import()`, or an import whose names are used only inside functions. A cycle closed only
   by lazy edges is a **warning**: nothing breaks at load time yet, but the modules still depend on each other.
 
+## Kotlin
+
+Kotlin has no load-time imports: a module is a `.kt` file, and an edge is a reference from one file to a declaration
+in another — a value edge when anything but a type is used, lazy when every use runs only later: inside a
+function, a constructor, an `init` block or a member property's initializer. Only top-level and `object`
+initializers run at load time. A type that only arrives as a constructor parameter, as injected services do, gives a
+type edge, which does not count.
+
 ## Why
 
 A cycle makes the modules one unit: you can't understand, test or move one without the others. At load time it shows

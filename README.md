@@ -132,6 +132,33 @@ key is optional. Rules can be tuned but not turned off.
 
 Globs: `**` crosses folders, a trailing `/` means everything inside, and a pattern without `/` matches at any depth.
 
+## Kotlin
+
+shallowlint checks the Kotlin of Gradle projects too, in the same report as the TypeScript, when its Kotlin frontend
+is installed next to it:
+
+```bash
+npm install --save-dev shallowlint @veksa/shallowlint-kotlin   # the same version as shallowlint
+```
+
+- **Needs Java 17 or later**: `JAVA_HOME`, or `java` on `PATH`. The frontend is a jar with the Kotlin 2.4 compiler's
+  frontend (K2): it resolves every name the way the compiler does, and stops there — no build, no checkers, no
+  bytecode.
+- **No Gradle run.** A Gradle project is a folder with a `build.gradle(.kts)` or `settings.gradle(.kts)` that holds
+  `.kt` files. Its sources are `src/<set>/kotlin` and `src/<set>/java` of the project and of the modules its settings
+  `include(...)`; test source sets are left out.
+- **No classpath by default.** References into libraries stay unresolved and are left out, which the rules do not
+  need: they look at the repository's own code. `SHALLOWLINT_KOTLIN_CLASSPATH` names a file of classpath entries, one
+  per line, for a fuller model.
+- **Cached** by the content of every `.kt`, `.java` and Gradle file, the jar and the classpath: in
+  `node_modules/.cache/shallowlint`, or in the user's cache folder for a repository with no `node_modules`.
+- The JVM gets a heap by the number of files (1–8 GB); `SHALLOWLINT_JAVA_OPTS` replaces it (`-Xmx4g`).
+  `SHALLOWLINT_KOTLIN_JAR` points at a jar instead of the package.
+- Without the frontend, Kotlin is skipped with one warning; `shallowlint model` lists the Kotlin projects with
+  `"language": "kotlin"` in `--json`.
+- How the rules read Kotlin — `internal`, data classes, nested classes, `init` — is in each rule's docs
+  (`shallowlint explain <rule>`).
+
 ## For agents
 
 Add this to your `AGENTS.md` or `CLAUDE.md`:
@@ -232,7 +259,8 @@ repository costs a fraction of this.
   lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
-- **TypeScript and JavaScript only.**
+- **TypeScript, JavaScript and, with its frontend, Kotlin.** Other JVM languages are not read: Java sources only
+  help Kotlin resolve.
 
 ## Inspired by
 
