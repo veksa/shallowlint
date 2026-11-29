@@ -30,6 +30,7 @@ of hiding the symptom.
 | [`shallow-module`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shallow-module.md) | A caller that uses more of a module's exports than it can keep in mind, while the module hides less than that. |
 | [`shared-mutable-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shared-mutable-state.md) | A global (top-level variable or static member) changed at runtime and touched from more than one module. An error when another module writes it, a warning when only its own module does. |
 | [`layers`](https://github.com/veksa/shallowlint/blob/main/docs/rules/layers.md) | A use of a layer above, with the layers set in the config (off until they are). Uses count with or without an import line. |
+| [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, used only by tests, or used only by dead code. One finding for a file when all of it is dead. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -220,7 +221,8 @@ off.
       ],
       "allow": [],
       "ignoreTypeImports": false
-    }
+    },
+    "dead-export": { "mode": "auto", "entry": [], "annotations": [], "baseTypes": [] }
   }
 }
 ```
@@ -238,6 +240,10 @@ off.
 | `rules.layers.order` | `[]` | The layers, top first: `{ "name", "paths" }` with globs. A layer may use only the layers below it. Empty turns `layers` off. |
 | `rules.layers.allow` | `[]` | Upward uses the project accepts, as `"lower -> upper"`. |
 | `rules.layers.ignoreTypeImports` | `false` | Uses only as types, and imports of types only, do not count for `layers`. |
+| `rules.dead-export.mode` | `auto` | `app`: every item must be used in the repository. `library`: every project's public items are alive. `auto`: libraries by their build files. |
+| `rules.dead-export.entry` | `[]` | Globs of more entry files. |
+| `rules.dead-export.annotations` | `[]` | More annotations or decorators that make an item an entry point. |
+| `rules.dead-export.baseTypes` | `[]` | More base types whose subclasses are entry points. |
 
 Globs: `**` crosses folders, a trailing `/` means everything inside, and a pattern without `/` matches at any depth.
 
@@ -417,6 +423,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
   - `field-leak`, `shallow-module`: why do these fields and functions exist, and how are they used? Can they go
     behind a narrow interface? Fix the leaks of one type together, not one at a time.
   - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?
+  - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from
