@@ -5,7 +5,14 @@
 //
 // `node scripts/npm-packages.mjs kotlin` writes dist/npm/kotlin/, the package @veksa/shallowlint-kotlin, from the jar
 // `./gradlew shadowJar` built in kotlin/build/libs/. It is not a dependency: a repository with Kotlin installs it.
+//
+// `node scripts/npm-packages.mjs swift` (on macOS) writes the Swift frontend's packages from the universal binary
+// `swift build -c release --arch arm64 --arch x86_64` built in swift/: dist/npm/swift-darwin-<arch>/
+// (@veksa/shallowlint-swift-darwin-<arch>, its slice for one architecture) and dist/npm/swift/
+// (@veksa/shallowlint-swift, which lists them as optional dependencies). Like Kotlin's it is not a dependency of
+// shallowlint: only a repository with Swift installs it and pays for its ~18 MB.
 
+import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -26,6 +33,10 @@ export const platforms = {
 const wanted = process.argv.slice(2);
 if (wanted.length === 1 && wanted[0] === 'kotlin') {
   kotlin();
+  process.exit(0);
+}
+if (wanted.length === 1 && wanted[0] === 'swift') {
+  swift();
   process.exit(0);
 }
 for (const name of wanted) {
@@ -92,4 +103,64 @@ function kotlin() {
   };
   fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
+}
+
+// The Swift frontend's packages: a binary per macOS architecture, and the package a repository installs.
+function swift() {
+  const common = {
+    version: pkg.version,
+    license: pkg.license,
+    author: pkg.author,
+    homepage: pkg.homepage,
+    repository: pkg.repository,
+  };
+  const meta = '@veksa/shallowlint-swift';
+  const optionalDependencies = {};
+  // Both architectures build into one folder; the universal binary there is split into a slice per package.
+  const build = ['build', '-c', 'release', '--arch', 'arm64', '--arch', 'x86_64'];
+  const swiftDir = path.join(root, 'swift');
+  const binPath = execFileSync('swift', [...build, '--show-bin-path'], {cwd: swiftDir, encoding: 'utf8'}).trim();
+  const universal = path.join(binPath, 'shallowlint-swift');
+  if (!fs.existsSync(universal)) throw new Error(`no ${universal}: run swift ${build.join(' ')} in swift/ first`);
+  for (const [cpu, arch] of [['arm64', 'arm64'], ['x64', 'x86_64']]) {
+    const name = `${meta}-darwin-${cpu}`;
+    const dir = path.join(root, 'dist', 'npm', `swift-darwin-${cpu}`);
+    fs.rmSync(dir, {recursive: true, force: true});
+    fs.mkdirSync(path.join(dir, 'bin'), {recursive: true});
+    const target = path.join(dir, 'bin', 'shallowlint-swift');
+    execFileSync('lipo', [universal, '-thin', arch, '-output', target]);
+    fs.chmodSync(target, 0o755);
+    fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE'));
+    const manifest = {
+      name,
+      ...common,
+      description: `The darwin-${cpu} binary of shallowlint's Swift frontend.`,
+      os: ['darwin'],
+      cpu: [cpu],
+      files: ['bin'],
+      preferUnplugged: true,
+    };
+    fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+    fs.writeFileSync(
+      path.join(dir, 'README.md'),
+      `# ${name}\n\nThe darwin-${cpu} binary of the Swift frontend of [shallowlint](https://github.com/veksa/shallowlint). Install \`${meta}\` instead.\n`,
+    );
+    optionalDependencies[name] = pkg.version;
+    console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
+  }
+  const dir = path.join(root, 'dist', 'npm', 'swift');
+  fs.rmSync(dir, {recursive: true, force: true});
+  fs.mkdirSync(dir, {recursive: true});
+  fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE'));
+  fs.copyFileSync(path.join(root, 'npm', 'swift', 'README.md'), path.join(dir, 'README.md'));
+  const manifest = {
+    name: meta,
+    ...common,
+    description: "The Swift frontend of shallowlint: installs the macOS binary of this machine's architecture.",
+    files: [],
+    optionalDependencies,
+    peerDependencies: {shallowlint: pkg.version},
+  };
+  fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
+  console.log(`${meta}@${pkg.version} → ${path.relative(root, dir)}`);
 }

@@ -108,6 +108,51 @@ jobs:
           path: kotlin/build/libs/shallowlint-kotlin.jar
           retention-days: 7
 
+  swift:
+    name: swift frontend
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            shim/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - run: swift --version
+      # The golden models under test/fixtures/swift, then a universal release binary.
+      - run: swift test
+        working-directory: swift
+      - run: swift build -c release --arch arm64 --arch x86_64
+        working-directory: swift
+      - run: go build -o dist/ ./cmd/shallowlint
+      # Swift through the CLI, as a user gets it: the model, and a fixture that must fire.
+      - name: The CLI runs the binary
+        run: |
+          SHALLOWLINT_SWIFT="$(cd swift && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/shallowlint-swift"
+          export SHALLOWLINT_SWIFT
+          dist/shallowlint model test/fixtures/swift/model --no-cache | tee model.txt
+          grep -q 'kit/Package.swift' model.txt
+          if dist/shallowlint check test/fixtures/swift/field-leak/fires --no-cache; then exit 1; fi
+          dist/shallowlint check test/fixtures/swift/field-leak/clean --no-cache
+      - run: node scripts/npm-packages.mjs swift
+      # What shallowlint finds once npm has installed the meta package and its arm64 binary.
+      - name: The installed binary is found
+        run: |
+          mkdir -p node_modules/@veksa
+          cp -r dist/npm/swift node_modules/@veksa/shallowlint-swift
+          cp -r dist/npm/swift-darwin-arm64 node_modules/@veksa/shallowlint-swift-darwin-arm64
+          dist/shallowlint model test/fixtures/swift/model --no-cache | grep -q 'kit/Package.swift'
+          rm -r node_modules
+      - run: |
+          npm pack --dry-run ./dist/npm/swift
+          npm pack --dry-run ./dist/npm/swift-darwin-arm64
+          npm pack --dry-run ./dist/npm/swift-darwin-x64
+
   action:
     name: action
     runs-on: ubuntu-latest

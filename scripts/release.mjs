@@ -1,8 +1,8 @@
 // Cuts a release: `npm run release 0.2.0`. Sets the version in package.json (the binary embeds it, and so does the
-// Kotlin frontend's jar, whose package @veksa/shallowlint-kotlin takes the same version) and in the optional
-// dependencies on the platform packages, commits it, tags it and pushes both; the tag's workflow stages
-// the packages on npm (approved by hand) and creates the GitHub release with the binaries. Runs from a clean,
-// up-to-date main after the checks pass.
+// Kotlin frontend's jar, whose package @veksa/shallowlint-kotlin takes the same version), in the Swift frontend's
+// swift/Sources/ShallowlintSwift/Version.swift (its packages take it too) and in the optional dependencies on the
+// platform packages, commits it, tags it and pushes both; the tag's workflow stages the packages on npm (approved by
+// hand) and creates the GitHub release with the binaries. Runs from a clean, up-to-date main after the checks pass.
 
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -32,14 +32,21 @@ if (pkg.version === version) fail(`package.json is already at ${version}`);
 sh('go', ['vet', './...'], {stdio: 'inherit'});
 sh('go', ['test', './...'], {stdio: 'inherit'});
 sh(process.platform === 'win32' ? 'gradlew.bat' : './gradlew', ['--quiet', 'test'], {cwd: path.join(root, 'kotlin'), stdio: 'inherit'});
+if (process.platform === 'darwin') sh('swift', ['test', '--quiet'], {cwd: path.join(root, 'swift'), stdio: 'inherit'});
 
 pkg.version = version;
 for (const name of Object.keys(pkg.optionalDependencies)) pkg.optionalDependencies[name] = version;
 fs.writeFileSync(file, `${JSON.stringify(pkg, null, 2)}\n`);
-sh('git', ['commit', '--quiet', '-S', '-m', `chore(release): ${version}`, 'package.json'], {stdio: 'inherit'});
+const swiftVersion = path.join(root, 'swift', 'Sources', 'ShallowlintSwift', 'Version.swift');
+const swiftSource = fs.readFileSync(swiftVersion, 'utf8');
+const swiftUpdated = swiftSource.replace(/frontendVersion = "[^"]*"/, `frontendVersion = "${version}"`);
+if (swiftUpdated === swiftSource) fail(`no frontendVersion in ${path.relative(root, swiftVersion)}`);
+fs.writeFileSync(swiftVersion, swiftUpdated);
+sh('git', ['commit', '--quiet', '-S', '-m', `chore(release): ${version}`, 'package.json', path.relative(root, swiftVersion)], {stdio: 'inherit'});
 sh('git', ['tag', '-s', version, '-m', version], {stdio: 'inherit'});
 sh('git', ['push', '--quiet', '--atomic', 'origin', 'main', version], {stdio: 'inherit'});
 console.log(
   `release: ${version} tagged and pushed; once the workflow has staged it on npm: npm stage list shallowlint ` +
-    '(and each @veksa/shallowlint-<platform>, and @veksa/shallowlint-kotlin), then npm stage approve <id> for every one',
+    '(and each @veksa/shallowlint-<platform>, @veksa/shallowlint-kotlin, @veksa/shallowlint-swift and its two ' +
+    '@veksa/shallowlint-swift-darwin-<arch>), then npm stage approve <id> for every one',
 );

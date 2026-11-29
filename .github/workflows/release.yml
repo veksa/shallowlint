@@ -1,6 +1,8 @@
 # A version tag (`npm run release 0.2.0` makes and pushes it) publishes everything from one commit:
 #   npm     shallowlint — the launcher — and @veksa/shallowlint-<platform>-<arch>, one binary each, which the
-#           launcher lists as optional dependencies; @veksa/shallowlint-kotlin, the Kotlin frontend's jar
+#           launcher lists as optional dependencies; @veksa/shallowlint-kotlin, the Kotlin frontend's jar;
+#           @veksa/shallowlint-swift-darwin-<arch>, the Swift frontend's binaries (built on macOS), and
+#           @veksa/shallowlint-swift, which lists them as optional dependencies
 #   GitHub  a release with the six binaries and their SHA256SUMS
 # npm gets the versions staged, not published: a maintainer approves each with 2FA (`npm stage list shallowlint`,
 # `npm stage list @veksa/shallowlint-linux-x64` and so on, then `npm stage approve <id>`), and only then can they be
@@ -67,8 +69,39 @@ jobs:
           name: shallowlint-binaries
           path: dist/bin/
 
+  swift:
+    needs: checks
+    runs-on: macos-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: The tag matches package.json and the Swift frontend
+        run: |
+          test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+          grep -q "frontendVersion = \"$GITHUB_REF_NAME\"" swift/Sources/ShallowlintSwift/Version.swift
+      - run: swift build -c release --arch arm64 --arch x86_64
+        working-directory: swift
+      - run: node scripts/npm-packages.mjs swift
+      - run: npm install --global npm@11
+      # The binaries first: the meta package is useless until they are there.
+      - name: Stage the packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        run: |
+          for package in swift-darwin-arm64 swift-darwin-x64 swift; do
+            npm stage publish "./dist/npm/$package" --provenance --access public --tag "$DIST_TAG"
+          done
+
   github:
-    needs: npm
+    needs: [npm, swift]
     runs-on: ubuntu-latest
     permissions:
       contents: write
