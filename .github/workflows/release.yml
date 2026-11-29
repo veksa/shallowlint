@@ -1,6 +1,6 @@
 # A version tag (`npm run release 0.2.0` makes and pushes it) publishes everything from one commit:
 #   npm     shallowlint — the launcher — and @veksa/shallowlint-<platform>-<arch>, one binary each, which the
-#           launcher lists as optional dependencies
+#           launcher lists as optional dependencies; @veksa/shallowlint-kotlin, the Kotlin frontend's jar
 #   GitHub  a release with the six binaries and their SHA256SUMS
 # npm gets the versions staged, not published: a maintainer approves each with 2FA (`npm stage list shallowlint`,
 # `npm stage list @veksa/shallowlint-linux-x64` and so on, then `npm stage approve <id>`), and only then can they be
@@ -40,8 +40,15 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: The tag matches package.json
         run: test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
       - run: scripts/build-binaries.sh
       - run: node scripts/npm-packages.mjs
+      - run: ./gradlew --no-daemon shadowJar
+        working-directory: kotlin
+      - run: node scripts/npm-packages.mjs kotlin
       # `npm stage` needs npm 11.15 or later; Node 22 comes with npm 10.
       - run: npm install --global npm@11
       # The platform packages first: the launcher is useless until they are there. A pre-release (1.2.0-beta.1)
@@ -51,7 +58,7 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           DIST_TAG: ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
         run: |
-          for platform in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-arm64 win32-x64; do
+          for platform in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-arm64 win32-x64 kotlin; do
             npm stage publish "./dist/npm/$platform" --provenance --access public --tag "$DIST_TAG"
           done
           npm stage publish --provenance --access public --tag "$DIST_TAG"

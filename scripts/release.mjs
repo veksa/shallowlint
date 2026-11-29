@@ -1,5 +1,6 @@
-// Cuts a release: `npm run release 0.2.0`. Sets the version in package.json (the binary embeds it) and in the
-// optional dependencies on the platform packages, commits it, tags it and pushes both; the tag's workflow stages
+// Cuts a release: `npm run release 0.2.0`. Sets the version in package.json (the binary embeds it, and so does the
+// Kotlin frontend's jar, whose package @veksa/shallowlint-kotlin takes the same version) and in the optional
+// dependencies on the platform packages, commits it, tags it and pushes both; the tag's workflow stages
 // the packages on npm (approved by hand) and creates the GitHub release with the binaries. Runs from a clean,
 // up-to-date main after the checks pass.
 
@@ -30,6 +31,7 @@ if (pkg.version === version) fail(`package.json is already at ${version}`);
 
 sh('go', ['vet', './...'], {stdio: 'inherit'});
 sh('go', ['test', './...'], {stdio: 'inherit'});
+sh(process.platform === 'win32' ? 'gradlew.bat' : './gradlew', ['--quiet', 'test'], {cwd: path.join(root, 'kotlin'), stdio: 'inherit'});
 
 pkg.version = version;
 for (const name of Object.keys(pkg.optionalDependencies)) pkg.optionalDependencies[name] = version;
@@ -39,5 +41,5 @@ sh('git', ['tag', '-s', version, '-m', version], {stdio: 'inherit'});
 sh('git', ['push', '--quiet', '--atomic', 'origin', 'main', version], {stdio: 'inherit'});
 console.log(
   `release: ${version} tagged and pushed; once the workflow has staged it on npm: npm stage list shallowlint ` +
-    '(and each @veksa/shallowlint-<platform>), then npm stage approve <id> for every one',
+    '(and each @veksa/shallowlint-<platform>, and @veksa/shallowlint-kotlin), then npm stage approve <id> for every one',
 );

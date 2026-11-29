@@ -68,6 +68,46 @@ jobs:
           path: dist/bin/
           retention-days: 7
 
+  kotlin:
+    name: kotlin frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            shim/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      # The golden models under test/fixtures/kotlin, then the jar.
+      - run: ./gradlew --no-daemon test shadowJar
+        working-directory: kotlin
+      - run: go build -o dist/ ./cmd/shallowlint
+      # Kotlin through the CLI, as a user gets it: the model, and a fixture that must fire.
+      - name: The CLI runs the jar
+        env:
+          SHALLOWLINT_KOTLIN_JAR: ${{ github.workspace }}/kotlin/build/libs/shallowlint-kotlin.jar
+        run: |
+          dist/shallowlint model test/fixtures/kotlin/model --no-cache | tee model.txt
+          grep -q 'app/build.gradle.kts' model.txt
+          if dist/shallowlint check test/fixtures/kotlin/field-leak/fires --no-cache; then exit 1; fi
+          dist/shallowlint check test/fixtures/kotlin/field-leak/clean --no-cache
+      - run: node scripts/npm-packages.mjs kotlin
+      - run: npm pack --dry-run ./dist/npm/kotlin
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-kotlin
+          path: kotlin/build/libs/shallowlint-kotlin.jar
+          retention-days: 7
+
   action:
     name: action
     runs-on: ubuntu-latest
