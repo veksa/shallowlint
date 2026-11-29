@@ -22,6 +22,7 @@ import org.jetbrains.kotlin.fir.declarations.FirTypeAlias
 import org.jetbrains.kotlin.fir.expressions.FirAnnotation
 import org.jetbrains.kotlin.fir.declarations.FirAnonymousFunction
 import org.jetbrains.kotlin.fir.expressions.FirCallableReferenceAccess
+import org.jetbrains.kotlin.fir.expressions.FirDesugaredAssignmentValueReferenceExpression
 import org.jetbrains.kotlin.fir.expressions.FirExpression
 import org.jetbrains.kotlin.fir.expressions.FirFunctionCall
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
@@ -75,6 +76,10 @@ val MUTATORS = setOf(
     "pop", "offer", "poll", "update", "incrementAndGet", "decrementAndGet", "getAndIncrement", "getAndSet", "lazySet",
     "compareAndSet", "emit", "tryEmit", "send", "trySend",
 )
+
+/** A call into `kotlin.text`: `String.replace` and `Regex.replace` return a new string and change nothing. */
+fun isTextCall(reference: FirNamedReference): Boolean =
+    ((reference as? FirResolvedNamedReference)?.resolvedSymbol as? FirCallableSymbol<*>)?.callableId?.packageName?.asString() == "kotlin.text"
 
 class Item(
     val key: String, val name: String, val kind: String, val module: String, val file: String, val line: Int,
@@ -440,7 +445,8 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     decoratorDepth--
                 }
                 is FirVariableAssignment -> {
-                    val target = element.lValue
+                    // `x++` and `x += 1` assign through a reference to the place they read: the place is the target.
+                    val target = (element.lValue as? FirDesugaredAssignmentValueReferenceExpression)?.expressionRef?.value ?: element.lValue
                     if (target is FirQualifiedAccessExpression) {
                         val key = targetKey((target.calleeReference as? FirResolvedNamedReference)?.resolvedSymbol)
                         if (key != null) emit(key, target.calleeReference.source ?: target.source, "write", onLocal = isLocal(target.explicitReceiver))
@@ -453,7 +459,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     if (reference is FirErrorNamedReference) unresolved++
                     val key = targetKey((reference as? FirResolvedNamedReference)?.resolvedSymbol)
                     if (key != null) emit(key, reference.source ?: element.source, "call")
-                    else if (reference is FirNamedReference && reference.name.asString() in MUTATORS) element.explicitReceiver?.let { mutated[it] = true }
+                    else if (reference is FirNamedReference && reference.name.asString() in MUTATORS && !isTextCall(reference)) element.explicitReceiver?.let { mutated[it] = true }
                     val prop = (reference as? FirNamedReference)?.name?.asString() == "Prop"
                     if (prop) propDepth++
                     element.acceptChildren(this)
