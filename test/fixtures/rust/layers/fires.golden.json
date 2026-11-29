@@ -1,0 +1,26 @@
+{"protocol":1,"frontend":"shallowlint-rust 0.0.0","backend":"syn 2.0.117","projects":[
+{"config":"Cargo.toml","dir":"","files":4}
+],"modules":[
+{"id":"src","parent":null,"files":["src/lib.rs"],"project":"Cargo.toml"},
+{"id":"src/data","parent":"src","files":["src/data/mod.rs"],"project":"Cargo.toml"},
+{"id":"src/domain","parent":"src","files":["src/domain/mod.rs"],"project":"Cargo.toml"},
+{"id":"src/ui","parent":"src","files":["src/ui/mod.rs"],"project":"Cargo.toml"}
+],"items":[
+{"key":"src/data/mod.rs:11","name":"Item","kind":"class","module":"src/data","file":"src/data/mod.rs","line":1,"column":12,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null,"dataShape":true},
+{"key":"src/data/mod.rs:26","name":"id","kind":"field","module":"src/data","file":"src/data/mod.rs","line":2,"column":9,"parent":"src/data/mod.rs:11","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"src/data/mod.rs:48","name":"load","kind":"function","module":"src/data","file":"src/data/mod.rs","line":5,"column":8,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"src/domain/mod.rs:7","name":"total","kind":"function","module":"src/domain","file":"src/domain/mod.rs","line":1,"column":8,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"src/ui/mod.rs:10","name":"ACCENT","kind":"variable","module":"src/ui","file":"src/ui/mod.rs","line":1,"column":11,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
+{"key":"src/ui/mod.rs:41","name":"render","kind":"function","module":"src/ui","file":"src/ui/mod.rs","line":3,"column":8,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}
+],"references":[
+{"target":"src/data/mod.rs:11","from":"src/data/mod.rs:48","module":"src/data","file":"src/data/mod.rs","line":5,"column":22,"access":"type","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]},
+{"target":"src/data/mod.rs:48","from":"src/domain/mod.rs:7","module":"src/domain","file":"src/domain/mod.rs","line":2,"column":18,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]},
+{"target":"src/ui/mod.rs:10","from":"src/domain/mod.rs:7","module":"src/domain","file":"src/domain/mod.rs","line":2,"column":44,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]},
+{"target":"src/domain/mod.rs:7","from":"src/ui/mod.rs:41","module":"src/ui","file":"src/ui/mod.rs","line":4,"column":20,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[null]}
+],"imports":[
+{"from":"src/domain","to":"src/data","kind":"value","reexport":false,"specifier":"src/data","file":"src/domain/mod.rs","line":2,"platforms":[null]},
+{"from":"src/domain","to":"src/ui","kind":"value","reexport":false,"specifier":"src/ui","file":"src/domain/mod.rs","line":2,"platforms":[null]},
+{"from":"src/ui","to":"src/domain","kind":"value","reexport":false,"specifier":"src/domain","file":"src/ui/mod.rs","line":4,"platforms":[null]}
+],"diagnostics":[
+]}
+

@@ -1,7 +1,8 @@
 # shallowlint
 
 An architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python. It finds code whose structure makes it
-hard to read and change: shallow modules, leaky fields, import cycles and tangles.
+hard to read and change: shallow modules, leaky fields, import cycles, tangles, shared mutable globals and broken
+layers.
 
 It checks the shape of the code, not its style. ESLint and the type checker tell you if a line is wrong. shallowlint
 tells you when the modules around that line are badly cut.
@@ -27,6 +28,8 @@ of hiding the symptom.
 | [`tangle`](https://github.com/veksa/shallowlint/blob/main/docs/rules/tangle.md) | Items in a parent module and a child module that use each other, even with no import cycle. |
 | [`field-leak`](https://github.com/veksa/shallowlint/blob/main/docs/rules/field-leak.md) | A field written outside the module that owns it, or an object's field read across several modules: one finding per type and module that reaches in. |
 | [`shallow-module`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shallow-module.md) | A caller that uses more of a module's exports than it can keep in mind, while the module hides less than that. |
+| [`shared-mutable-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shared-mutable-state.md) | A global (top-level variable or static member) changed at runtime and touched from more than one module. An error when another module writes it, a warning when only its own module does. |
+| [`layers`](https://github.com/veksa/shallowlint/blob/main/docs/rules/layers.md) | A use of a layer above, with the layers set in the config (off until they are). Uses count with or without an import line. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -94,6 +97,7 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `--json` | The same as `--format json`; with `model`, the whole model as JSON. |
 | `--all` | Text: list the findings the baseline covers too. |
 | `--baseline <file>` | Read and write the baseline here instead of `.shallowlint-baseline.json` at the root. |
+| `--config <file>` | Read the config from this file instead of `shallowlint.config.json` or `package.json` at the root. |
 | `--update-baseline` | Record the current findings as the baseline and exit 0. |
 | `--shrink` | Drop stale keys and lower improved metrics in the baseline, never add any; then check. Not with `--update-baseline`. |
 | `--base <rev>` | Compare with the findings of a git revision instead of the baseline file. |
@@ -207,7 +211,15 @@ off.
   "rules": {
     "field-leak": { "reads": true, "minPlaces": 2, "minModules": 2 },
     "tangle": { "minItems": 2 },
-    "shallow-module": { "types": false }
+    "shallow-module": { "types": false },
+    "layers": {
+      "order": [
+        { "name": "ui", "paths": ["src/ui/"] },
+        { "name": "domain", "paths": ["src/domain/"] }
+      ],
+      "allow": [],
+      "ignoreTypeImports": false
+    }
   }
 }
 ```
@@ -222,6 +234,9 @@ off.
 | `rules.field-leak.minModules` | `2` | Outside modules a field must be read from before its reads count. |
 | `rules.tangle.minItems` | `2` | Items needed on each side of a tangle. |
 | `rules.shallow-module.types` | `false` | Count uses only as types. |
+| `rules.layers.order` | `[]` | The layers, top first: `{ "name", "paths" }` with globs. A layer may use only the layers below it. Empty turns `layers` off. |
+| `rules.layers.allow` | `[]` | Upward uses the project accepts, as `"lower -> upper"`. |
+| `rules.layers.ignoreTypeImports` | `false` | Uses only as types, and imports of types only, do not count for `layers`. |
 
 Globs: `**` crosses folders, a trailing `/` means everything inside, and a pattern without `/` matches at any depth.
 
@@ -391,6 +406,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
   - `module-cycle`, `tangle`: which layer should each module sit on? Which module should know about which?
   - `field-leak`, `shallow-module`: why do these fields and functions exist, and how are they used? Can they go
     behind a narrow interface? Fix the leaks of one type together, not one at a time.
+  - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

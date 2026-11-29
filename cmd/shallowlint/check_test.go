@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -140,4 +141,23 @@ func TestSarifBaselineStatesAndGithubAnnotationsForNewFindingsOnly(t *testing.T)
 		statuses = append(statuses, field(judged, "status"))
 	}
 	equal(t, "json statuses", statuses, []any{"known", "known", "worse", "known", "known"})
+}
+
+func TestConfigOptionReadsTheConfigFromAnotherFile(t *testing.T) {
+	root := fixture(t, filepath.Join("rules", "layers", "fires"))
+	other := filepath.Join(t.TempDir(), "layers.json")
+	if err := os.WriteFile(other, []byte(`{"rules": {"layers": {"order": [{"name": "ui", "paths": ["**/ui/"]}]}}}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if own := check(root); !strings.Contains(own.out+own.err, "[layers]") {
+		t.Fatalf("the fixture's own config: %+v", own)
+	}
+	// One layer: nothing sits below another, so the fixture's own upward uses are gone.
+	result := check(root, "--config", other)
+	if strings.Contains(result.err, "[layers]") || strings.Contains(result.out, "[layers]") {
+		t.Errorf("layers from the root's config: %+v", result)
+	}
+	if missing := check(root, "--config", filepath.Join(t.TempDir(), "none.json")); missing.code != 2 || !strings.Contains(missing.err, "config error: none.json: no such file") {
+		t.Errorf("missing: %+v", missing)
+	}
 }

@@ -33,7 +33,18 @@ func load(t *testing.T, name string) *model.Model {
 
 func check(t *testing.T, name string) []rules.Finding {
 	t.Helper()
-	return rules.Run(load(t, name), config.Default())
+	rule, side, _ := strings.Cut(name, "_")
+	return rules.Run(load(t, name), fixtureConfig(t, filepath.Join("..", "..", "test", "fixtures", "rules", rule, side)))
+}
+
+// fixtureConfig is the config of a fixture: its shallowlint.config.json, or the defaults.
+func fixtureConfig(t *testing.T, dir string) config.Config {
+	t.Helper()
+	loaded, err := config.Load(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return loaded.Config
 }
 
 // snapshots reads testdata/rules.snap: the text each rule's findings must print.

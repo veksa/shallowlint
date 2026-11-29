@@ -18,7 +18,7 @@ var pythonFixtures = filepath.Join("..", "..", "test", "fixtures", "python")
 func pythonCases(t *testing.T) []string {
 	t.Helper()
 	cases := []string{"model"}
-	for _, rule := range []string{"field-leak", "module-cycle", "shallow-module"} {
+	for _, rule := range []string{"field-leak", "module-cycle", "shallow-module", "shared-mutable-state", "layers"} {
 		cases = append(cases, rule+"/clean", rule+"/fires")
 	}
 	return cases

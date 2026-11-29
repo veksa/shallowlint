@@ -76,7 +76,8 @@ func fieldLeak(c *context) []Finding {
 			privateUses(facts, field, group)
 			continue
 		}
-		if (field.Kind != "field" && field.Kind != "property") || field.Visibility == "protected" {
+		// A static field is a global, not an object's state: shared-mutable-state judges it.
+		if (field.Kind != "field" && field.Kind != "property") || field.Visibility == "protected" || field.Static {
 			continue
 		}
 		// The field's own type: a nested class is judged by itself, not by the class around it.

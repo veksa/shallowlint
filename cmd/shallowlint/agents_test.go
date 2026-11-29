@@ -20,7 +20,7 @@ func TestExplainPrintsARuleDocsPage(t *testing.T) {
 	}
 	unknown := runCLI("explain", "nope")
 	equal(t, "code", unknown.code, 2)
-	equal(t, "err", unknown.err, "explain one rule: module-cycle, tangle, field-leak, shallow-module\n")
+	equal(t, "err", unknown.err, "explain one rule: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state, layers\n")
 }
 
 func TestInitClaudeAddsTheHooksOnceAndKeepsTheOtherSettings(t *testing.T) {

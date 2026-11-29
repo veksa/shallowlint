@@ -20,6 +20,8 @@ var goFixtures = []string{
 	"field-leak/fires", "field-leak/clean",
 	"shallow-module/fires", "shallow-module/clean",
 	"module-cycle/fires", "module-cycle/clean",
+	"shared-mutable-state/fires", "shared-mutable-state/clean",
+	"layers/fires", "layers/clean",
 }
 
 // TestGoFixturesMatchTheirGoldenModels reads each fixture as shallowlint would and compares the output with its

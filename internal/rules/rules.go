@@ -10,7 +10,7 @@ import (
 )
 
 // RULES are the rules in the order findings are listed.
-var RULES = []RuleID{ModuleCycle, Tangle, FieldLeak, ShallowModule}
+var RULES = []RuleID{ModuleCycle, Tangle, FieldLeak, ShallowModule, SharedMutableState, Layers}
 
 // Run runs every rule over a model. Rules cannot be turned off, only tuned in the config. The result is never nil.
 func Run(m *model.Model, cfg config.Config) []Finding {
@@ -37,7 +37,7 @@ func Run(m *model.Model, cfg config.Config) []Finding {
 		return ok && ga == gb
 	}
 	c := &context{model: m, facts: facts, config: cfg, cyclic: cyclic}
-	findings := slices.Concat(cycles, tangle(c), fieldLeak(c), shallowModule(c))
+	findings := slices.Concat(cycles, tangle(c), fieldLeak(c), shallowModule(c), sharedMutableState(c), layers(c))
 	if findings == nil {
 		findings = []Finding{}
 	}

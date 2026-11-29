@@ -450,3 +450,275 @@ error[module-cycle]: 2 modules import each other: demo/gamma, demo/hub
 shallowlint: 2 errors, 0 warnings
 "
 `;
+
+exports[`shared-mutable-state > fires where it should, with a stable message 1`] = `
+"warning[shared-mutable-state]: counter is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/state/index.ts:2:12
+   = note: bump writes it at src/state/index.ts:8:3
+   = note: read by src/a, src/b
+   = help: hand counter out through src/state's operations, or pass the state to the code that needs it, instead of a global others read
+   = key: shared-mutable-state:src/state/index.ts#counter
+
+error[shared-mutable-state]: hooks is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/state/index.ts:3:14
+   = note: a mutates it at src/a/index.ts:4:3
+   = note: read by src/b
+   = help: keep hooks inside src/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/state/index.ts#hooks
+
+error[shared-mutable-state]: Registry.current is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/state/index.ts:12:10
+   = note: a writes it at src/a/index.ts:6:12
+   = note: read by src/b
+   = help: keep current inside src/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/state/index.ts#Registry.current
+
+error[shared-mutable-state]: seen is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/state/index.ts:4:14
+   = note: a mutates it at src/a/index.ts:5:3
+   = note: read by src/b
+   = help: keep seen inside src/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/state/index.ts#seen
+
+shallowlint: 3 errors, 1 warning
+"
+`;
+
+exports[`layers > fires where it should, with a stable message 1`] = `
+"error[layers]: src/data/store (layer data) uses src/ui/screen (layer ui), a layer above it: 1 place
+  --> src/data/store.ts:5:3
+   = note: uses render
+   = note: at src/data/store.ts:5:3
+   = help: move what src/data/store needs down into data or below, or let src/data/store declare an interface that src/ui/screen implements; if data may use ui, add "data -> ui" to rules.layers.allow
+   = key: layers:src/data/store->src/ui/screen
+
+error[layers]: src/domain/cart (layer domain) uses src/ui/screen (layer ui), a layer above it: 1 place
+  --> src/domain/cart.ts:6:26
+   = note: uses theme
+   = note: at src/domain/cart.ts:6:26
+   = help: move what src/domain/cart needs down into domain or below, or let src/domain/cart declare an interface that src/ui/screen implements; if domain may use ui, add "domain -> ui" to rules.layers.allow
+   = key: layers:src/domain/cart->src/ui/screen
+
+shallowlint: 2 errors, 0 warnings
+"
+`;
+
+exports[`kotlin shared-mutable-state > fires where it should, with a stable message 1`] = `
+"error[shared-mutable-state]: Box.shared is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/main/kotlin/demo/state/State.kt:19:13
+   = note: a writes it at src/main/kotlin/demo/a/A.kt:12:9
+   = note: read by src/main/kotlin/demo/b/B
+   = help: keep shared inside src/main/kotlin/demo/state/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/main/kotlin/demo/state/State.kt#Box.shared
+
+warning[shared-mutable-state]: counter is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/main/kotlin/demo/state/State.kt:4:5
+   = note: bump writes it at src/main/kotlin/demo/state/State.kt:9:5
+   = note: read by src/main/kotlin/demo/a/A, src/main/kotlin/demo/b/B
+   = help: hand counter out through src/main/kotlin/demo/state/State's operations, or pass the state to the code that needs it, instead of a global others read
+   = key: shared-mutable-state:src/main/kotlin/demo/state/State.kt#counter
+
+error[shared-mutable-state]: hooks is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/main/kotlin/demo/state/State.kt:5:5
+   = note: a mutates it at src/main/kotlin/demo/a/A.kt:9:5
+   = note: read by src/main/kotlin/demo/b/B
+   = help: keep hooks inside src/main/kotlin/demo/state/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/main/kotlin/demo/state/State.kt#hooks
+
+error[shared-mutable-state]: Registry.active is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/main/kotlin/demo/state/State.kt:13:9
+   = note: a writes it at src/main/kotlin/demo/a/A.kt:10:14
+   = note: read by src/main/kotlin/demo/b/B
+   = help: keep active inside src/main/kotlin/demo/state/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/main/kotlin/demo/state/State.kt#Registry.active
+
+error[shared-mutable-state]: Registry.seen is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/main/kotlin/demo/state/State.kt:14:9
+   = note: a mutates it at src/main/kotlin/demo/a/A.kt:11:14
+   = note: read by src/main/kotlin/demo/b/B
+   = help: keep seen inside src/main/kotlin/demo/state/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/main/kotlin/demo/state/State.kt#Registry.seen
+
+shallowlint: 4 errors, 1 warning
+"
+`;
+
+exports[`kotlin layers > fires where it should, with a stable message 1`] = `
+"error[layers]: src/main/kotlin/demo/domain/Cart (layer domain) uses src/main/kotlin/demo/ui/Screen (layer ui), a layer above it: 1 place
+  --> src/main/kotlin/demo/domain/Cart.kt:3:34
+   = note: uses accent
+   = note: at src/main/kotlin/demo/domain/Cart.kt:3:34
+   = help: move what src/main/kotlin/demo/domain/Cart needs down into domain or below, or let src/main/kotlin/demo/domain/Cart declare an interface that src/main/kotlin/demo/ui/Screen implements; if domain may use ui, add "domain -> ui" to rules.layers.allow
+   = key: layers:src/main/kotlin/demo/domain/Cart->src/main/kotlin/demo/ui/Screen
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`swift shared-mutable-state > fires where it should, with a stable message 1`] = `
+"warning[shared-mutable-state]: counter is global state changed at runtime and shared by 3 modules: 1 write
+  --> Sources/Demo/state/State.swift:2:5
+   = note: bump mutates it at Sources/Demo/state/State.swift:7:5
+   = note: read by Sources/Demo/a/A, Sources/Demo/b/B
+   = help: hand counter out through Sources/Demo/state/State's operations, or pass the state to the code that needs it, instead of a global others read
+   = key: shared-mutable-state:Sources/Demo/state/State.swift#counter
+
+error[shared-mutable-state]: hooks is global state changed at runtime and shared by 3 modules: 1 write
+  --> Sources/Demo/state/State.swift:3:5
+   = note: a mutates it at Sources/Demo/a/A.swift:2:5
+   = note: read by Sources/Demo/b/B
+   = help: keep hooks inside Sources/Demo/state/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:Sources/Demo/state/State.swift#hooks
+
+error[shared-mutable-state]: Registry.active is global state changed at runtime and shared by 3 modules: 1 write
+  --> Sources/Demo/state/State.swift:11:16
+   = note: a writes it at Sources/Demo/a/A.swift:3:14
+   = note: read by Sources/Demo/b/B
+   = help: keep active inside Sources/Demo/state/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:Sources/Demo/state/State.swift#Registry.active
+
+error[shared-mutable-state]: Registry.seen is global state changed at runtime and shared by 3 modules: 1 write
+  --> Sources/Demo/state/State.swift:12:16
+   = note: a mutates it at Sources/Demo/a/A.swift:4:14
+   = note: read by Sources/Demo/b/B
+   = help: keep seen inside Sources/Demo/state/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:Sources/Demo/state/State.swift#Registry.seen
+
+shallowlint: 3 errors, 1 warning
+"
+`;
+
+exports[`swift layers > fires where it should, with a stable message 1`] = `
+"error[layers]: Sources/Demo/domain/Cart (layer domain) uses Sources/Demo/ui/Screen (layer ui), a layer above it: 1 place
+  --> Sources/Demo/domain/Cart.swift:1:38
+   = note: uses accent
+   = note: at Sources/Demo/domain/Cart.swift:1:38
+   = help: move what Sources/Demo/domain/Cart needs down into domain or below, or let Sources/Demo/domain/Cart declare an interface that Sources/Demo/ui/Screen implements; if domain may use ui, add "domain -> ui" to rules.layers.allow
+   = key: layers:Sources/Demo/domain/Cart->Sources/Demo/ui/Screen
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`rust shared-mutable-state > fires where it should, with a stable message 1`] = `
+"error[shared-mutable-state]: COUNTER is global state changed at runtime and shared by 3 modules: 2 writes
+  --> src/state/mod.rs:6:16
+   = note: a writes it at src/a/mod.rs:6:9
+   = note: bump writes it at src/state/mod.rs:13:9
+   = note: read by src/b
+   = help: keep COUNTER inside src/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/state/mod.rs#COUNTER
+
+error[shared-mutable-state]: HOOKS is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/state/mod.rs:7:12
+   = note: a mutates it at src/a/mod.rs:8:5
+   = note: read by src/b
+   = help: keep HOOKS inside src/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/state/mod.rs#HOOKS
+
+error[shared-mutable-state]: TICKS is global state changed at runtime and shared by 3 modules: 2 writes
+  --> src/state/mod.rs:8:12
+   = note: a mutates it at src/a/mod.rs:9:5
+   = note: bump mutates it at src/state/mod.rs:15:5
+   = note: read by src/b
+   = help: keep TICKS inside src/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/state/mod.rs#TICKS
+
+shallowlint: 3 errors, 0 warnings
+"
+`;
+
+exports[`rust layers > fires where it should, with a stable message 1`] = `
+"error[layers]: src/domain (layer domain) uses src/ui (layer ui), a layer above it: 1 place
+  --> src/domain/mod.rs:2:44
+   = note: uses ACCENT
+   = note: at src/domain/mod.rs:2:44
+   = help: move what src/domain needs down into domain or below, or let src/domain declare an interface that src/ui implements; if domain may use ui, add "domain -> ui" to rules.layers.allow
+   = key: layers:src/domain->src/ui
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`go shared-mutable-state > fires where it should, with a stable message 1`] = `
+"warning[shared-mutable-state]: Counter is global state changed at runtime and shared by 3 modules: 1 write
+  --> state/state.go:4:5
+   = note: Bump writes it at state/state.go:12:15
+   = note: read by a, b
+   = help: hand Counter out through state's operations, or pass the state to the code that needs it, instead of a global others read
+   = key: shared-mutable-state:state/state.go#Counter
+
+error[shared-mutable-state]: Default is global state changed at runtime and shared by 3 modules: 1 write
+  --> state/state.go:6:5
+   = note: A mutates it at a/a.go:7:8
+   = note: read by b
+   = help: keep Default inside state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:state/state.go#Default
+
+error[shared-mutable-state]: Hooks is global state changed at runtime and shared by 3 modules: 1 write
+  --> state/state.go:5:5
+   = note: A mutates it at a/a.go:6:8
+   = note: read by b
+   = help: keep Hooks inside state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:state/state.go#Hooks
+
+shallowlint: 2 errors, 1 warning
+"
+`;
+
+exports[`go layers > fires where it should, with a stable message 1`] = `
+"error[layers]: domain (layer domain) uses ui (layer ui), a layer above it: 1 place
+  --> domain/domain.go:8:53
+   = note: uses Accent
+   = note: at domain/domain.go:8:53
+   = help: move what domain needs down into domain or below, or let domain declare an interface that ui implements; if domain may use ui, add "domain -> ui" to rules.layers.allow
+   = key: layers:domain->ui
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`python shared-mutable-state > fires where it should, with a stable message 1`] = `
+"warning[shared-mutable-state]: counter is global state changed at runtime and shared by 3 modules: 1 write
+  --> demo/state.py:5:1
+   = note: bump writes it at demo/state.py:13:5
+   = note: read by demo/a, demo/b
+   = help: hand counter out through demo/state's operations, or pass the state to the code that needs it, instead of a global others read
+   = key: shared-mutable-state:demo/state.py#counter
+
+error[shared-mutable-state]: hooks is global state changed at runtime and shared by 3 modules: 1 write
+  --> demo/state.py:6:1
+   = note: a mutates it at demo/a.py:6:11
+   = note: read by demo/b
+   = help: keep hooks inside demo/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:demo/state.py#hooks
+
+error[shared-mutable-state]: Registry.active is global state changed at runtime and shared by 3 modules: 1 write
+  --> demo/state.py:17:5
+   = note: a writes it at demo/a.py:8:14
+   = note: read by demo/b
+   = help: keep active inside demo/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:demo/state.py#Registry.active
+
+error[shared-mutable-state]: seen is global state changed at runtime and shared by 3 modules: 1 write
+  --> demo/state.py:7:1
+   = note: a mutates it at demo/a.py:7:5
+   = note: read by demo/b
+   = help: keep seen inside demo/state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:demo/state.py#seen
+
+shallowlint: 3 errors, 1 warning
+"
+`;
+
+exports[`python layers > fires where it should, with a stable message 1`] = `
+"error[layers]: demo/domain/cart (layer domain) uses demo/ui/screen (layer ui), a layer above it: 1 place
+  --> demo/domain/cart.py:6:37
+   = note: uses ACCENT
+   = note: at demo/domain/cart.py:6:37
+   = help: move what demo/domain/cart needs down into domain or below, or let demo/domain/cart declare an interface that demo/ui/screen implements; if domain may use ui, add "domain -> ui" to rules.layers.allow
+   = key: layers:demo/domain/cart->demo/ui/screen
+
+shallowlint: 1 error, 0 warnings
+"
+`;

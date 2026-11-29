@@ -1,0 +1,5 @@
+package b
+
+import "demo/state"
+
+func B() int { return state.Counter + len(state.Hooks) + state.Limit + len(state.Default.Name) }

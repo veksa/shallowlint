@@ -6,7 +6,6 @@ import (
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/build"
-	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/discover"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/report"
@@ -29,7 +28,7 @@ func built(t *testing.T, path string) *model.Model {
 
 func checkBuilt(t *testing.T, path string) []rules.Finding {
 	t.Helper()
-	return rules.Run(built(t, path), config.Default())
+	return rules.Run(built(t, path), fixtureConfig(t, filepath.Join("..", "..", "test", "fixtures", "rules", path)))
 }
 
 func TestRulesOnBuiltFixtures(t *testing.T) {

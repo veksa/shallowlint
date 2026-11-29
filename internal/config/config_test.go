@@ -116,12 +116,53 @@ func TestSettingsJSONKeepsItsKeyOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"heldInMind":7,"exclude":[],"generated":[],"rules":{"field-leak":{"reads":true,"minPlaces":2,"minModules":2},"tangle":{"minItems":2},"shallow-module":{"types":false}}}`
+	want := `{"heldInMind":7,"exclude":[],"generated":[],"rules":{"field-leak":{"reads":true,"minPlaces":2,"minModules":2},"tangle":{"minItems":2},"shallow-module":{"types":false},"layers":{"order":[],"allow":[],"ignoreTypeImports":false}}}`
 	if string(data) != want {
 		t.Errorf("got %s", data)
 	}
 	var round Config
 	if err := json.Unmarshal(data, &round); err != nil || !reflect.DeepEqual(round, Default()) {
 		t.Errorf("round trip: %+v %v", round, err)
+	}
+}
+
+func TestLayersAreReadAndChecked(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "shallowlint.config.json", `{"rules": {"layers": {
+		"order": [{"name": "ui", "paths": ["src/ui/"]}, {"name": " domain ", "paths": ["src/domain/"]}],
+		"allow": ["domain -> ui"], "ignoreTypeImports": true}}}`)
+	loaded, err := Load(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	layers := loaded.Config.Rules.Layers
+	want := []Layer{{Name: "ui", Paths: []string{"src/ui/"}}, {Name: "domain", Paths: []string{"src/domain/"}}}
+	if !reflect.DeepEqual(layers.Order, want) || !layers.IgnoreTypeImports || !layers.Allowed("domain", "ui") || layers.Allowed("ui", "domain") {
+		t.Errorf("layers: %+v", layers)
+	}
+	for text, want := range map[string]string{
+		`{"rules": {"layers": {"order": {}}}}`:                                                               "config.rules.layers.order must be a list of layers, top first",
+		`{"rules": {"layers": {"order": [{"name": "ui"}]}}}`:                                                 "config.rules.layers.order[0].paths must list at least one glob",
+		`{"rules": {"layers": {"order": [{"name": "ui", "paths": ["a/"], "x": 1}]}}}`:                        `config.rules.layers.order[0]: unknown key "x"`,
+		`{"rules": {"layers": {"order": [{"name": "a", "paths": ["a/"]}, {"name": "a", "paths": ["b/"]}]}}}`: `config.rules.layers.order: layer "a" is named twice`,
+		`{"rules": {"layers": {"allow": ["ui"]}}}`:                                                           `config.rules.layers.allow must be a list of "lower -> upper"`,
+		`{"rules": {"layers": {"order": [{"name": "ui", "paths": ["a/"]}], "allow": ["data -> ui"]}}}`:       `config.rules.layers.allow: no layer named "data"`,
+	} {
+		write(t, root, "shallowlint.config.json", text)
+		if got := message(t, root); got != want {
+			t.Errorf("%s: got %q", text, got)
+		}
+	}
+}
+
+func TestLoadFileReadsAConfigFromAnyPath(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, "elsewhere.json", `{"heldInMind": 4}`)
+	loaded, err := LoadFile(filepath.Join(root, "elsewhere.json"))
+	if err != nil || loaded.Config.HeldInMind != 4 {
+		t.Fatalf("%+v %v", loaded, err)
+	}
+	if _, err := LoadFile(filepath.Join(root, "missing.json")); err == nil || err.Error() != "missing.json: no such file" {
+		t.Errorf("missing: %v", err)
 	}
 }

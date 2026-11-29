@@ -6,7 +6,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/frontend"
 	"github.com/veksa/shallowlint/internal/report"
 	"github.com/veksa/shallowlint/internal/rules"
@@ -26,7 +25,7 @@ func frontendFindings(t *testing.T, d frontend.Descriptor, rule rules.RuleID, si
 		t.Fatal(err)
 	}
 	var findings []rules.Finding
-	for _, finding := range rules.Run(m, config.Default()) {
+	for _, finding := range rules.Run(m, fixtureConfig(t, filepath.Join("..", "..", "test", "fixtures", d.Language, string(rule), side))) {
 		if finding.Rule == rule {
 			findings = append(findings, finding)
 		}
@@ -37,7 +36,7 @@ func frontendFindings(t *testing.T, d frontend.Descriptor, rule rules.RuleID, si
 func TestFrontendRulesFireAndStayQuiet(t *testing.T) {
 	expected := snapshots(t)
 	for _, d := range frontend.All {
-		for _, rule := range []rules.RuleID{rules.FieldLeak, rules.ShallowModule, rules.ModuleCycle} {
+		for _, rule := range []rules.RuleID{rules.FieldLeak, rules.ShallowModule, rules.ModuleCycle, rules.SharedMutableState, rules.Layers} {
 			t.Run(d.Language+" "+string(rule), func(t *testing.T) {
 				findings := frontendFindings(t, d, rule, "fires")
 				if len(findings) == 0 {

@@ -12,10 +12,12 @@ import (
 // Findings as SARIF 2.1.0, for code scanning: one result per finding, its key as the fingerprint.
 
 var ruleDescriptions = map[rules.RuleID]string{
-	rules.ModuleCycle:   "Modules import each other in a cycle.",
-	rules.Tangle:        "A folder and a module inside it need each other.",
-	rules.FieldLeak:     "State of one module is changed, or read, from others.",
-	rules.ShallowModule: "A caller has to know more of a module than the module hides.",
+	rules.ModuleCycle:        "Modules import each other in a cycle.",
+	rules.Tangle:             "A folder and a module inside it need each other.",
+	rules.FieldLeak:          "State of one module is changed, or read, from others.",
+	rules.ShallowModule:      "A caller has to know more of a module than the module hides.",
+	rules.SharedMutableState: "A global changed at runtime is shared by several modules.",
+	rules.Layers:             "A layer uses a layer above it.",
 }
 
 const docs = "https://github.com/veksa/shallowlint/blob/main/docs/rules"

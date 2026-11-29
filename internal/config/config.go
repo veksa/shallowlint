@@ -33,6 +33,34 @@ type Rules struct {
 	FieldLeak     FieldLeak     `json:"field-leak"`
 	Tangle        Tangle        `json:"tangle"`
 	ShallowModule ShallowModule `json:"shallow-module"`
+	Layers        Layers        `json:"layers"`
+}
+
+// Layers is the order the code is built in, top first: a layer may use the layers below it, never one above. Files
+// in no layer are free. With no layers the rule reports nothing.
+type Layers struct {
+	Order []Layer `json:"order"`
+	// Allow lists uses the order forbids but the project accepts, as `"lower -> upper"` with layer names.
+	Allow []string `json:"allow"`
+	// IgnoreTypeImports: a use only as a type does not count, nor does an import of types only.
+	IgnoreTypeImports bool `json:"ignoreTypeImports"`
+}
+
+// Layer is a name and the globs of the files that belong to it; a file belongs to the first layer that matches it.
+type Layer struct {
+	Name  string   `json:"name"`
+	Paths []string `json:"paths"`
+}
+
+// Allowed: the uses from layer from into layer to that the config accepts.
+func (l Layers) Allowed(from, to string) bool {
+	for _, entry := range l.Allow {
+		lower, upper, _ := strings.Cut(entry, "->")
+		if strings.TrimSpace(lower) == from && strings.TrimSpace(upper) == to {
+			return true
+		}
+	}
+	return false
 }
 
 type FieldLeak struct {
@@ -62,6 +90,7 @@ func Default() Config {
 			FieldLeak:     FieldLeak{Reads: true, MinPlaces: 2, MinModules: 2},
 			Tangle:        Tangle{MinItems: 2},
 			ShallowModule: ShallowModule{Types: false},
+			Layers:        Layers{Order: []Layer{}, Allow: []string{}},
 		},
 	}
 }
@@ -78,6 +107,22 @@ type LoadedConfig struct {
 	Config Config
 	// Source is the file it came from, relative to the root, or "" for the defaults.
 	Source string
+}
+
+// LoadFile reads the configuration from a file given by hand, in the form of `shallowlint.config.json`.
+func LoadFile(file string) (LoadedConfig, error) {
+	own, found, err := readJSON(file)
+	if err != nil {
+		return LoadedConfig{}, err
+	}
+	if !found {
+		return LoadedConfig{}, fail("%s: no such file", filepath.Base(file))
+	}
+	config := Default()
+	if err := readTop(own, &config); err != nil {
+		return LoadedConfig{}, err
+	}
+	return LoadedConfig{Config: config, Source: file}, nil
 }
 
 // Load reads the configuration of the repository at root.
@@ -209,7 +254,7 @@ func section(fields []field) func(string, jsjson.Value) error {
 
 func readTop(value jsjson.Value, config *Config) error {
 	rules := &config.Rules
-	return readSection("config", value, []field{
+	if err := readSection("config", value, []field{
 		{"heldInMind", positive(&config.HeldInMind)},
 		{"exclude", globs(&config.Exclude)},
 		{"generated", globs(&config.Generated)},
@@ -221,8 +266,99 @@ func readTop(value jsjson.Value, config *Config) error {
 			})},
 			{"tangle", section([]field{{"minItems", positive(&rules.Tangle.MinItems)}})},
 			{"shallow-module", section([]field{{"types", boolean(&rules.ShallowModule.Types)}})},
+			{"layers", section([]field{
+				{"order", layerList(&rules.Layers.Order)},
+				{"allow", allowList(&rules.Layers.Allow)},
+				{"ignoreTypeImports", boolean(&rules.Layers.IgnoreTypeImports)},
+			})},
 		})},
-	})
+	}); err != nil {
+		return err
+	}
+	return checkLayers(rules.Layers)
+}
+
+func layerList(target *[]Layer) func(string, jsjson.Value) error {
+	return func(label string, value jsjson.Value) error {
+		list, ok := value.([]jsjson.Value)
+		if !ok {
+			return fail("%s must be a list of layers, top first", label)
+		}
+		layers := make([]Layer, 0, len(list))
+		seen := map[string]bool{}
+		for index, entry := range list {
+			where := fmt.Sprintf("%s[%d]", label, index)
+			var layer Layer
+			if err := readSection(where, entry, []field{
+				{"name", text(&layer.Name)},
+				{"paths", globs(&layer.Paths)},
+			}); err != nil {
+				return err
+			}
+			if layer.Name == "" || strings.Contains(layer.Name, "->") {
+				return fail("%s.name must be a name without \"->\"", where)
+			}
+			if len(layer.Paths) == 0 {
+				return fail("%s.paths must list at least one glob", where)
+			}
+			if seen[layer.Name] {
+				return fail(`%s: layer "%s" is named twice`, label, layer.Name)
+			}
+			seen[layer.Name] = true
+			layers = append(layers, layer)
+		}
+		*target = layers
+		return nil
+	}
+}
+
+// allowList reads `"lower -> upper"` entries; the layers they name are checked once the whole config is read.
+func allowList(target *[]string) func(string, jsjson.Value) error {
+	return func(label string, value jsjson.Value) error {
+		list, ok := value.([]jsjson.Value)
+		if !ok {
+			return fail(`%s must be a list of "lower -> upper"`, label)
+		}
+		entries := make([]string, 0, len(list))
+		for _, entry := range list {
+			pair, ok := entry.(string)
+			lower, upper, cut := strings.Cut(pair, "->")
+			if !ok || !cut || strings.TrimSpace(lower) == "" || strings.TrimSpace(upper) == "" {
+				return fail(`%s must be a list of "lower -> upper"`, label)
+			}
+			entries = append(entries, pair)
+		}
+		*target = entries
+		return nil
+	}
+}
+
+func text(target *string) func(string, jsjson.Value) error {
+	return func(label string, value jsjson.Value) error {
+		word, ok := value.(string)
+		if !ok {
+			return fail("%s must be a string", label)
+		}
+		*target = strings.TrimSpace(word)
+		return nil
+	}
+}
+
+// checkLayers: every layer an allow entry names is in the order.
+func checkLayers(layers Layers) error {
+	known := map[string]bool{}
+	for _, layer := range layers.Order {
+		known[layer.Name] = true
+	}
+	for _, entry := range layers.Allow {
+		lower, upper, _ := strings.Cut(entry, "->")
+		for _, name := range []string{strings.TrimSpace(lower), strings.TrimSpace(upper)} {
+			if !known[name] {
+				return fail(`config.rules.layers.allow: no layer named "%s"`, name)
+			}
+		}
+	}
+	return nil
 }
 
 // readSection checks one object of the config against its known keys, in the order JavaScript enumerates them, and

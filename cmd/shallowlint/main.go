@@ -50,6 +50,7 @@ Options:
   --json              the same as --format json; with model, the whole model as JSON
   --all               text: list the findings the baseline covers too
   --baseline <file>   read and write the baseline here
+  --config <file>     read the config from this file instead of the root's
   --update-baseline   record the current findings as the baseline and exit 0
   --shrink            drop stale keys and lower improved metrics in the baseline, never add any; then check
   --base <rev>        compare with the findings of a git revision instead of the baseline file
@@ -181,7 +182,12 @@ func mainCommand(argv []string, io Io) int {
 		io.Err("no such folder or command: " + shown + "\n\n" + helpText())
 		return 2
 	}
-	loaded, err := config.Load(root)
+	var loaded config.LoadedConfig
+	if file := parsed.text("config"); file != nil {
+		loaded, err = config.LoadFile(resolvePath(*file))
+	} else {
+		loaded, err = config.Load(root)
+	}
 	if err != nil {
 		var configError *config.ConfigError
 		if !errors.As(err, &configError) {

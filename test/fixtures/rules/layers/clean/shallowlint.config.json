@@ -1,0 +1,13 @@
+{
+  "rules": {
+    "layers": {
+      "order": [
+        { "name": "ui", "paths": ["**/ui/"] },
+        { "name": "domain", "paths": ["**/domain/"] },
+        { "name": "data", "paths": ["**/data/"] }
+      ],
+      "allow": ["data -> domain"],
+      "ignoreTypeImports": true
+    }
+  }
+}

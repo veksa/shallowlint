@@ -25,7 +25,8 @@ const agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
 	"- Fix what it flags at the root, not with mechanical moves that hide it.\n" +
 	"  - `module-cycle`, `tangle`: which layer should each module sit on? Which module should know about which?\n" +
 	"  - `field-leak`, `shallow-module`: why do these fields and functions exist, and how are they used? Can they go\n" +
-	"    behind a narrow interface? Fix the leaks of one type together, not one at a time.\n"
+	"    behind a narrow interface? Fix the leaks of one type together, not one at a time.\n" +
+	"  - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?\n"
 
 func ruleList() string {
 	names := make([]string, len(rules.RULES))
