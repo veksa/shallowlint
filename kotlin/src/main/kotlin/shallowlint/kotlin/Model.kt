@@ -359,13 +359,18 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         private var decoratorDepth = 0
         private var objectDepth = 0
         private val mutated = IdentityHashMap<FirElement, Boolean>()
+        // The types of constructor parameters: a dependency the class needs to be built, not only when it runs.
+        private val injected = IdentityHashMap<FirElement, Boolean>()
+        // Inside an Expo `Prop(...)` closure: the declaration that wires a view prop, whose writes set the view.
+        private var propDepth = 0
 
         private val from: String? get() = owners.lastOrNull { it != null }
 
         private fun emit(target: String, source: KtSourceElement?, access: String, onLocal: Boolean = false, handedOver: Boolean = false) {
             if (source == null) return
             val (line, column) = src.position(source.startOffset)
-            references += Reference(target, from, src.module, src.rel, line, column, access, functionDepth > 0, decoratorDepth > 0, onLocal, handedOver)
+            val declaring = decoratorDepth > 0 || (propDepth > 0 && (access == "write" || access == "mutate"))
+            references += Reference(target, from, src.module, src.rel, line, column, access, functionDepth > 0, declaring, onLocal, handedOver)
             val item = itemByKey[target] ?: return
             if (item.module == src.module) return
             val edge = edges.getOrPut(src.module + "\u0000" + item.module) {
@@ -423,7 +428,11 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                         }
                     }
                 }
-                is FirConstructor, is FirAnonymousInitializer, is FirAnonymousFunction, is FirPropertyAccessor ->
+                is FirConstructor -> {
+                    element.valueParameters.forEach { injected[it.returnTypeRef] = true }
+                    inFunction { element.acceptChildren(this) }
+                }
+                is FirAnonymousInitializer, is FirAnonymousFunction, is FirPropertyAccessor ->
                     inFunction { element.acceptChildren(this) }
                 is FirAnnotation -> {
                     decoratorDepth++
@@ -445,7 +454,10 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     val key = targetKey((reference as? FirResolvedNamedReference)?.resolvedSymbol)
                     if (key != null) emit(key, reference.source ?: element.source, "call")
                     else if (reference is FirNamedReference && reference.name.asString() in MUTATORS) element.explicitReceiver?.let { mutated[it] = true }
+                    val prop = (reference as? FirNamedReference)?.name?.asString() == "Prop"
+                    if (prop) propDepth++
                     element.acceptChildren(this)
+                    if (prop) propDepth--
                 }
                 is FirCallableReferenceAccess -> {
                     val reference = element.calleeReference
@@ -472,8 +484,13 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                 }
                 is FirResolvedTypeRef -> {
                     if (!isFake(element.source)) {
+                        // A constructor parameter's type is read when the class is built: a value dependency.
+                        val inject = injected.containsKey(element)
+                        val depth = functionDepth
+                        if (inject) functionDepth = 0
                         val seen = HashSet<String>()
-                        classIds(element.coneType) { id -> classKey[id]?.let { if (seen.add(it)) emit(it, element.source, "type") } }
+                        classIds(element.coneType) { id -> classKey[id]?.let { if (seen.add(it)) emit(it, element.source, if (inject) "read" else "type") } }
+                        functionDepth = depth
                     }
                     element.annotations.forEach { it.accept(this) }
                 }

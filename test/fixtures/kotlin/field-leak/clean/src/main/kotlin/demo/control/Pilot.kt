@@ -9,5 +9,6 @@ fun steer(engine: Engine): Mode {
     snapshot.speed = engine.tick().speed
     val record = Record("a")
     record.label = "b"
+    if (engine.rated < 0) return Mode.IDLE
     return Mode.RUN
 }

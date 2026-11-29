@@ -3,6 +3,12 @@ package demo.engine
 class Engine {
     private var speed = 0
 
+    // A val is read-only: reading it from outside hands out nothing that can change behind Engine's back.
+    val rated = 100
+
+    // Written only by a view module's Prop closure: the declaration that wires a view prop.
+    var throttle = 0
+
     fun tick(): Snapshot {
         speed++
         return Snapshot(speed)
