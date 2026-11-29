@@ -20,24 +20,20 @@ inputs:
   output:
     description: Write the report to this file instead of the log, e.g. for SARIF upload.
     default: ''
-  node-version:
-    description: Node.js version to run shallowlint on (actions/setup-node sets it for the rest of the job too).
-    default: '24'
 
 runs:
   using: composite
   steps:
-    - uses: actions/setup-node@v5
+    - uses: actions/setup-go@v6
       with:
-        node-version: ${{ inputs.node-version }}
-        package-manager-cache: false
+        go-version-file: ${{ github.action_path }}/go.mod
+        cache-dependency-path: |
+          ${{ github.action_path }}/go.sum
+          ${{ github.action_path }}/shim/go.sum
     - name: Build shallowlint
       shell: bash
       working-directory: ${{ github.action_path }}
-      run: |
-        corepack enable
-        yarn install --immutable
-        yarn build
+      run: go build -trimpath -o "$RUNNER_TEMP/shallowlint-bin/" ./cmd/shallowlint
     - name: Check
       shell: bash
       env:
@@ -49,7 +45,7 @@ runs:
         args=(check "$TARGET" --format "$FORMAT")
         if [ -n "$BASE" ]; then args+=(--base "$BASE"); fi
         if [ -n "$OUTPUT" ]; then
-          node "$GITHUB_ACTION_PATH/dist/bin.js" "${args[@]}" > "$OUTPUT"
+          "$RUNNER_TEMP/shallowlint-bin/shallowlint" "${args[@]}" > "$OUTPUT"
         else
-          node "$GITHUB_ACTION_PATH/dist/bin.js" "${args[@]}"
+          "$RUNNER_TEMP/shallowlint-bin/shallowlint" "${args[@]}"
         fi

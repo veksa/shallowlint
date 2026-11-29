@@ -4,44 +4,84 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 permissions:
   contents: read
 
 jobs:
-  check:
-    name: check (node ${{ matrix.node }})
-    runs-on: ubuntu-latest
+  go:
+    name: go ${{ matrix.go }} (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24]
+        os: [ubuntu-latest, macos-latest, windows-latest]
+        # The minimum in go.mod, and the latest release.
+        go: ['1.26', stable]
+    defaults:
+      run:
+        shell: bash
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/setup-node@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
         with:
-          node-version: ${{ matrix.node }}
-          # Its cache step would call the global yarn 1 before corepack provides yarn 4.
+          go-version: ${{ matrix.go }}
+          cache-dependency-path: |
+            go.sum
+            shim/go.sum
+      - run: go vet ./...
+      - run: go test ./...
+      - run: go build -o dist/ ./cmd/shallowlint
+      - run: dist/shallowlint model test/fixtures/native --no-cache
+      - run: dist/shallowlint check test/fixtures/monorepo --no-cache
+
+  npm:
+    name: npm packages
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            shim/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
           package-manager-cache: false
-      - run: corepack enable
-      - run: yarn install --immutable
-      - run: yarn check-all
-      - run: yarn build
-      - run: node dist/bin.js model test/fixtures/native --no-cache
-      - run: node dist/bin.js check . --no-cache
+      - run: scripts/build-binaries.sh
+      - run: node scripts/npm-packages.mjs
+      # What the launcher finds once npm has installed the linux-x64 package next to it.
+      - name: The launcher runs the installed binary
+        run: |
+          mkdir -p node_modules/@veksa
+          cp -r dist/npm/linux-x64 node_modules/@veksa/shallowlint-linux-x64
+          test "$(node npm/shallowlint.js --version)" = "$(jq -r .version package.json)"
+          node npm/shallowlint.js model test/fixtures/native --no-cache
+      - run: npm pack --dry-run
+      - run: npm pack --dry-run ./dist/npm/linux-x64
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-binaries
+          path: dist/bin/
+          retention-days: 7
 
   action:
     name: action
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - uses: ./
         with:
+          path: test/fixtures/monorepo
           base: ${{ github.event.pull_request.base.sha || 'HEAD~1' }}
       - uses: ./
         with:
+          path: test/fixtures/monorepo
           format: sarif
           output: shallowlint.sarif
-      - run: node -e "const s = JSON.parse(require('fs').readFileSync('shallowlint.sarif', 'utf8')); if (s.version !== '2.1.0') process.exit(1)"
+      - run: jq -e '.version == "2.1.0"' shallowlint.sarif

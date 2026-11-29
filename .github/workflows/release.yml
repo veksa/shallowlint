@@ -1,0 +1,76 @@
+# A version tag (`npm run release 0.2.0` makes and pushes it) publishes everything from one commit:
+#   npm     shallowlint — the launcher — and @veksa/shallowlint-<platform>-<arch>, one binary each, which the
+#           launcher lists as optional dependencies
+#   GitHub  a release with the six binaries and their SHA256SUMS
+# npm gets the versions staged, not published: a maintainer approves each with 2FA (`npm stage list shallowlint`,
+# `npm stage list @veksa/shallowlint-linux-x64` and so on, then `npm stage approve <id>`), and only then can they be
+# installed. Needs the NPM_TOKEN secret: a granular token with "Read and write (stage only)" on @veksa and on
+# shallowlint.
+name: release
+
+on:
+  push:
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    uses: ./.github/workflows/ci.yml
+
+  npm:
+    needs: checks
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            shim/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: The tag matches package.json
+        run: test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - run: scripts/build-binaries.sh
+      - run: node scripts/npm-packages.mjs
+      # `npm stage` needs npm 11.15 or later; Node 22 comes with npm 10.
+      - run: npm install --global npm@11
+      # The platform packages first: the launcher is useless until they are there. A pre-release (1.2.0-beta.1)
+      # goes to the `next` dist-tag.
+      - name: Stage the packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        run: |
+          for platform in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-arm64 win32-x64; do
+            npm stage publish "./dist/npm/$platform" --provenance --access public --tag "$DIST_TAG"
+          done
+          npm stage publish --provenance --access public --tag "$DIST_TAG"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-binaries
+          path: dist/bin/
+
+  github:
+    needs: npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v5
+        with:
+          name: shallowlint-binaries
+          path: dist/bin
+      - run: gh release create "$GITHUB_REF_NAME" dist/bin/* --verify-tag --generate-notes $([[ "$GITHUB_REF_NAME" == *-* ]] && echo --prerelease)
+        env:
+          GH_TOKEN: ${{ github.token }}

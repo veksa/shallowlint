@@ -19,39 +19,25 @@
     "react-native",
     "nestjs"
   ],
-  "type": "module",
-  "bin": "./dist/bin.js",
-  "exports": {
-    ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
-    }
+  "bin": {
+    "shallowlint": "npm/shallowlint.js"
   },
   "files": [
-    "dist",
-    "docs"
+    "npm/shallowlint.js"
   ],
   "engines": {
-    "node": ">=22.12"
+    "node": ">=18"
   },
-  "packageManager": "yarn@4.18.1",
   "scripts": {
-    "build": "tsc -p tsconfig.build.json",
-    "compile": "tsc -p tsconfig.json --noEmit",
-    "lint": "oxlint src test",
-    "test": "vitest run",
-    "check-all": "yarn compile && yarn lint && yarn test",
-    "prepack": "yarn build"
+    "check-all": "go vet ./... && go test ./...",
+    "release": "node scripts/release.mjs"
   },
-  "dependencies": {
-    "@typescript/typescript6": "^6.0.2",
-    "oxc-parser": "^0.160.0"
-  },
-  "devDependencies": {
-    "@types/node": "^22",
-    "oxlint": "^1.95.0",
-    "typescript": "^7.0.2",
-    "vite": "^8.4.0",
-    "vitest": "^5.1.2"
+  "optionalDependencies": {
+    "@veksa/shallowlint-darwin-arm64": "0.0.0",
+    "@veksa/shallowlint-darwin-x64": "0.0.0",
+    "@veksa/shallowlint-linux-arm64": "0.0.0",
+    "@veksa/shallowlint-linux-x64": "0.0.0",
+    "@veksa/shallowlint-win32-arm64": "0.0.0",
+    "@veksa/shallowlint-win32-x64": "0.0.0"
   }
 }
