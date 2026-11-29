@@ -50,7 +50,14 @@ var entryAnnotations = map[string]bool{
 	"command": true, "group": true, "task": true, "shared_task": true, "receiver": true, "on_event": true,
 	"register": true, "listener": true, "api_view": true, "validator": true, "field_validator": true,
 	"model_validator": true, "root_validator": true, "callback": true, "middleware": true, "exception_handler": true,
+	// Modal runs what its app object decorates.
+	"function": true, "cls": true, "local_entrypoint": true, "asgi_app": true, "wsgi_app": true,
+	"web_endpoint": true, "fastapi_endpoint": true, "web_server": true,
 }
+
+// externalComponent is the name of a platform component class a library outside the repository subclasses: a type
+// extending one is built by the platform too (`class UploadWorker : lib.UploadWorker`).
+var externalComponent = regexp.MustCompile(`(?:Activity|Service|Worker|Receiver|Provider|Application)$`)
 
 // Base types a platform builds by itself, by name: Android components, Expo modules, Apple app, scene and
 // extension delegates, JPA converters, Nest guards and interceptors.
@@ -145,10 +152,8 @@ func newLiveness(c *context) *liveness {
 		group := language + ":" + variantFolder.ReplaceAllString("/"+item.Module, "/src/*/$1/") + "#" + item.Name
 		d.variants[group] = append(d.variants[group], item)
 	}
+	// A module only tests import is never loaded unless an entry or a package's surface names it: then its code counts.
 	for _, reference := range d.f.references {
-		if d.f.isTestHelper(reference.Module) {
-			continue
-		}
 		if reference.From == nil {
 			d.moduleLevel[reference.Module] = append(d.moduleLevel[reference.Module], reference)
 			continue
@@ -248,6 +253,10 @@ func (d *liveness) run() {
 			}
 		}
 	}
+	declared := map[string]bool{}
+	for _, item := range d.tops {
+		declared[d.f.languageOf(item.Module)+":"+item.Name] = true
+	}
 	for _, item := range d.tops {
 		if d.f.isTest(item.File) {
 			continue
@@ -267,7 +276,8 @@ func (d *liveness) run() {
 		}
 		for _, super := range item.Supertypes {
 			name := lastSegment(super)
-			if entryBaseTypes[name] || baseTypes[name] {
+			external := !declared[language+":"+name] && (language == "kotlin" || language == "swift")
+			if entryBaseTypes[name] || baseTypes[name] || external && externalComponent.MatchString(name) {
 				d.mark(item)
 			}
 		}
@@ -368,13 +378,15 @@ func (d *liveness) drain() {
 			}
 			surface := d.isSurface(module)
 			for _, edge := range d.importsFrom[module] {
-				if edge.Kind == "type" || strings.HasPrefix(edge.To, "package:") {
+				if strings.HasPrefix(edge.To, "package:") {
 					continue
 				}
-				d.load(edge.To)
-				// What an entry or a published package re-exports is part of what it hands out.
+				// What an entry or a published package re-exports, types too, is part of what it hands out.
 				if edge.Reexport && surface {
 					d.markSurface(edge.To, map[string]bool{})
+				}
+				if edge.Kind != "type" {
+					d.load(edge.To)
 				}
 			}
 		}
