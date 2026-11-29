@@ -24,7 +24,7 @@ pub fn model_id(rel: &str) -> String {
 }
 
 fn module_id(w: &World, module: ModId) -> String {
-    model_id(&w.file(w.mods[module].file).rel)
+    model_id(&w.file(w.module(module).file).rel)
 }
 
 /// Derives that make a struct a value even with methods: a `Copy` type is copied by its fields, which are what it
@@ -96,7 +96,7 @@ pub fn model(w: &World, out: &Out) -> String {
     let mut module_files: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
     let mut package_files: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
     let mut module_package: HashMap<String, usize> = HashMap::new();
-    for m in &w.mods {
+    for (_, m) in w.modules() {
         let file = m.file;
         if w.file_owner[file] != Some(m.krate) {
             continue;
@@ -164,13 +164,13 @@ pub fn model(w: &World, out: &Out) -> String {
     // Items.
     s.push_str("],\"items\":[\n");
     let mut items: Vec<ItemRec> = vec![];
-    for (id, d) in w.defs.iter().enumerate() {
+    for (id, d) in w.all_defs() {
         let Some(key) = &d.key else { continue };
         if d.kind == Kind::Mod {
             continue;
         }
         let parent_key = match d.parent {
-            Some(p) => match &w.defs[p].key {
+            Some(p) => match &w.def(p).key {
                 Some(k) => Some(k.clone()),
                 None => continue,
             },
@@ -179,7 +179,7 @@ pub fn model(w: &World, out: &Out) -> String {
         let file = w.file(d.file);
         let (line, column, offset) = file.pos(d.at);
         let attrs = attrs_of(d.src);
-        let info = w.types.get(&id);
+        let info = w.type_info(id);
         let is_static = match d.kind {
             Kind::Variant | Kind::AssocConst => true,
             Kind::Method => match d.src {
@@ -243,9 +243,9 @@ pub fn model(w: &World, out: &Out) -> String {
     let mut edges: BTreeMap<(String, String, &'static str, String), usize> = BTreeMap::new();
     let mut seen: BTreeSet<(String, usize, String, &'static str)> = BTreeSet::new();
     for r in &out.refs {
-        let target = &w.defs[r.target];
+        let target = w.def(r.target);
         let Some(target_key) = &target.key else { continue };
-        let from_key = r.from.and_then(|f| w.defs[f].key.clone());
+        let from_key = r.from.and_then(|f| w.def(f).key.clone());
         let file = w.file(r.file);
         let (line, column, offset) = file.pos(r.at);
         if !seen.insert((file.rel.clone(), offset, target_key.clone(), r.access.name())) {
@@ -355,7 +355,7 @@ pub fn measure(w: &World, out: &Out) -> String {
     let mut s = String::new();
     let mut pairs = BTreeSet::new();
     for p in &out.pairs {
-        let def = &w.defs[p.target];
+        let def = w.def(p.target);
         let (l, c, _) = w.file(p.file).pos(p.at);
         let df = w.file(def.file);
         let (dl, dc, _) = df.pos(def.at);
@@ -364,14 +364,14 @@ pub fn measure(w: &World, out: &Out) -> String {
     for (a, b, c, d, e, f, k) in pairs {
         s.push_str(&format!("P\t{a}\t{b}\t{c}\t{d}\t{e}\t{f}\t{k}\n"));
     }
-    for d in &w.defs {
+    for (_, d) in w.all_defs() {
         if d.key.is_some() && d.kind != Kind::Mod {
             let f = w.file(d.file);
             let (l, c, _) = f.pos(d.at);
             s.push_str(&format!("D\t{}\t{l}\t{c}\n", f.rel));
         }
     }
-    for (m, module) in w.mods.iter().enumerate() {
+    for (m, module) in w.modules() {
         for (file, item) in &module.items {
             if !w.emits(m, *file) {
                 continue;

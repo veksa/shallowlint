@@ -55,7 +55,7 @@ pub fn analyze(root: &Path, projects: &[String], files: &[String]) -> (World, Ou
     let mut world = World::new(root, packages, &listed);
     world.diagnostics.extend(errors);
     let mut walker = Walker::new(&world);
-    for m in 0..world.mods.len() {
+    for (m, _) in world.modules() {
         walker.walk_module(m);
     }
     let out = walker.out;

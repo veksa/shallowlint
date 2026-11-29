@@ -154,9 +154,9 @@ pub struct World {
     pub packages: Vec<Package>,
     pub file_package: HashMap<FileId, usize>,
     pub crates: Vec<Crate>,
-    pub mods: Vec<Module>,
-    pub defs: Vec<Def>,
-    pub types: HashMap<DefId, TypeInfo>,
+    mods: Vec<Module>,
+    defs: Vec<Def>,
+    types: HashMap<DefId, TypeInfo>,
     pub uses: Vec<UseEntry>,
     pub impls: Vec<ImplInfo>,
     pub diagnostics: Vec<String>,
@@ -452,6 +452,29 @@ impl World {
         self.files[id]
     }
 
+    pub fn module(&self, id: ModId) -> &Module {
+        &self.mods[id]
+    }
+
+    /// Every module, by id.
+    pub fn modules(&self) -> impl Iterator<Item = (ModId, &Module)> {
+        self.mods.iter().enumerate()
+    }
+
+    pub fn def(&self, id: DefId) -> &Def {
+        &self.defs[id]
+    }
+
+    /// Every item, by id.
+    pub fn all_defs(&self) -> impl Iterator<Item = (DefId, &Def)> {
+        self.defs.iter().enumerate()
+    }
+
+    /// What the walk learned about a type of the repository: its fields, methods and derives.
+    pub fn type_info(&self, id: DefId) -> Option<&TypeInfo> {
+        self.types.get(&id)
+    }
+
     fn load(&mut self, rel: &str) -> Option<FileId> {
         if let Some(id) = self.file_ids.get(rel) {
             return Some(*id);
@@ -699,7 +722,7 @@ impl World {
 
     // Every argument is a field of the definition; a struct for them would only be built here.
     #[allow(clippy::too_many_arguments)]
-    fn def(
+    fn add_def(
         &mut self,
         module: ModId,
         file: FileId,
@@ -756,7 +779,7 @@ impl World {
         match item {
             Item::Struct(s) => {
                 let vis = vis_of(&s.vis);
-                let def = self.def(module, file, &s.ident, Kind::Struct, vis, None, Src::Item(item), emit);
+                let def = self.add_def(module, file, &s.ident, Kind::Struct, vis, None, Src::Item(item), emit);
                 self.bind(module, Ns::Type, &s.ident.to_string(), def);
                 if !matches!(s.fields, Fields::Named(_)) {
                     self.bind(module, Ns::Value, &s.ident.to_string(), def);
@@ -766,21 +789,22 @@ impl World {
                 self.types.insert(def, TypeInfo { fields, error, ..Default::default() });
             }
             Item::Union(u) => {
-                let def = self.def(module, file, &u.ident, Kind::Union, vis_of(&u.vis), None, Src::Item(item), emit);
+                let def =
+                    self.add_def(module, file, &u.ident, Kind::Union, vis_of(&u.vis), None, Src::Item(item), emit);
                 self.bind(module, Ns::Type, &u.ident.to_string(), def);
                 let fields = self.named_fields(module, file, u.fields.named.iter(), def, emit);
                 self.types.insert(def, TypeInfo { fields, ..Default::default() });
             }
             Item::Enum(e) => {
                 let vis = vis_of(&e.vis);
-                let def = self.def(module, file, &e.ident, Kind::Enum, vis, None, Src::Item(item), emit);
+                let def = self.add_def(module, file, &e.ident, Kind::Enum, vis, None, Src::Item(item), emit);
                 self.bind(module, Ns::Type, &e.ident.to_string(), def);
                 let mut variants = vec![];
                 for v in &e.variants {
                     if is_cfg_test(&v.attrs) {
                         continue;
                     }
-                    variants.push(self.def(
+                    variants.push(self.add_def(
                         module,
                         file,
                         &v.ident,
@@ -796,13 +820,13 @@ impl World {
             }
             Item::Trait(t) => {
                 let vis = vis_of(&t.vis);
-                let def = self.def(module, file, &t.ident, Kind::Trait, vis, None, Src::Item(item), emit);
+                let def = self.add_def(module, file, &t.ident, Kind::Trait, vis, None, Src::Item(item), emit);
                 self.bind(module, Ns::Type, &t.ident.to_string(), def);
                 let mut info = TypeInfo::default();
                 for ti in &t.items {
                     match ti {
                         TraitItem::Fn(f) if !is_cfg_test(&f.attrs) => {
-                            let m = self.def(
+                            let m = self.add_def(
                                 module,
                                 file,
                                 &f.sig.ident,
@@ -815,7 +839,7 @@ impl World {
                             info.assoc.entry(f.sig.ident.to_string()).or_default().push(m);
                         }
                         TraitItem::Const(c) if !is_cfg_test(&c.attrs) => {
-                            let m = self.def(
+                            let m = self.add_def(
                                 module,
                                 file,
                                 &c.ident,
@@ -833,25 +857,29 @@ impl World {
                 self.types.insert(def, info);
             }
             Item::Type(t) => {
-                let def = self.def(module, file, &t.ident, Kind::Alias, vis_of(&t.vis), None, Src::Item(item), emit);
+                let def =
+                    self.add_def(module, file, &t.ident, Kind::Alias, vis_of(&t.vis), None, Src::Item(item), emit);
                 self.bind(module, Ns::Type, &t.ident.to_string(), def);
             }
             Item::Fn(f) => {
                 if is_test_fn(&f.attrs) {
                     return;
                 }
-                let def = self.def(module, file, &f.sig.ident, Kind::Fn, vis_of(&f.vis), None, Src::Item(item), emit);
+                let def =
+                    self.add_def(module, file, &f.sig.ident, Kind::Fn, vis_of(&f.vis), None, Src::Item(item), emit);
                 self.bind(module, Ns::Value, &f.sig.ident.to_string(), def);
             }
             Item::Const(c) => {
                 if c.ident == "_" {
                     return;
                 }
-                let def = self.def(module, file, &c.ident, Kind::Const, vis_of(&c.vis), None, Src::Item(item), emit);
+                let def =
+                    self.add_def(module, file, &c.ident, Kind::Const, vis_of(&c.vis), None, Src::Item(item), emit);
                 self.bind(module, Ns::Value, &c.ident.to_string(), def);
             }
             Item::Static(s) => {
-                let def = self.def(module, file, &s.ident, Kind::Static, vis_of(&s.vis), None, Src::Item(item), emit);
+                let def =
+                    self.add_def(module, file, &s.ident, Kind::Static, vis_of(&s.vis), None, Src::Item(item), emit);
                 self.bind(module, Ns::Value, &s.ident.to_string(), def);
             }
             Item::Use(u) => {
@@ -952,7 +980,7 @@ impl World {
                 continue;
             }
             let Some(ident) = &f.ident else { continue };
-            out.push(self.def(module, file, ident, Kind::Field, vis_of(&f.vis), Some(owner), Src::Field(f), emit));
+            out.push(self.add_def(module, file, ident, Kind::Field, vis_of(&f.vis), Some(owner), Src::Field(f), emit));
         }
         out
     }
@@ -1285,7 +1313,7 @@ impl World {
                 match ii {
                     ImplItem::Fn(f) if !is_cfg_test(&f.attrs) && !is_test_fn(&f.attrs) => {
                         let vis = if inherent { vis_of(&f.vis) } else { Vis::Public };
-                        let def = self.def(
+                        let def = self.add_def(
                             module,
                             file,
                             &f.sig.ident,
@@ -1299,7 +1327,7 @@ impl World {
                     }
                     ImplItem::Const(c) if !is_cfg_test(&c.attrs) => {
                         let vis = if inherent { vis_of(&c.vis) } else { Vis::Public };
-                        let def = self.def(
+                        let def = self.add_def(
                             module,
                             file,
                             &c.ident,

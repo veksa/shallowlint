@@ -172,9 +172,7 @@ impl<'w> Walker<'w> {
             hint: None,
             binding_value: false,
             keyed: w
-                .defs
-                .iter()
-                .enumerate()
+                .all_defs()
                 .filter(|(_, d)| d.key.is_some() && d.kind != Kind::Mod)
                 .map(|(i, d)| ((d.file, d.at), i))
                 .collect(),
@@ -191,7 +189,7 @@ impl<'w> Walker<'w> {
     }
 
     fn rec_at(&mut self, target: DefId, at: usize, access: Access, root: Root, handed: bool, kind: char) {
-        let def = &self.w.defs[target];
+        let def = self.w.def(target);
         if def.kind == Kind::Mod {
             return;
         }
@@ -215,7 +213,7 @@ impl<'w> Walker<'w> {
 
     /// Walks the items of a module, recording the references of those the model holds.
     pub fn walk_module(&mut self, module: ModId) {
-        let items = self.w.mods[module].items.clone();
+        let items = self.w.module(module).items.clone();
         for (file, item) in items {
             if !self.w.emits(module, file) {
                 continue;
@@ -505,7 +503,7 @@ impl<'w> Walker<'w> {
         }
         self.generic_args(&last.arguments, record);
         let defs = self.resolve(path, Ns::Type);
-        let traits: Vec<DefId> = defs.into_iter().filter(|d| self.w.defs[*d].kind == Kind::Trait).collect();
+        let traits: Vec<DefId> = defs.into_iter().filter(|d| self.w.def(*d).kind == Kind::Trait).collect();
         if record {
             let at = self.at(last.ident.span());
             for t in &traits {
@@ -635,7 +633,7 @@ impl<'w> Walker<'w> {
     }
 
     fn adt(&mut self, def: DefId, args: Vec<Ty>) -> Ty {
-        let d = &self.w.defs[def];
+        let d = self.w.def(def);
         match d.kind {
             Kind::Struct | Kind::Enum | Kind::Union => Ty::Adt(def, args),
             Kind::Trait => Ty::Dyn(vec![def]),
@@ -668,25 +666,25 @@ impl<'w> Walker<'w> {
                 if let Some(defs) = scope.get(&segs[0]) {
                     if segs.len() == 1 {
                         let wanted: Vec<DefId> =
-                            defs.iter().copied().filter(|d| ns_of(self.w.defs[*d].kind, ns)).collect();
+                            defs.iter().copied().filter(|d| ns_of(self.w.def(*d).kind, ns)).collect();
                         if !wanted.is_empty() {
                             return wanted;
                         }
                     } else {
                         for d in defs {
-                            let def = &self.w.defs[*d];
+                            let def = self.w.def(*d);
                             if def.kind == Kind::Mod {
                                 let mut rest = vec!["self".to_string()];
                                 rest.extend_from_slice(&segs[1..]);
                                 return self.w.resolve_path(def.target.unwrap(), false, &rest, ns);
                             }
                             if def.kind == Kind::Enum && segs.len() == 2 {
-                                if let Some(info) = self.w.types.get(d) {
+                                if let Some(info) = self.w.type_info(*d) {
                                     let v: Vec<DefId> = info
                                         .variants
                                         .iter()
                                         .copied()
-                                        .filter(|v| self.w.defs[*v].name == segs[1])
+                                        .filter(|v| self.w.def(*v).name == segs[1])
                                         .collect();
                                     if !v.is_empty() {
                                         return v;
@@ -713,7 +711,7 @@ impl<'w> Walker<'w> {
             }
             let at = self.at(path.segments[i - 1].ident.span());
             for d in self.resolve_segs(&segs[..i], path.leading_colon.is_some(), Ns::Type) {
-                if matches!(self.w.defs[d].kind, Kind::Struct | Kind::Enum | Kind::Union | Kind::Trait | Kind::Alias) {
+                if matches!(self.w.def(d).kind, Kind::Struct | Kind::Enum | Kind::Union | Kind::Trait | Kind::Alias) {
                     self.rec(d, at, acc, false, false, 'p');
                 }
             }
@@ -753,7 +751,7 @@ impl<'w> Walker<'w> {
     }
 
     fn type_generics(&self, def: DefId) -> Option<&'static syn::Generics> {
-        match self.w.defs[def].src {
+        match self.w.def(def).src {
             Src::Item(Item::Struct(s)) => Some(&s.generics),
             Src::Item(Item::Enum(e)) => Some(&e.generics),
             Src::Item(Item::Union(u)) => Some(&u.generics),
@@ -764,14 +762,14 @@ impl<'w> Walker<'w> {
     /// The field of a struct by name, and its type for the receiver's generic arguments.
     fn field_of(&self, base: &Ty, name: &str) -> Option<(DefId, Ty)> {
         let Ty::Adt(def, args) = deref(base) else { return None };
-        let info = self.w.types.get(&def)?;
-        let field = info.fields.iter().copied().find(|f| self.w.defs[*f].name == name)?;
-        let Src::Field(f) = self.w.defs[field].src else { return Some((field, Ty::Unknown)) };
+        let info = self.w.type_info(def)?;
+        let field = info.fields.iter().copied().find(|f| self.w.def(*f).name == name)?;
+        let Src::Field(f) = self.w.def(field).src else { return Some((field, Ty::Unknown)) };
         let subst = self.type_generics(def).map(|g| self.subst_of(g, &args)).unwrap_or_default();
         let self_ty = Ty::Adt(def, args.clone());
         let ty = lower_in(
             self.w,
-            &Env { module: self.w.defs[field].module, subst: &subst, self_ty: Some(&self_ty) },
+            &Env { module: self.w.def(field).module, subst: &subst, self_ty: Some(&self_ty) },
             &f.ty,
             0,
         );
@@ -829,7 +827,7 @@ impl<'w> Walker<'w> {
         def: DefId,
         recv: Option<&Ty>,
     ) -> Option<(&'static syn::Signature, HashMap<String, Ty>, Option<Ty>)> {
-        let d = &self.w.defs[def];
+        let d = self.w.def(def);
         match d.src {
             Src::Item(Item::Fn(f)) => Some((&f.sig, HashMap::new(), None)),
             Src::ImplFn(f, imp) => {
@@ -852,7 +850,7 @@ impl<'w> Walker<'w> {
 
     /// What calling an item gives.
     fn call_result(&self, def: DefId, recv: Option<&Ty>) -> Ty {
-        let d = &self.w.defs[def];
+        let d = self.w.def(def);
         match d.kind {
             Kind::Struct => return Ty::Adt(def, vec![]),
             Kind::Variant => return d.parent.map(|p| Ty::Adt(p, vec![])).unwrap_or(Ty::Unknown),
@@ -869,7 +867,7 @@ impl<'w> Walker<'w> {
     /// Parameter types of a function or method (without the receiver), for closures passed to it.
     fn param_types(&self, def: DefId, recv: Option<&Ty>) -> Vec<Ty> {
         let Some((sig, mut subst, self_ty)) = self.sig_of(def, recv) else { return vec![] };
-        let module = self.w.defs[def].module;
+        let module = self.w.def(def).module;
         // Generic parameters stand for their Fn bound, if they have one.
         for p in sig.generics.type_params() {
             let mut t = Ty::Unknown;
@@ -909,7 +907,7 @@ impl<'w> Walker<'w> {
     }
 
     fn value_type(&self, def: DefId) -> Ty {
-        let d = &self.w.defs[def];
+        let d = self.w.def(def);
         let ty: &syn::Type = match d.src {
             Src::Item(Item::Const(c)) => &c.ty,
             Src::Item(Item::Static(s)) => &s.ty,
@@ -1010,10 +1008,10 @@ impl<'w> Walker<'w> {
             let Some(alias) = alias else {
                 // `use Enum::*` inside a function: bind the variants.
                 for d in self.resolve_segs(&path, u.leading_colon.is_some(), Ns::Type) {
-                    if self.w.defs[d].kind == Kind::Enum {
-                        if let Some(info) = self.w.types.get(&d) {
+                    if self.w.def(d).kind == Kind::Enum {
+                        if let Some(info) = self.w.type_info(d) {
                             for v in info.variants.clone() {
-                                let name = self.w.defs[v].name.clone();
+                                let name = self.w.def(v).name.clone();
                                 if let Some(scope) = self.local_uses.last_mut() {
                                     scope.entry(name).or_default().push(v);
                                 }
@@ -1423,9 +1421,9 @@ impl<'w> Walker<'w> {
             }
         };
         if let Ty::Adt(def, _) = &owner {
-            if let Some(info) = self.w.types.get(def) {
+            if let Some(info) = self.w.type_info(*def) {
                 let variants: Vec<DefId> =
-                    info.variants.iter().copied().filter(|v| self.w.defs[*v].name == *name).collect();
+                    info.variants.iter().copied().filter(|v| self.w.def(*v).name == *name).collect();
                 if !variants.is_empty() {
                     return self.value_defs(&variants, at, acc);
                 }
@@ -1436,7 +1434,7 @@ impl<'w> Walker<'w> {
             return Ty::Unknown;
         }
         for d in &members {
-            let kind = self.w.defs[*d].kind;
+            let kind = self.w.def(*d).kind;
             let (access, handed) = match kind {
                 Kind::Method if acc == Access::Call => (Access::Call, false),
                 Kind::Method => (Access::Read, true),
@@ -1445,7 +1443,7 @@ impl<'w> Walker<'w> {
             self.rec(*d, at, access, false, handed, 'p');
         }
         let first = members[0];
-        match self.w.defs[first].kind {
+        match self.w.def(first).kind {
             Kind::Method => Ty::FnDef(first, Some(Box::new(owner))),
             _ => self.value_type(first),
         }
@@ -1454,7 +1452,7 @@ impl<'w> Walker<'w> {
     fn value_defs(&mut self, defs: &[DefId], at: usize, acc: Access) -> Ty {
         let mut ty = Ty::Unknown;
         for (i, d) in defs.iter().enumerate() {
-            let kind = self.w.defs[*d].kind;
+            let kind = self.w.def(*d).kind;
             let (access, handed) = match kind {
                 Kind::Fn | Kind::Method if acc == Access::Call => (Access::Call, false),
                 Kind::Fn | Kind::Method => (Access::Read, true),
@@ -1468,7 +1466,7 @@ impl<'w> Walker<'w> {
                     Kind::Fn | Kind::Method => Ty::FnDef(*d, None),
                     Kind::Struct | Kind::Variant if acc == Access::Call => Ty::FnDef(*d, None),
                     Kind::Struct => Ty::Adt(*d, vec![]),
-                    Kind::Variant => self.w.defs[*d].parent.map(|p| Ty::Adt(p, vec![])).unwrap_or(Ty::Unknown),
+                    Kind::Variant => self.w.def(*d).parent.map(|p| Ty::Adt(p, vec![])).unwrap_or(Ty::Unknown),
                     Kind::Const | Kind::Static | Kind::AssocConst => self.value_type(*d),
                     _ => Ty::Unknown,
                 };
@@ -1567,7 +1565,7 @@ impl<'w> Walker<'w> {
         }
         let at = self.at(m.method.span());
         let targets: Vec<DefId> =
-            self.members_of(&recv, &name).into_iter().filter(|d| self.w.defs[*d].kind == Kind::Method).collect();
+            self.members_of(&recv, &name).into_iter().filter(|d| self.w.def(*d).kind == Kind::Method).collect();
         if !targets.is_empty() {
             self.out.resolved_members += 1;
             for t in &targets {
@@ -1616,8 +1614,8 @@ impl<'w> Walker<'w> {
             }
         } else if segs.len() == 2 && segs[0] == "Self" {
             if let Some(d) = self.self_def {
-                if let Some(info) = self.w.types.get(&d) {
-                    target = info.variants.iter().copied().find(|v| self.w.defs[*v].name == segs[1]);
+                if let Some(info) = self.w.type_info(d) {
+                    target = info.variants.iter().copied().find(|v| self.w.def(*v).name == segs[1]);
                     ty = Ty::Adt(d, vec![]);
                 }
             }
@@ -1628,37 +1626,35 @@ impl<'w> Walker<'w> {
             self.prefix_refs(&s.path, Access::Read);
             let defs = self.resolve(&s.path, Ns::Type);
             if let Some(d) = defs.first() {
-                let resolved = match self.w.defs[*d].kind {
+                let resolved = match self.w.def(*d).kind {
                     Kind::Alias => match self.adt(*d, vec![]) {
                         Ty::Adt(real, _) => Some(real),
                         _ => None,
                     },
                     _ => Some(*d),
                 };
-                if self.w.defs[*d].kind == Kind::Alias {
+                if self.w.def(*d).kind == Kind::Alias {
                     self.rec(*d, at, Access::Call, false, false, 'p');
                 }
                 target = resolved;
-                ty = match resolved.map(|r| (r, self.w.defs[r].kind)) {
-                    Some((r, Kind::Variant)) => {
-                        self.w.defs[r].parent.map(|p| Ty::Adt(p, vec![])).unwrap_or(Ty::Unknown)
-                    }
+                ty = match resolved.map(|r| (r, self.w.def(r).kind)) {
+                    Some((r, Kind::Variant)) => self.w.def(r).parent.map(|p| Ty::Adt(p, vec![])).unwrap_or(Ty::Unknown),
                     Some((r, _)) => Ty::Adt(r, vec![]),
                     None => Ty::Unknown,
                 };
             }
         }
         if let Some(t) = target {
-            if self.w.defs[t].kind != Kind::Alias {
+            if self.w.def(t).kind != Kind::Alias {
                 self.rec(t, at, Access::Call, false, false, 'p');
             }
         }
         for fv in &s.fields {
             if let Member::Named(ident) = &fv.member {
                 if let Some(t) = target {
-                    if matches!(self.w.defs[t].kind, Kind::Struct | Kind::Union) {
-                        if let Some(info) = self.w.types.get(&t) {
-                            if let Some(f) = info.fields.iter().copied().find(|f| *ident == self.w.defs[*f].name) {
+                    if matches!(self.w.def(t).kind, Kind::Struct | Kind::Union) {
+                        if let Some(info) = self.w.type_info(t) {
+                            if let Some(f) = info.fields.iter().copied().find(|f| *ident == self.w.def(*f).name) {
                                 // Filling in a value as it is built: an oracle pair, not a reference of the model.
                                 let fat = self.at(ident.span());
                                 self.out.pairs.push(Pair { file: self.file, at: fat, target: f, kind: 'l' });
@@ -1693,7 +1689,7 @@ impl<'w> Walker<'w> {
                         .resolve_segs(std::slice::from_ref(&name), false, Ns::Value)
                         .into_iter()
                         .filter(|d| {
-                            matches!(self.w.defs[*d].kind, Kind::Variant | Kind::Const | Kind::Static | Kind::Struct)
+                            matches!(self.w.def(*d).kind, Kind::Variant | Kind::Const | Kind::Static | Kind::Struct)
                         })
                         .collect();
                     if !defs.is_empty() {
@@ -1764,7 +1760,7 @@ impl<'w> Walker<'w> {
                     let fty = match (&fp.member, def) {
                         (Member::Named(ident), Some(d)) => {
                             let name = ident.to_string();
-                            match self.w.defs[d].kind {
+                            match self.w.def(d).kind {
                                 Kind::Struct | Kind::Union => {
                                     let recv = match &base {
                                         Ty::Adt(b, _) if *b == d => base.clone(),
@@ -1823,9 +1819,8 @@ impl<'w> Walker<'w> {
             }
             return self
                 .w
-                .types
-                .get(&d)
-                .map(|info| info.variants.iter().copied().filter(|v| self.w.defs[*v].name == segs[1]).collect())
+                .type_info(d)
+                .map(|info| info.variants.iter().copied().filter(|v| self.w.def(*v).name == segs[1]).collect())
                 .unwrap_or_default();
         }
         let mut defs = self.resolve_segs(&segs, path.leading_colon.is_some(), Ns::Value);
@@ -1836,27 +1831,27 @@ impl<'w> Walker<'w> {
             // A variant through an alias of its enum.
             let owners = self.resolve_segs(&segs[..segs.len() - 1], path.leading_colon.is_some(), Ns::Type);
             for o in owners {
-                let real = match self.w.defs[o].kind {
+                let real = match self.w.def(o).kind {
                     Kind::Alias => match lower_alias_def(self.w, o) {
                         Ty::Adt(r, _) => r,
                         _ => continue,
                     },
                     _ => o,
                 };
-                if let Some(info) = self.w.types.get(&real) {
-                    defs.extend(info.variants.iter().copied().filter(|v| self.w.defs[*v].name == segs[segs.len() - 1]));
+                if let Some(info) = self.w.type_info(real) {
+                    defs.extend(info.variants.iter().copied().filter(|v| self.w.def(*v).name == segs[segs.len() - 1]));
                 }
             }
         }
         defs.into_iter()
             .filter(|d| {
-                matches!(self.w.defs[*d].kind, Kind::Struct | Kind::Variant | Kind::Union | Kind::Const | Kind::Static)
+                matches!(self.w.def(*d).kind, Kind::Struct | Kind::Variant | Kind::Union | Kind::Const | Kind::Static)
             })
             .collect()
     }
 
     fn enum_subst(&self, variant: DefId, base: &Ty) -> HashMap<String, Ty> {
-        let Some(parent) = self.w.defs[variant].parent else { return HashMap::new() };
+        let Some(parent) = self.w.def(variant).parent else { return HashMap::new() };
         let args = match base {
             Ty::Adt(b, args) if *b == parent => args.clone(),
             _ => vec![],
@@ -1865,7 +1860,7 @@ impl<'w> Walker<'w> {
     }
 
     fn positional_types(&self, def: DefId, base: &Ty) -> Vec<Ty> {
-        let d = &self.w.defs[def];
+        let d = self.w.def(def);
         match (d.kind, d.src) {
             (Kind::Variant, Src::Variant(v)) => {
                 let subst = self.enum_subst(def, base);
@@ -1879,7 +1874,7 @@ impl<'w> Walker<'w> {
                     Ty::Adt(b, _) if *b == def => base.clone(),
                     _ => Ty::Adt(def, vec![]),
                 };
-                let count = self.w.types.get(&def).map(|i| i.fields.len()).unwrap_or(0);
+                let count = self.w.type_info(def).map(|i| i.fields.len()).unwrap_or(0);
                 (0..count)
                     .map(|i| self.field_of(&recv, &i.to_string()).map(|(_, t)| t).unwrap_or(Ty::Unknown))
                     .collect()
@@ -1889,7 +1884,7 @@ impl<'w> Walker<'w> {
     }
 
     fn variant_field(&self, variant: DefId, base: &Ty, name: &str) -> Ty {
-        let d = &self.w.defs[variant];
+        let d = self.w.def(variant);
         let Src::Variant(v) = d.src else { return Ty::Unknown };
         let subst = self.enum_subst(variant, base);
         v.fields
@@ -2097,7 +2092,7 @@ fn fn_bound(w: &World, module: ModId, subst: &HashMap<String, Ty>, self_ty: Opti
         let traits: Vec<DefId> = w
             .resolve_path(module, path.leading_colon.is_some(), &segs, Ns::Type)
             .into_iter()
-            .filter(|d| w.defs[*d].kind == Kind::Trait)
+            .filter(|d| w.def(*d).kind == Kind::Trait)
             .collect();
         return if traits.is_empty() { Ty::Unknown } else { Ty::Dyn(traits) };
     }
@@ -2112,7 +2107,7 @@ fn fn_bound(w: &World, module: ModId, subst: &HashMap<String, Ty>, self_ty: Opti
 }
 
 fn lower_alias_def(w: &World, def: DefId) -> Ty {
-    let d = &w.defs[def];
+    let d = w.def(def);
     let Src::Item(Item::Type(alias)) = d.src else { return Ty::Unknown };
     let subst: HashMap<String, Ty> = alias.generics.type_params().map(|p| (p.ident.to_string(), Ty::Unknown)).collect();
     lower_in(w, &Env { module: d.module, subst: &subst, self_ty: None }, &alias.ty, 0)
@@ -2160,7 +2155,7 @@ fn lower_in(w: &World, env: &Env, ty: &syn::Type, depth: usize) -> Ty {
             let segs = segments(path);
             let defs = w.resolve_path(env.module, path.leading_colon.is_some(), &segs, Ns::Type);
             if let Some(def) = defs.first() {
-                let d = &w.defs[*def];
+                let d = w.def(*def);
                 return match d.kind {
                     Kind::Struct | Kind::Enum | Kind::Union => Ty::Adt(*def, args),
                     Kind::Trait => Ty::Dyn(vec![*def]),
