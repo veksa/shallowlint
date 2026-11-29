@@ -1,0 +1,301 @@
+package python
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"reflect"
+	"slices"
+	"sort"
+	"strings"
+	"testing"
+
+	"github.com/veksa/shallowlint/internal/model"
+)
+
+// build reads files given as path → text, all in one project at the root.
+func build(t *testing.T, files map[string]string) *Result {
+	t.Helper()
+	root := t.TempDir()
+	var list []string
+	for name, text := range files {
+		file := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o666); err != nil {
+			t.Fatal(err)
+		}
+		if strings.HasSuffix(name, ".py") {
+			list = append(list, name)
+		}
+	}
+	sort.Strings(list)
+	return Build(root, []Project{{Config: "pyproject.toml", Dir: "", Files: list}})
+}
+
+func itemNamed(t *testing.T, r *Result, name string) model.Item {
+	t.Helper()
+	for _, it := range r.Items {
+		if qualified(r, it) == name {
+			return it
+		}
+	}
+	t.Fatalf("no item %s", name)
+	return model.Item{}
+}
+
+// qualified is an item's name with its parents': Engine.speed.
+func qualified(r *Result, it model.Item) string {
+	name := it.Name
+	for it.Parent != nil {
+		for _, parent := range r.Items {
+			if parent.Key == *it.Parent {
+				it = parent
+				name = parent.Name + "." + name
+				break
+			}
+		}
+	}
+	return name
+}
+
+// refs lists the references to an item as `file:line access`.
+func refs(r *Result, target model.Item) []string {
+	var out []string
+	for _, ref := range r.References {
+		if ref.Target == target.Key {
+			out = append(out, fmt.Sprintf("%s:%d %s", ref.File, ref.Line, ref.Access))
+		}
+	}
+	return out
+}
+
+func edges(r *Result) []string {
+	var out []string
+	for _, edge := range r.Imports {
+		line := edge.From + " -> " + edge.To + " " + edge.Kind
+		if edge.Reexport {
+			line += " reexport"
+		}
+		out = append(out, line)
+	}
+	return out
+}
+
+func TestKindsFollowWhatTheClassDeclares(t *testing.T) {
+	r := build(t, map[string]string{"demo/kinds.py": `
+from abc import ABC, abstractmethod
+from dataclasses import dataclass
+from enum import Enum
+from typing import NamedTuple, Protocol, TypedDict
+
+
+class Store(Protocol):
+    def get(self) -> int: ...
+
+
+class Sink(ABC):
+    @abstractmethod
+    def put(self) -> None: ...
+
+
+@dataclass(frozen=True)
+class Shape:
+    width: int
+
+
+class Pair(NamedTuple):
+    left: int
+
+
+class Wire(TypedDict):
+    id: int
+
+
+class Level(Enum):
+    LOW = 1
+
+
+class Engine:
+    limit = 3
+
+    def __init__(self) -> None:
+        self.speed = 0
+        self._load = 0
+        self.__ticks = 0
+
+    @property
+    def ticks(self) -> int:
+        return self.__ticks
+`})
+	for name, want := range map[string]string{
+		"Store": "interface", "Store.get": "method", "Sink": "class", "Shape": "class", "Pair": "class",
+		"Wire": "interface", "Level": "enum", "Level.LOW": "enum-member", "Engine.speed": "field",
+		"Engine.ticks": "accessor", "Engine.limit": "field",
+	} {
+		if got := itemNamed(t, r, name).Kind; got != want {
+			t.Errorf("%s: kind %s, want %s", name, got, want)
+		}
+	}
+	for _, name := range []string{"Shape", "Pair", "Wire"} {
+		if !itemNamed(t, r, name).DataShape {
+			t.Errorf("%s is no data shape", name)
+		}
+	}
+	if !itemNamed(t, r, "Sink").Abstract || !itemNamed(t, r, "Store").Abstract {
+		t.Error("contracts are not abstract")
+	}
+	if !itemNamed(t, r, "Shape.width").Readonly {
+		t.Error("a frozen dataclass's field is not readonly")
+	}
+	for name, want := range map[string]string{"Engine.speed": "public", "Engine._load": "private", "Engine.__ticks": "#private"} {
+		if got := itemNamed(t, r, name).Visibility; got != want {
+			t.Errorf("%s: visibility %s, want %s", name, got, want)
+		}
+	}
+}
+
+func TestAllNamesTheExportsAndStarImportsFollowIt(t *testing.T) {
+	r := build(t, map[string]string{
+		"demo/__init__.py": "from .show import *\n",
+		"demo/show.py":     "__all__ = ['show']\n__all__ += ['_shown']\n\ndef show(): ...\n\ndef _shown(): ...\n\ndef hidden(): ...\n",
+		"app.py":           "from demo import show, hidden, _shown\n\nshow()\nhidden()\n_shown()\n",
+	})
+	for name, want := range map[string]bool{"show": true, "_shown": true, "hidden": false} {
+		if got := itemNamed(t, r, name).Exported; got != want {
+			t.Errorf("%s: exported %v, want %v", name, got, want)
+		}
+	}
+	if got := refs(r, itemNamed(t, r, "show")); !reflect.DeepEqual(got, []string{"app.py:1 read", "app.py:3 call"}) {
+		t.Errorf("show: %q", got)
+	}
+	if got := refs(r, itemNamed(t, r, "hidden")); len(got) != 0 {
+		t.Errorf("a name outside __all__ came through the star: %q", got)
+	}
+}
+
+func TestImportsAreValueTypeOrDynamic(t *testing.T) {
+	r := build(t, map[string]string{
+		"demo/__init__.py": "",
+		"demo/a.py": `from typing import TYPE_CHECKING
+import demo.b.c
+import requests
+
+if TYPE_CHECKING:
+    from demo.d import D
+
+
+def later() -> None:
+    from . import d
+`,
+		"demo/b/__init__.py": "",
+		"demo/b/c.py":        "",
+		"demo/d.py":          "class D: ...\n",
+	})
+	want := []string{
+		"demo/a -> package:typing value", "demo/a -> demo/b/c value", "demo/a -> package:requests value",
+		"demo/a -> demo/d type", "demo/a -> demo/d dynamic",
+	}
+	if got := edges(r); !reflect.DeepEqual(got, want) {
+		t.Errorf("edges %q\nwant %q", got, want)
+	}
+}
+
+func TestAttributesResolveThroughTheTypesTheCodeStates(t *testing.T) {
+	r := build(t, map[string]string{
+		"demo/__init__.py": "",
+		"demo/engine.py": `from typing import Optional
+
+
+class Gauge:
+    def read(self) -> int:
+        return 1
+
+
+class Engine:
+    def __init__(self) -> None:
+        self.gauge = Gauge()
+
+    def __enter__(self) -> "Engine":
+        return self
+
+    def __exit__(self, *args: object) -> None: ...
+
+
+def make() -> Optional[Engine]:
+    return Engine()
+`,
+		"demo/use.py": `from demo.engine import Engine, make
+
+
+def run(engine: Engine) -> None:
+    engine.gauge.read()
+    made = make()
+    if made:
+        made.gauge.read()
+    with Engine() as opened:
+        opened.gauge.read()
+    for each in [Engine()]:
+        each.gauge.read()
+`,
+	})
+	if got := refs(r, itemNamed(t, r, "Gauge.read")); !reflect.DeepEqual(got,
+		[]string{"demo/use.py:5 call", "demo/use.py:8 call", "demo/use.py:10 call", "demo/use.py:12 call"}) {
+		t.Errorf("read: %q", got)
+	}
+}
+
+func TestASubclassAssigningABaseFieldWritesTheBaseOne(t *testing.T) {
+	r := build(t, map[string]string{"demo/model.py": `
+class Base:
+    name: str
+
+    def __init__(self) -> None:
+        self.name = ""
+
+
+class Child(Base):
+    def __init__(self) -> None:
+        super().__init__()
+        self.name = "child"
+        self.extra = 1
+`})
+	for _, it := range r.Items {
+		if qualified(r, it) == "Child.name" {
+			t.Error("the subclass declared the base's field again")
+		}
+	}
+	if got := refs(r, itemNamed(t, r, "Base.name")); !slices.Contains(got, "demo/model.py:12 write") {
+		t.Errorf("Base.name: %q", got)
+	}
+	itemNamed(t, r, "Child.extra")
+}
+
+func TestScriptsImportTheirNeighbours(t *testing.T) {
+	r := build(t, map[string]string{
+		"scripts/tool.py":     "from helpers import twice\n\ntwice()\n",
+		"scripts/helpers.py":  "def twice(): ...\n",
+		"json.py":             "def dumps(): ...\n",
+		"scripts/json_use.py": "import json\n\njson.dumps()\n",
+	})
+	if got := refs(r, itemNamed(t, r, "twice")); len(got) != 2 {
+		t.Errorf("twice: %q", got)
+	}
+	// A folder only guessed to be on the path does not hide the standard library.
+	if got := refs(r, itemNamed(t, r, "dumps")); len(got) != 0 {
+		t.Errorf("dumps: %q", got)
+	}
+}
+
+func TestTheModelIsTheSameOnEveryRun(t *testing.T) {
+	files := map[string]string{
+		"demo/__init__.py": "from .a import A\nfrom .b import B\n",
+		"demo/a.py":        "from .b import B\n\nclass A:\n    def __init__(self):\n        self.b = B()\n",
+		"demo/b.py":        "class B:\n    x = 1\n\n    def f(self):\n        return self.x\n",
+	}
+	first, second := build(t, files), build(t, files)
+	if !reflect.DeepEqual(first, second) {
+		t.Error("two runs differ")
+	}
+}
