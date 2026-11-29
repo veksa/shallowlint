@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -219,6 +220,7 @@ func Read(input Input) (*Result, error) {
 		result.Generated = append(result.Generated, out.generated...)
 		result.UnresolvedImports = append(result.UnresolvedImports, out.unresolved...)
 	}
+	l.addImplemented(result.Items)
 	sort.Strings(order)
 	for _, id := range order {
 		m := modules[id]
@@ -305,4 +307,45 @@ func modulesOf(root string, projects []Project) []*goMod {
 func sortedUnique(list []string) []string {
 	sort.Strings(list)
 	return slices.Compact(list)
+}
+
+// addImplemented adds to each named type the repository interfaces it implements, by name: Go says so by methods
+// alone, and the rules read it as the other languages' declared supertypes.
+func (l *loader) addImplemented(items []model.Item) {
+	type iface struct {
+		name string
+		t    *types.Interface
+	}
+	var interfaces []iface
+	for _, key := range slices.Sorted(maps.Keys(l.named)) {
+		obj := l.named[key]
+		named, ok := obj.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		if t, ok := named.Underlying().(*types.Interface); ok && t.NumMethods() > 0 && t.IsMethodSet() {
+			interfaces = append(interfaces, iface{obj.Name(), t})
+		}
+	}
+	if len(interfaces) == 0 {
+		return
+	}
+	for i := range items {
+		item := &items[i]
+		obj := l.named[item.Key]
+		if obj == nil || item.Kind == "interface" {
+			continue
+		}
+		named, ok := obj.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		pointer := types.NewPointer(named)
+		for _, candidate := range interfaces {
+			if (types.Implements(named, candidate.t) || types.Implements(pointer, candidate.t)) &&
+				!slices.Contains(item.Supertypes, candidate.name) {
+				item.Supertypes = append(item.Supertypes, candidate.name)
+			}
+		}
+	}
 }

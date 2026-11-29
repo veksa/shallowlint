@@ -40,7 +40,7 @@ namespaces. Members are not reported. A member keeps its type alive, and a live 
 - **Re-exports from a package's surface are alive**: `export * from './greet'` in the published entry of a library
   keeps all of `greet` alive, types included.
 - **Implementations of a live interface are alive**: a class or struct that implements, extends or conforms to a live
-  type, in the same language.
+  type, in the same language. A Go type implements every repository interface whose methods it has.
 - **Platform variants keep each other alive**: the same name in `src/debug` and `src/release`, `src/main` and
   `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are.
 - **Test helpers are left alone**: a module that only tests and other helpers import (a fixture, a fake, a test

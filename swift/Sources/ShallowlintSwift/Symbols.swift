@@ -12,6 +12,8 @@ final class SourceFile {
     let ascii: Bool
     let source: String
     var imports: [String] = []
+    /// The modules it imports with `@testable`, whose internal declarations it sees too.
+    var testableImports: [String] = []
     var utf16At: [Int] = []
     var isMain: Bool { path == "main.swift" || path.hasSuffix("/main.swift") }
 
@@ -25,7 +27,13 @@ final class SourceFile {
         converter = SourceLocationConverter(fileName: path, tree: tree)
         ascii = source.utf8.allSatisfy { $0 < 128 }
         for item in tree.statements {
-            if let i = item.item.as(ImportDeclSyntax.self) { imports.append(i.path.map(\.name.text).joined(separator: ".")) }
+            if let i = item.item.as(ImportDeclSyntax.self) {
+                let name = i.path.map(\.name.text).joined(separator: ".")
+                imports.append(name)
+                if i.attributes.contains(where: { $0.as(AttributeSyntax.self)?.attributeName.trimmedDescription == "testable" }) {
+                    testableImports.append(name)
+                }
+            }
         }
     }
 
@@ -208,6 +216,8 @@ final class SymbolTable {
     var extensionKeys: [SyntaxIdentifier: String] = [:]
     /// The repository targets its files import.
     private(set) var imported: [SymbolTable] = []
+    /// The imported targets it sees the internal declarations of: those imported with `@testable`.
+    private var testable = Set<ObjectIdentifier>()
     var pendingExtensions: [(ExtensionDeclSyntax, SourceFile)] = []
 
     init(target: Target, files: [SourceFile], store: ItemStore) {
@@ -221,6 +231,20 @@ final class SymbolTable {
     func link(_ tables: [String: SymbolTable]) {
         let imports = Set(files.flatMap(\.imports))
         imported = imports.sorted().compactMap { tables[$0] }.filter { $0 !== self }
+        testable = Set(files.flatMap(\.testableImports).compactMap { tables[$0] }.map(ObjectIdentifier.init))
+    }
+
+    /// Whether its files see a type of an imported target: a public one, or any but a private one through
+    /// `@testable import`.
+    func sees(_ other: SymbolTable, type t: TypeInfo) -> Bool { sees(other, isPublic: t.isPublic, key: t.key) }
+
+    /// Whether its files see a global of an imported target, as a type.
+    func sees(_ other: SymbolTable, global g: MemberInfo) -> Bool { sees(other, isPublic: g.isPublic, key: g.key) }
+
+    private func sees(_ other: SymbolTable, isPublic: Bool, key: String?) -> Bool {
+        if isPublic { return true }
+        guard testable.contains(ObjectIdentifier(other)), let key, let item = store.items[key] else { return false }
+        return item.visibility != "private"
     }
 
     func build() {

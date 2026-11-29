@@ -23,6 +23,7 @@ var goFixtures = []string{
 	"module-cycle/fires", "module-cycle/clean",
 	"shared-mutable-state/fires", "shared-mutable-state/clean",
 	"layers/fires", "layers/clean",
+	"dead-export/fires", "dead-export/clean",
 }
 
 // TestGoFixturesMatchTheirGoldenModels reads each fixture as shallowlint would and compares the output with its

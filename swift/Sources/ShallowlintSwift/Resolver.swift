@@ -165,7 +165,9 @@ class Resolver: SyntaxVisitor {
             t = current.outer
         }
         if let t = table.topTypes[name] { return t }
-        for other in table.imported { if let t = other.topTypes[name], t.isPublic || t.isExternal { return t } }
+        for other in table.imported {
+            if let t = other.topTypes[name], t.isExternal || table.sees(other, type: t) { return t }
+        }
         return nil
     }
 
@@ -361,7 +363,9 @@ class Resolver: SyntaxVisitor {
         }
         if let t = lookupTypeName(name, lexical: currentType), !t.isExternal { return .type(t) }
         if let g = table.globals[name]?.first { return .global(g) }
-        for other in table.imported { if let g = other.globals[name]?.first(where: \.isPublic) { return .global(g) } }
+        for other in table.imported {
+            if let g = other.globals[name]?.first(where: { table.sees(other, global: $0) }) { return .global(g) }
+        }
         if name.first?.isUppercase == true { return .externalType(name) }
         return .none
     }

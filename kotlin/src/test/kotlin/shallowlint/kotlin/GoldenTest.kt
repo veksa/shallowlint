@@ -44,7 +44,9 @@ class GoldenTest {
         assertTrue(cases.size >= 7, "found ${cases.size} cases under $fixtures")
         val failed = ArrayList<String>()
         for (case in cases) {
-            val args = listOf("--root", case.toString()) + projects(case).flatMap { listOf("--project", it) }
+            // A rule's case is read as shallowlint reads a repository, with its tests; `model` without them.
+            val tests = if (fixtures.relativize(case).startsWith("model")) emptyList() else listOf("--tests")
+            val args = listOf("--root", case.toString()) + projects(case).flatMap { listOf("--project", it) } + tests
             // The frontend's version is written as 0.0.0: a release bumps the version, not the goldens.
             val output = run(parse(args.toTypedArray()), quiet).replaceFirst(version, "\"frontend\":\"shallowlint-kotlin 0.0.0\"")
             val golden = case.resolveSibling("${case.name}.golden.json")

@@ -98,6 +98,9 @@ type loader struct {
 	// unresolved are the imports nothing provides, as `file: path`.
 	unresolved map[string]bool
 	notes      map[string]bool
+	// named are the repository's named types, by item key, as the package's own build (not its test build) checked
+	// them: what implements which interface is read off them.
+	named map[string]*types.TypeName
 
 	stats Stats
 

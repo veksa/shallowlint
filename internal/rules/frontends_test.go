@@ -1,11 +1,13 @@
 package rules_test
 
 import (
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/frontend"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/rules"
@@ -52,6 +54,59 @@ func TestFrontendRulesFireAndStayQuiet(t *testing.T) {
 			})
 		}
 	}
+}
+
+// TestFrontendDeadExport checks dead-export on each language's golden model, with the entries shallowlint finds in
+// the case's files: the entry, an implementation alive through its live interface, a test-only item and a dead file.
+func TestFrontendDeadExport(t *testing.T) {
+	expected := snapshots(t)
+	for _, d := range frontend.All {
+		t.Run(d.Language, func(t *testing.T) {
+			findings := deadExportOf(t, d, "fires")
+			if len(findings) == 0 {
+				t.Fatal("no findings")
+			}
+			matches(t, expected, d.Language+" dead-export > fires where it should, with a stable message", formatted(findings))
+			if clean := deadExportOf(t, d, "clean"); len(clean) != 0 {
+				t.Errorf("clean fixture has findings: %+v", clean)
+			}
+		})
+	}
+}
+
+func deadExportOf(t *testing.T, d frontend.Descriptor, side string) []rules.Finding {
+	t.Helper()
+	dir := filepath.Join("..", "..", "test", "fixtures", d.Language, "dead-export")
+	data, err := os.ReadFile(filepath.Join(dir, side+".golden.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	output, err := frontend.Decode(d, data)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := model.Empty("0.0.0", "/demo", nil)
+	frontend.Merge(d, m, output)
+	root := filepath.Join(dir, side)
+	var files []string
+	err = filepath.WalkDir(root, func(file string, entry fs.DirEntry, err error) error {
+		if err == nil && !entry.IsDir() {
+			relative, _ := filepath.Rel(root, file)
+			files = append(files, filepath.ToSlash(relative))
+		}
+		return err
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Entries = entries.Scan(root, files, m.Projects)
+	var findings []rules.Finding
+	for _, finding := range rules.Run(m, fixtureConfig(t, root)) {
+		if finding.Rule == rules.DeadExport {
+			findings = append(findings, finding)
+		}
+	}
+	return findings
 }
 
 // record writes an entry of testdata/rules.snap: it replaces the entry of that name, or appends a missing one.

@@ -37,6 +37,8 @@ type emitter struct {
 	known map[*types.Package]*pkg
 	// shapes marks the structs whose fields carry serialization tags, by key.
 	types map[string]*model.Item
+	// own is the package's own build, not its test build.
+	own bool
 }
 
 // moduleOf is the model module of a repository file: its package. A package's module is its folder; the folder's
@@ -70,11 +72,12 @@ func folderOf(file string) string {
 
 func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 	// A test build of a package starts from the keys of the package's own items.
+	own := p.keys == nil
 	keys := maps.Clone(p.keys)
 	if keys == nil {
 		keys = map[token.Pos]string{}
 	}
-	e := &emitter{l: l, p: p, info: info, keys: keys, out: &packageModel{}, known: map[*types.Package]*pkg{}, types: map[string]*model.Item{}}
+	e := &emitter{l: l, p: p, info: info, keys: keys, out: &packageModel{}, known: map[*types.Package]*pkg{}, types: map[string]*model.Item{}, own: own}
 	var kept []*source
 	for _, s := range sources {
 		switch s.generated {
@@ -252,6 +255,14 @@ func (e *emitter) declareType(s *source, spec *ast.TypeSpec, typeKeys map[string
 		added.Decorators = append(added.Decorators, "error")
 	}
 	typeKeys[spec.Name.Name] = key
+	if obj, ok := e.info.Defs[spec.Name].(*types.TypeName); ok && e.own {
+		e.l.mu.Lock()
+		if e.l.named == nil {
+			e.l.named = map[string]*types.TypeName{}
+		}
+		e.l.named[key] = obj
+		e.l.mu.Unlock()
+	}
 	switch t := spec.Type.(type) {
 	case *ast.StructType:
 		e.declareFields(s, t, key, exported)
