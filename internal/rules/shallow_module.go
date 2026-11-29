@@ -104,8 +104,9 @@ func shallowModule(c *context) []Finding {
 		if target == nil || top == nil || facts.isTest(top.File) {
 			continue
 		}
-		// Reading a field of an interface is knowing the data, not the module: only a type use, at most.
-		if (top.Kind == "interface" || top.Kind == "type") && !countTypes {
+		// Reading a field of an interface is knowing the data, not the module: only a type use, at most. The same
+		// for the other data-like types — enums, data classes, abstract contracts — down to a nested one.
+		if !countTypes && (facts.isDataLike(top) || facts.isDataLike(facts.ownerOf(reference.Target))) {
 			continue
 		}
 		callerChain, ok := chainSets[reference.Module]

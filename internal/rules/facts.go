@@ -90,6 +90,33 @@ func (f *facts) topOf(key string) *model.Item {
 	return item
 }
 
+// ownerOf is the type an item belongs to: the nearest class, interface, type or enum from the item up — the item
+// itself when it is one — or the top-level item when there is none. A nested class is its own owner, as in Kotlin.
+func (f *facts) ownerOf(key string) *model.Item {
+	item := f.items[key]
+	for guard := 0; item != nil && guard < 64; guard++ {
+		switch item.Kind {
+		case "class", "interface", "type", "enum":
+			return item
+		}
+		if item.Parent == nil {
+			break
+		}
+		item = f.items[*item.Parent]
+	}
+	return f.topOf(key)
+}
+
+// isDataLike: a type the rules read as data rather than a module's behaviour — an interface or type, an enum, a
+// type its language declares data (DataShape), or an abstract contract.
+func (f *facts) isDataLike(item *model.Item) bool {
+	switch item.Kind {
+	case "interface", "type", "enum":
+		return true
+	}
+	return item.DataShape || f.isAbstractContract(item)
+}
+
 // within: `inner` is `outer` or below it in the module tree.
 func (f *facts) within(inner, outer string) bool {
 	current, ok := inner, true
@@ -132,6 +159,8 @@ func (f *facts) isDataShape(item *model.Item) bool {
 	members := f.children[item.Key]
 	var value bool
 	switch item.Kind {
+	case "enum":
+		value = true
 	case "interface", "type":
 		value = true
 		for _, member := range members {
@@ -141,7 +170,7 @@ func (f *facts) isDataShape(item *model.Item) bool {
 			}
 		}
 	case "class":
-		decorated := hasDataDecorator(item)
+		decorated := item.DataShape || hasDataDecorator(item)
 		behaviour := false
 		for _, member := range members {
 			if hasDataDecorator(member) {

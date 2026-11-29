@@ -80,3 +80,64 @@ exports[`tangle > fires where it should, with a stable message 1`] = `
 shallowlint: 1 error, 0 warnings
 "
 `;
+
+exports[`kotlin field-leak > fires where it should, with a stable message 1`] = `
+"error[field-leak]: Engine.Gauge.level is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
+  --> src/main/kotlin/demo/engine/Engine.kt:14:21
+   = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:10:11
+   = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep level inside
+   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine.Gauge.level
+
+error[field-leak]: Engine.load is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
+  --> src/main/kotlin/demo/engine/Engine.kt:5:18
+   = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:9:12
+   = note: still kept inside: ticks
+   = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep load inside
+   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine.load
+
+error[field-leak]: Engine.speed is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
+  --> src/main/kotlin/demo/engine/Engine.kt:4:9
+   = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:8:12
+   = note: still kept inside: ticks
+   = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep speed inside
+   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Engine.speed
+
+error[field-leak]: Meter.value is changed outside src/main/kotlin/demo/engine/Engine: 1 place in 1 module
+  --> src/main/kotlin/demo/engine/Engine.kt:22:17
+   = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:13:11
+   = help: give src/main/kotlin/demo/engine/Engine an operation that makes the change, and keep value inside
+   = key: field-leak:src/main/kotlin/demo/engine/Engine.kt#Meter.value
+
+error[field-leak]: Plan.steps is changed outside src/main/kotlin/demo/plan: 1 place in 1 module
+  --> src/main/kotlin/demo/plan/Plan.kt:3:21
+   = note: steer writes it at src/main/kotlin/demo/control/Pilot.kt:11:10
+   = help: give src/main/kotlin/demo/plan an operation that makes the change, and keep steps inside
+   = key: field-leak:src/main/kotlin/demo/plan/Plan.kt#Plan.steps
+
+shallowlint: 5 errors, 0 warnings
+"
+`;
+
+exports[`kotlin shallow-module > fires where it should, with a stable message 1`] = `
+"error[shallow-module]: src/main/kotlin/demo/app/App uses 8 exports of src/main/kotlin/demo/tools, which hides 0
+  --> src/main/kotlin/demo/tools/Tools.kt:3:5
+   = note: uses: close, format, load, lock, open, parse, save, unlock
+   = note: hides nothing
+   = help: find the two or three operations src/main/kotlin/demo/app/App really needs and let src/main/kotlin/demo/tools do the rest
+   = key: shallow-module:src/main/kotlin/demo/tools<-src/main/kotlin/demo/app/App
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`kotlin module-cycle > fires where it should, with a stable message 1`] = `
+"error[module-cycle]: 2 modules import each other: src/main/kotlin/demo/alpha/Alpha, src/main/kotlin/demo/beta/Beta
+  --> src/main/kotlin/demo/beta/Beta.kt:7:1
+   = note: src/main/kotlin/demo/alpha/Alpha -> src/main/kotlin/demo/beta/Beta at src/main/kotlin/demo/alpha/Alpha.kt:5 uses Beta
+   = note: src/main/kotlin/demo/beta/Beta -> src/main/kotlin/demo/alpha/Alpha at src/main/kotlin/demo/beta/Beta.kt:7 uses alphaDefault
+   = help: cut src/main/kotlin/demo/beta/Beta -> src/main/kotlin/demo/alpha/Alpha: 1 reference
+   = key: module-cycle:src/main/kotlin/demo/alpha/Alpha+src/main/kotlin/demo/beta/Beta
+
+shallowlint: 1 error, 0 warnings
+"
+`;

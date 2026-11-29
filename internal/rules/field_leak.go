@@ -29,7 +29,8 @@ func fieldLeak(c *context) []Finding {
 		if field.Visibility == "protected" || facts.isTest(field.File) {
 			continue
 		}
-		owner := facts.topOf(field.Key)
+		// The field's own type: a nested class is judged by itself, not by the class around it.
+		owner := facts.ownerOf(*field.Parent)
 		if owner == nil {
 			continue
 		}
@@ -74,7 +75,7 @@ func fieldLeak(c *context) []Finding {
 			!strings.HasSuffix(field.Name, "$") &&
 			field.Kind == "field" &&
 			!field.Static &&
-			field.Visibility == "public"
+			isPublic(field)
 		var reads []*model.Reference
 		if readsCount {
 			for _, reference := range outside {
@@ -185,6 +186,11 @@ func fieldLeak(c *context) []Finding {
 	}
 	slices.SortStableFunc(findings, func(a, b Finding) int { return textorder.Compare(a.Key, b.Key) })
 	return findings
+}
+
+// isPublic: visible to other modules — public, or Kotlin's `internal`, visible to the whole Gradle module.
+func isPublic(item *model.Item) bool {
+	return item.Visibility == "public" || item.Visibility == "internal"
 }
 
 // qualifiedName is an item's name with the names of the items around it: `Store.items`.
