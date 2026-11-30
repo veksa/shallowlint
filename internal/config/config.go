@@ -449,7 +449,8 @@ func readSection(where string, value jsjson.Value, fields []field) error {
 }
 
 // GlobMatcher turns globs into a test on paths relative to the root: `**` crosses folders, `*` and `?` do not, a
-// trailing `/` means everything inside, and a pattern without `/` matches at any depth (`*.gen.ts`, `fixtures`).
+// trailing `/` means everything inside, a leading `./` or `/` is the root, and a pattern without `/` matches at any
+// depth (`*.gen.ts`, `fixtures`).
 func GlobMatcher(patterns []string) func(file string) bool { return globMatcher(patterns, true) }
 
 // FileGlobMatcher is GlobMatcher with only the globs that name files: a glob of a folder (`src/jobs/`, `src/**`,
@@ -473,7 +474,8 @@ func globMatcher(patterns []string, folders bool) func(file string) bool {
 	const any = `[^\n\r\x{2028}\x{2029}]`
 	expressions := make([]*regexp.Regexp, 0, len(patterns))
 	for _, raw := range patterns {
-		pattern := strings.TrimPrefix(raw, "./")
+		// `./src` and `/src` are both the root's src: globs are relative to the root, where the config sits.
+		pattern := strings.TrimPrefix(strings.TrimPrefix(raw, "./"), "/")
 		if strings.HasSuffix(pattern, "/") {
 			pattern += "**"
 		}

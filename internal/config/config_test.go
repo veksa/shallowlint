@@ -187,3 +187,39 @@ func TestFileGlobMatcherNamesFilesOnly(t *testing.T) {
 		}
 	}
 }
+
+// Globs as the README says: `**` in the middle crosses any number of folders, none included; `*` and `?` stay within
+// one segment; a leading `./` or `/` is the root; a pattern with a `/` is anchored at the root, one without matches at
+// any depth; a match may be a folder that holds the file.
+func TestGlobsAsTheDocsSay(t *testing.T) {
+	cases := []struct {
+		glob string
+		file string
+		want bool
+	}{
+		{"server/src/**/suites/*.eval.ts", "server/src/suites/a.eval.ts", true},
+		{"server/src/**/suites/*.eval.ts", "server/src/x/y/suites/a.eval.ts", true},
+		{"server/src/**/suites/*.eval.ts", "server/src/x/suites/deep/a.eval.ts", false},
+		{"server/src/**/suites/*.eval.ts", "other/server/src/suites/a.eval.ts", false},
+		{"src/*.ts", "src/a.ts", true},
+		{"src/*.ts", "src/a/b.ts", false},
+		{"src/a*.ts", "src/abc.ts", true},
+		{"src/a*.ts", "src/b/a.ts", false},
+		{"src/?.ts", "src/a.ts", true},
+		{"src/?.ts", "src/ab.ts", false},
+		{"./src/main.ts", "src/main.ts", true},
+		{"/src/main.ts", "src/main.ts", true},
+		{"/src/main.ts", "app/src/main.ts", false},
+		{"src/main.ts", "app/src/main.ts", false},
+		{"main.ts", "app/src/main.ts", true},
+		{"src/jobs", "src/jobs/nightly.ts", true},
+		{"src/jobs/", "src/jobs/a/nightly.ts", true},
+		{"src/jobs/**", "src/jobs/nightly.ts", true},
+		{"landing/.scripts/**", "landing/.scripts/gen.ts", true},
+	}
+	for _, c := range cases {
+		if got := GlobMatcher([]string{c.glob})(c.file); got != c.want {
+			t.Errorf("%s on %s: got %v, want %v", c.glob, c.file, got, c.want)
+		}
+	}
+}

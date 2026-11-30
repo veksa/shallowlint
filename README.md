@@ -249,7 +249,7 @@ off.
 | `rules.dead-export.baseTypes` | `[]` | More base types whose subclasses are entry points. |
 | `rules.duplicate-code.minTokens` | `60` | The fewest tokens a copied function body needs to be reported. It can only be raised: below 60 counts as 60. |
 
-Globs: `**` crosses folders, a trailing `/` means everything inside, and a pattern without `/` matches at any depth.
+Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth.
 
 ## Languages
 
