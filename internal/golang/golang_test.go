@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -167,5 +168,35 @@ func TestATypeGetsTheInterfacesItsMethodSetImplements(t *testing.T) {
 	want := map[string][]string{"File": {"base", "Reader", "Closer", "ReadCloser"}, "Plain": {"Reader"}}
 	if !reflect.DeepEqual(got, want) {
 		t.Errorf("supertypes %v, want %v", got, want)
+	}
+}
+
+// Packages' tests are read in parallel; an external test reaches the helpers of its package's internal test build,
+// which another package's tests never see. Run with -race: the test builds' keys are written and read safely.
+func TestTestBuildsReadInParallelShareNoKeys(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{"go.mod": "module example.com/app\n\ngo 1.22\n"}
+	var projectFiles, tests []string
+	for _, name := range []string{"a", "b", "c", "d", "e", "f", "g", "h"} {
+		files[name+"/"+name+".go"] = "package " + name + "\n\nfunc Value() int { return 1 }\n"
+		files[name+"/in_test.go"] = "package " + name + "\n\nfunc helper() int { return Value() }\n\nfunc Helper() int { return helper() }\n"
+		files[name+"/out_test.go"] = "package " + name + "_test\n\nimport (\n\t\"testing\"\n\n\t\"example.com/app/" + name +
+			"\"\n\t\"example.com/app/a\"\n)\n\nfunc TestIt(t *testing.T) { _ = " + name + ".Helper() + a.Value() }\n"
+		projectFiles = append(projectFiles, name+"/"+name+".go")
+		tests = append(tests, name+"/in_test.go", name+"/out_test.go")
+	}
+	write(t, root, files)
+	result, err := Read(Input{Root: root, Projects: []Project{{Dir: "", Files: projectFiles, Tests: tests}}, Toolchain: FindToolchain()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	helpers := 0
+	for _, reference := range result.References {
+		if strings.HasSuffix(reference.File, "out_test.go") && strings.Contains(reference.Target, "in_test.go") {
+			helpers++
+		}
+	}
+	if helpers != 8 {
+		t.Errorf("%d external tests resolve their package's test helper, want 8", helpers)
 	}
 }
