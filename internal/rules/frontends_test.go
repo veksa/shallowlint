@@ -3,10 +3,12 @@ package rules_test
 import (
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/veksa/shallowlint/internal/clones"
 	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/frontend"
 	"github.com/veksa/shallowlint/internal/model"
@@ -147,4 +149,57 @@ func matches(t *testing.T, expected map[string]string, name, got string) {
 	if got != want {
 		t.Errorf("text differs from the snapshot (record it with SHALLOWLINT_UPDATE=1):\n%s\nwant:\n%s", got, want)
 	}
+}
+
+// TestFrontendDuplicateCode checks duplicate-code on each language's case. The clone scan reads the files and not
+// what a frontend makes of them, so the case needs no golden model: each folder is a module of its files.
+func TestFrontendDuplicateCode(t *testing.T) {
+	expected := snapshots(t)
+	for _, d := range frontend.All {
+		t.Run(d.Language, func(t *testing.T) {
+			findings := duplicateCodeOf(t, d.Language, "fires")
+			if len(findings) == 0 {
+				t.Fatal("no findings")
+			}
+			matches(t, expected, d.Language+" duplicate-code > fires where it should, with a stable message", formatted(findings))
+			if clean := duplicateCodeOf(t, d.Language, "clean"); len(clean) != 0 {
+				t.Errorf("clean fixture has findings: %+v", clean)
+			}
+		})
+	}
+}
+
+func duplicateCodeOf(t *testing.T, language, side string) []rules.Finding {
+	t.Helper()
+	root := filepath.Join("..", "..", "test", "fixtures", language, "duplicate-code", side)
+	m := model.Empty("0.0.0", "/demo", nil)
+	m.Projects = []model.ProjectSummary{{Config: language, Language: language}}
+	folders := map[string]int{}
+	err := filepath.WalkDir(root, func(file string, entry fs.DirEntry, err error) error {
+		if err != nil || entry.IsDir() {
+			return err
+		}
+		relative, _ := filepath.Rel(root, file)
+		relative = filepath.ToSlash(relative)
+		folder := path.Dir(relative)
+		index, ok := folders[folder]
+		if !ok {
+			index = len(m.Modules)
+			folders[folder] = index
+			m.Modules = append(m.Modules, model.Module{ID: folder, Files: nil, Project: language})
+		}
+		m.Modules[index].Files = append(m.Modules[index].Files, relative)
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	m.Bodies = clones.Scan(root, m)
+	var findings []rules.Finding
+	for _, finding := range rules.Run(m, fixtureConfig(t, root)) {
+		if finding.Rule == rules.DuplicateCode {
+			findings = append(findings, finding)
+		}
+	}
+	return findings
 }

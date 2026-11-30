@@ -1,0 +1,106 @@
+package clones
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/veksa/shallowlint/internal/model"
+)
+
+// spansOf lists the bodies a source has as `name:line-endLine`, an unnamed one as `@within:line-endLine`.
+func spansOf(src, language string) string {
+	var list []string
+	for _, body := range bodiesOf(lex(src, language), language) {
+		label := body.name
+		if label == "" {
+			label = "@" + body.within
+		}
+		list = append(list, fmt.Sprintf("%s:%02d-%02d", label, body.line, body.endLine))
+	}
+	return strings.Join(list, " ")
+}
+
+func TestFindsFunctionBodiesNotBlocksOrLiterals(t *testing.T) {
+	cases := []struct{ language, src, want string }{
+		{"ts", `// a comment { with a brace
+export function load(id: string): Item {
+  if (id) { return a } else { return b }
+  const shape = { a: 1 }
+  const text = "{"; const re = /[{]/g
+}
+export const save: Saver<Item> = async (item) => {
+  items.forEach((x) => { put(x) })
+}
+class Store {
+  private find<T>(key: K): T | undefined { return map.get(key) }
+  get size() { return 1 }
+}
+const ruleFn: Rules = props => {
+  return props.theme
+}
+`, "load:02-06 save:07-09 @save:08-08 find:11-11 size:12-12 ruleFn:14-16"},
+		{"kotlin", `class A(val x: Int) {
+    init { start() }
+    fun load(id: String): Item {
+        if (id.isEmpty()) { return none }
+        return items.map { it.name }.first()
+    }
+    val text = """ { """
+}
+`, "@A:02-02 load:03-06"},
+		{"swift", `struct A {
+    init(x: Int) { self.x = x }
+    func load(_ id: String) -> Item {
+        guard let item = items[id] else { return none }
+        return items.map { $0.name }.first!
+    }
+    var size: Int { 1 }
+}
+`, "@A:02-02 load:03-06"},
+		{"go", "func (s *Store) Load(id string) (Item, error) {\n\tfor _, x := range s.items {\n\t\tif x.ID == id {\n\t\t\treturn x, nil\n\t\t}\n\t}\n\treturn Item{}, nil\n}\n", "Load:01-08"},
+		{"rust", "impl Store {\n    pub fn load(&self, id: &str) -> Option<&Item> {\n        let s = r#\"{\"#;\n        self.items.iter().find(|x| x.id == id)\n    }\n}\n", "load:02-05"},
+		{"python", "class Store:\n    def load(self, id):\n        if id:\n            return self.items[id]\n        return None\n\n    async def save(self, item):\n        self.items[item.id] = item\nx = 1\n", "load:02-05 save:07-08"},
+	}
+	for _, c := range cases {
+		if got := spansOf(c.src, c.language); got != c.want {
+			t.Errorf("%s:\n got %s\nwant %s", c.language, got, c.want)
+		}
+	}
+}
+
+func TestACopyWithOtherNamesAndLiteralsHasTheSameFingerprintAnotherShapeDoesNot(t *testing.T) {
+	fingerprintOf := func(src string) string { return fingerprint(lex(src, "ts")) }
+	original := fingerprintOf(`const total = items.reduce((sum, item) => sum + item.price, 0); return total > 10 ? "big" : "small"`)
+	renamed := fingerprintOf(`const sum = rows.reduce((acc, row) => acc + row.price, 1); return sum > 99 ? "large" : "tiny"`)
+	otherMember := fingerprintOf(`const sum = rows.reduce((acc, row) => acc + row.cost, 1); return sum > 99 ? "large" : "tiny"`)
+	if original != renamed {
+		t.Error("a renamed copy has another fingerprint")
+	}
+	if original == otherMember {
+		t.Error("a body reading another member has the same fingerprint")
+	}
+}
+
+func TestScanKeepsOnlyBodiesAnotherFileShares(t *testing.T) {
+	root := t.TempDir()
+	body := strings.Repeat("  total = total + item.price * item.count - discount(item, total)\n", 4)
+	write := func(name, src string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.ts", "export function sumA(items) {\n  let total = 0\n"+body+"}\n")
+	write("b.ts", "export function sumB(rows) {\n  let total = 0\n"+strings.ReplaceAll(body, "item", "row")+"}\n")
+	write("d.ts", "export function sumD(items) {\n  let total = 0\n"+body+"}\n")
+	write("c.ts", "export function short(items) {\n  return items.length\n}\n")
+	bodies := Scan(root, &model.Model{Modules: []model.Module{{Files: []string{"a.ts", "b.ts", "c.ts", "notes.md", "d.ts"}}}, Tests: []string{"d.ts"}})
+	if len(bodies) != 2 || bodies[0].Name != "sumA" || bodies[1].Name != "sumB" || bodies[0].Hash != bodies[1].Hash {
+		t.Fatalf("got %+v", bodies)
+	}
+	if bodies[0].Line != 1 || bodies[0].EndLine != 7 || bodies[0].Tokens < Floor {
+		t.Errorf("got %+v", bodies[0])
+	}
+}

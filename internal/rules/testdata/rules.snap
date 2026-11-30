@@ -885,3 +885,76 @@ warning[dead-export]: RETRIES is exported but never used
 shallowlint: 0 errors, 3 warnings
 "
 `;
+
+exports[`duplicate-code > fires where it should, with a stable message 1`] = `
+"warning[duplicate-code]: 2 function bodies of src/mobile/layout.ts are copied in 2 files: 184 tokens
+  --> src/mobile/layout.ts:6:1
+   = note: copied: fitRow (line 6), splitRows (line 12)
+   = note: the copies are in src/web/layout.ts
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:src/mobile/layout.ts+src/web/layout.ts
+
+warning[duplicate-code]: the body of cartTotal is copied in 2 files: 11 lines, 73 tokens
+  --> src/mobile/price.ts:3:1
+   = note: the same body is at src/web/price.ts:8 (totalOf)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:src/mobile/price.ts+src/web/price.ts
+
+shallowlint: 0 errors, 2 warnings
+"
+`;
+
+exports[`kotlin duplicate-code > fires where it should, with a stable message 1`] = `
+"warning[duplicate-code]: the body of cartTotal is copied in 2 files: 11 lines, 69 tokens
+  --> app/Price.kt:6:1
+   = note: the same body is at web/Price.kt:6 (totalOf)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:app/Price.kt+web/Price.kt
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`swift duplicate-code > fires where it should, with a stable message 1`] = `
+"warning[duplicate-code]: the body of cartTotal is copied in 2 files: 11 lines, 67 tokens
+  --> App/Price.swift:8:1
+   = note: the same body is at Web/Price.swift:8 (totalOf)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:App/Price.swift+Web/Price.swift
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`rust duplicate-code > fires where it should, with a stable message 1`] = `
+"warning[duplicate-code]: the body of cart_total is copied in 2 files: 11 lines, 77 tokens
+  --> app/price.rs:8:1
+   = note: the same body is at web/price.rs:8 (total_of)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:app/price.rs+web/price.rs
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`go duplicate-code > fires where it should, with a stable message 1`] = `
+"warning[duplicate-code]: the body of CartTotal is copied in 2 files: 14 lines, 63 tokens
+  --> app/price.go:10:1
+   = note: the same body is at web/price.go:10 (TotalOf)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:app/price.go+web/price.go
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`python duplicate-code > fires where it should, with a stable message 1`] = `
+"warning[duplicate-code]: the body of cart_total is copied in 2 files: 10 lines, 65 tokens
+  --> app/price.py:12:1
+   = note: the same body is at web/price.py:12 (total_of)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:app/price.py+web/price.py
+
+shallowlint: 0 errors, 1 warning
+"
+`;

@@ -20,14 +20,15 @@ fn subfolders(dir: &Path) -> Vec<PathBuf> {
     list
 }
 
-/// `model`, a workspace of several packages, and each `<rule>/<side>`.
+/// `model`, a workspace of several packages, and each `<rule>/<side>` that is a crate: a rule's case with no
+/// `Cargo.toml` (duplicate-code, whose scan reads the files and not the model) has no golden model.
 fn cases() -> Vec<PathBuf> {
     let mut all = vec![];
     for child in subfolders(&fixtures()) {
         if child.file_name().unwrap() == "model" {
             all.push(child);
         } else {
-            all.extend(subfolders(&child));
+            all.extend(subfolders(&child).into_iter().filter(|case| case.join("Cargo.toml").exists()));
         }
     }
     all

@@ -116,7 +116,7 @@ func TestSettingsJSONKeepsItsKeyOrder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	want := `{"heldInMind":7,"exclude":[],"generated":[],"rules":{"field-leak":{"reads":true,"minPlaces":2,"minModules":2},"tangle":{"minItems":2},"shallow-module":{"types":false},"layers":{"order":[],"allow":[],"ignoreTypeImports":false},"dead-export":{"mode":"auto","entry":[],"annotations":[],"baseTypes":[]}}}`
+	want := `{"heldInMind":7,"exclude":[],"generated":[],"rules":{"field-leak":{"reads":true,"minPlaces":2,"minModules":2},"tangle":{"minItems":2},"shallow-module":{"types":false},"layers":{"order":[],"allow":[],"ignoreTypeImports":false},"dead-export":{"mode":"auto","entry":[],"annotations":[],"baseTypes":[]},"duplicate-code":{"minTokens":60}}}`
 	if string(data) != want {
 		t.Errorf("got %s", data)
 	}

@@ -31,6 +31,7 @@ of hiding the symptom.
 | [`shared-mutable-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shared-mutable-state.md) | A global (top-level variable or static member) changed at runtime and touched from more than one module. An error when another module writes it, a warning when only its own module does. |
 | [`layers`](https://github.com/veksa/shallowlint/blob/main/docs/rules/layers.md) | A use of a layer above, with the layers set in the config (off until they are). Uses count with or without an import line. |
 | [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, or used only by tests. Dead code that only other dead code uses is listed on the root that keeps it. One finding for a file when all of it is dead. A warning. |
+| [`duplicate-code`](https://github.com/veksa/shallowlint/blob/main/docs/rules/duplicate-code.md) | A function body copied into another file: the same tokens once names are renamed and literals made one, 60 tokens or more. Tests are left out; the copies between the same files are one finding. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -222,7 +223,8 @@ off.
       "allow": [],
       "ignoreTypeImports": false
     },
-    "dead-export": { "mode": "auto", "entry": [], "annotations": [], "baseTypes": [] }
+    "dead-export": { "mode": "auto", "entry": [], "annotations": [], "baseTypes": [] },
+    "duplicate-code": { "minTokens": 60 }
   }
 }
 ```
@@ -244,6 +246,7 @@ off.
 | `rules.dead-export.entry` | `[]` | Globs of more entry files. |
 | `rules.dead-export.annotations` | `[]` | More annotations or decorators that make an item an entry point. |
 | `rules.dead-export.baseTypes` | `[]` | More base types whose subclasses are entry points. |
+| `rules.duplicate-code.minTokens` | `60` | The fewest tokens a copied function body needs to be reported. It can only be raised: below 60 counts as 60. |
 
 Globs: `**` crosses folders, a trailing `/` means everything inside, and a pattern without `/` matches at any depth.
 
@@ -425,6 +428,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
     behind a narrow interface? Fix the leaks of one type together, not one at a time.
   - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?
   - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.
+  - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

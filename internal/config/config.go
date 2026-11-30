@@ -36,6 +36,13 @@ type Rules struct {
 	ShallowModule ShallowModule `json:"shallow-module"`
 	Layers        Layers        `json:"layers"`
 	DeadExport    DeadExport    `json:"dead-export"`
+	DuplicateCode DuplicateCode `json:"duplicate-code"`
+}
+
+// DuplicateCode tunes the duplicate-code rule.
+type DuplicateCode struct {
+	// MinTokens is the fewest tokens a function body needs to be reported as a copy; below 60 it is 60.
+	MinTokens int `json:"minTokens"`
 }
 
 // DeadExport tunes the dead-export rule: what counts as an entry point besides the built-in ones.
@@ -108,6 +115,7 @@ func Default() Config {
 			ShallowModule: ShallowModule{Types: false},
 			Layers:        Layers{Order: []Layer{}, Allow: []string{}},
 			DeadExport:    DeadExport{Mode: "auto", Entry: []string{}, Annotations: []string{}, BaseTypes: []string{}},
+			DuplicateCode: DuplicateCode{MinTokens: 60},
 		},
 	}
 }
@@ -294,6 +302,7 @@ func readTop(value jsjson.Value, config *Config) error {
 				{"annotations", globs(&rules.DeadExport.Annotations)},
 				{"baseTypes", globs(&rules.DeadExport.BaseTypes)},
 			})},
+			{"duplicate-code", section([]field{{"minTokens", positive(&rules.DuplicateCode.MinTokens)}})},
 		})},
 	}); err != nil {
 		return err

@@ -1,0 +1,73 @@
+# `duplicate-code`
+
+A function body is copied into another file.
+
+## What counts
+
+- Each function body is cut into tokens, comments left out. Names are renamed in the order they first appear,
+  strings and numbers become one token each, and the result is fingerprinted. Two bodies with the same fingerprint
+  are copies, whatever their names, their local variables and their constants.
+- Names after a dot stay as they are written: `row.price` and `line.price` match, `row.price` and `row.cost` do not.
+  Two bodies that call the same members on things named differently are copies; two that only share a shape, like
+  two request handlers with the same steps over different fields, are not.
+- Keywords stay as they are: an `if` matches an `if`, never a `while`.
+- A body needs 60 tokens or more (`minTokens`, which can only be raised): shorter ones, like a clamp or a getter, are
+  copied freely and are cheap to keep in step.
+- The copies must sit in at least two files. Copies inside one file are left alone.
+- Tests, and TypeScript helpers only tests import, are left out: a test may copy the code it checks. So are
+  generated and excluded files, which are not in the model.
+- A copy inside a bigger copy already reported is not reported again. All the copies between the same set of files
+  are one finding, so a file copied whole is one finding with every function listed.
+- There is no inline suppression. A copy that has to stay goes in the baseline.
+
+## Per language
+
+The scan reads the source files itself, with one lexer for the six languages, so it needs no frontend's model and
+works where a frontend is not installed. What a function body is:
+
+- **TypeScript and JavaScript**: the braces of a `function`, a method, a getter or setter, a constructor, and an arrow
+  function with a block body. An arrow with an expression body has no braces and is not a body. Template literals and
+  regular expressions are read, so braces in them do not count.
+- **Kotlin**: the braces of a `fun` and of `init`. Lambdas are not bodies: they are a part of the function they are in.
+- **Swift**: the braces of a `func`, an `init` and a `deinit`. Closures and computed properties are not bodies.
+- **Go**: the braces of a `func`, a method or a function literal.
+- **Rust**: the braces of an `fn`. Closures are not bodies.
+- **Python**: the indented block of a `def` or an `async def`.
+
+A function with no name of its own is shown by the declaration it is in: `a function in replyEpic`.
+
+## Why
+
+A copy is a change made twice. A fix lands in one copy and not in the other, the two drift apart, and a reader has
+to compare them line by line to learn whether the difference matters.
+
+## The message
+
+```text
+warning[duplicate-code]: the body of cartTotal is copied in 2 files: 11 lines, 73 tokens
+  --> src/mobile/price.ts:3:1
+   = note: the same body is at src/web/price.ts:8 (totalOf)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:src/mobile/price.ts+src/web/price.ts
+```
+
+Several copies between the same files:
+
+```text
+warning[duplicate-code]: 2 function bodies of src/mobile/layout.ts are copied in 2 files: 184 tokens
+  --> src/mobile/layout.ts:6:1
+   = note: copied: fitRow (line 6), splitRows (line 12)
+   = note: the copies are in src/web/layout.ts
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:src/mobile/layout.ts+src/web/layout.ts
+```
+
+The key is the files the copies are in, so it survives edits inside them.
+
+## How to fix
+
+- Move the body to a module every place can import, and call it from each. Code shared by a web and a mobile app
+  goes to a package both depend on.
+- Two copies that differ in a value or a call: pass the value or the call in as a parameter.
+- Code that is the same today but should change on its own, like two screens that will grow apart, can stay copied:
+  put the finding in the baseline.

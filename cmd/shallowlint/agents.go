@@ -27,7 +27,8 @@ const agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
 	"  - `field-leak`, `shallow-module`: why do these fields and functions exist, and how are they used? Can they go\n" +
 	"    behind a narrow interface? Fix the leaks of one type together, not one at a time.\n" +
 	"  - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?\n" +
-	"  - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.\n"
+	"  - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.\n" +
+	"  - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.\n"
 
 func ruleList() string {
 	names := make([]string, len(rules.RULES))

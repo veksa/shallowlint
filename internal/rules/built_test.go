@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/build"
+	"github.com/veksa/shallowlint/internal/clones"
 	"github.com/veksa/shallowlint/internal/discover"
 	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/model"
@@ -25,6 +26,7 @@ func built(t *testing.T, path string) *model.Model {
 	}
 	m := build.Build(workspace, "0.0.0-test", nil).Model
 	m.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, m.Projects)
+	m.Bodies = clones.Scan(workspace.Files.Root, m)
 	return m
 }
 

@@ -156,6 +156,23 @@ type Model struct {
 	Diagnostics       []string `json:"diagnostics"`
 	// Entries is what reaches the code from outside it, read from file names and manifests; nil when not read.
 	Entries *Entries `json:"entries,omitempty"`
+	// Bodies are the function bodies whose fingerprint a body in another file shares, read from the source files by
+	// the clone scan; nil when not read.
+	Bodies []Body `json:"bodies,omitempty"`
+}
+
+// Body is a function body the clone scan fingerprinted: where it is, how many tokens it has and the hash of its
+// tokens with names renamed in order of first use and literals made one.
+type Body struct {
+	File string `json:"file"`
+	// Name is the function's name, "" for a function with none.
+	Name string `json:"name"`
+	// Within is the top-level declaration a function with no name is in, "" when there is none.
+	Within  string `json:"within,omitempty"`
+	Line    int    `json:"line"`
+	EndLine int    `json:"endLine"`
+	Tokens  int    `json:"tokens"`
+	Hash    string `json:"hash"`
 }
 
 // Entries are the ways into the code that no reference in it shows: files a tool or the platform starts, class names
