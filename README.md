@@ -446,7 +446,8 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
   `.git/shallowlint/sessions/`.
 - `Stop` runs `shallowlint hook stop`. It checks the tree against that snapshot, the same way `--base` does. It
   blocks the agent from stopping while there are findings that are new or worse since the session began. It also
-  blocks when the session changed the config or the baseline, because only a person moves the gate.
+  blocks when the session changed the config or the baseline, because only a person moves the gate. It checks the folder
+  the session started in, even if the agent has changed folder since.
 
 The same set of findings blocks once. After that the hook only reports, so a gate the agent cannot satisfy does not
 loop. Problems in the hook itself never fail the session: no git repository, a broken config, a check that cannot run.

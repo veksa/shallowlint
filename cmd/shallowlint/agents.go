@@ -139,6 +139,8 @@ type hookInput struct {
 }
 
 type session struct {
+	// Root is the folder the session started in: the stop checks it, wherever the agent has moved since.
+	Root    string  `json:"root"`
 	Start   string  `json:"start"`
 	Gate    string  `json:"gate"`
 	Blocked *string `json:"blocked"`
@@ -235,7 +237,7 @@ func startSession(root string, input hookInput, gate string) {
 	if start == "" {
 		return
 	}
-	writeSession(file, session{Start: start, Gate: gate})
+	writeSession(file, session{Root: root, Start: start, Gate: gate})
 }
 
 type blockOutput struct {
@@ -285,7 +287,8 @@ func stopSession(root string, input hookInput, gate string, check func(start str
 	}
 	if !moved && len(blocking) == 0 {
 		if s.Blocked != nil {
-			writeSession(file, session{Start: s.Start, Gate: s.Gate})
+			s.Blocked = nil
+			writeSession(file, *s)
 		}
 		return nil
 	}
@@ -310,7 +313,8 @@ func stopSession(root string, input hookInput, gate string, check func(start str
 		}
 		return messageOutput{"shallowlint: " + strconv.Itoa(len(blocking)) + " new or worse " + remains + "; not blocking again"}
 	}
-	writeSession(file, session{Start: s.Start, Gate: s.Gate, Blocked: &fingerprint})
+	s.Blocked = &fingerprint
+	writeSession(file, *s)
 	if moved {
 		return blockOutput{"block", "shallowlint: this session changed the shallowlint config or .shallowlint-baseline.json. " +
 			"Only a person moves the gate: restore them and fix the findings instead, or ask the user to make that change."}
@@ -350,6 +354,14 @@ func hook(event, target *string, io Io) int {
 	root := resolvePath(folder)
 	if _, err := os.Stat(root); err != nil {
 		return 0
+	}
+	if *event == "stop" && target == nil {
+		// The agent may have changed folder since the start: the gate is the one of the folder it started in.
+		if s := readSession(sessionFile(root, input)); s != nil && s.Root != "" {
+			if _, err := os.Stat(s.Root); err == nil {
+				root = s.Root
+			}
+		}
 	}
 	loaded, err := config.Load(root)
 	if err != nil {

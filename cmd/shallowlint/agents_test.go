@@ -85,6 +85,25 @@ func TestAgentGateBlocksOnceAndStaysOutOfTheWayOtherwise(t *testing.T) {
 	equal(t, "unknown event", runWith(input, "hook", "boot").code, 2)
 }
 
+func TestAgentGateChecksTheFolderTheSessionStartedIn(t *testing.T) {
+	folder := copyFixture(t, "rules/field-leak/fires")
+	git(t, folder, "init", "--quiet")
+	git(t, folder, "add", ".")
+	git(t, folder, "commit", "--quiet", "-m", "start")
+
+	start := `{"session_id":"moved","cwd":` + quoteJSON(folder) + `}`
+	equal(t, "session-start", runWith(start, "hook", "session-start"), outcome{0, "", ""})
+	// The agent ran `cd src`: the session's cwd is a folder with no config and no baseline.
+	inside := `{"session_id":"moved","cwd":` + quoteJSON(filepath.Join(folder, "src")) + `}`
+	equal(t, "stop from a subfolder", runWith(inside, "hook", "stop"), outcome{0, "", ""})
+
+	writeFile(t, filepath.Join(folder, "shallowlint.config.json"), `{"heldInMind": 9}`)
+	moved, _ := field(decode(t, runWith(inside, "hook", "stop").out), "reason").(string)
+	if !strings.HasPrefix(moved, "shallowlint: this session changed the shallowlint config") {
+		t.Errorf("moved gate reason %q", moved)
+	}
+}
+
 func quoteJSON(text string) string {
 	var b strings.Builder
 	b.WriteByte('"')
