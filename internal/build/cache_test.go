@@ -150,3 +150,23 @@ func TestCacheAsksOnlyAboutWhatAnEditCanReachAndBuildsWhatAFreshBuildWould(t *te
 		t.Errorf("global script edit: %d resolved, want 7", resolved)
 	}
 }
+
+func TestCacheFindsAReadOffAnyOfANameAMemberGetsLater(t *testing.T) {
+	root := copyFixture(t, "basic")
+	writeFile(t, filepath.Join(root, "src/catcher.ts"),
+		"export function report(error: unknown): string {\n  return (error as any).toError();\n}\n")
+	if first := build.Load(discoverAt(t, root), version, true); len(first.Model.UnresolvedNames) != 0 {
+		t.Fatalf("no member is named toError yet, but the model has %v", first.Model.UnresolvedNames)
+	}
+	// A member of that name added in another file, which catcher.ts does not import: catcher.ts itself is unchanged.
+	writeFile(t, filepath.Join(root, "src/failure.ts"),
+		"export class Failure {\n  toError(): string {\n    return 'failure';\n  }\n}\n")
+	cached := build.Load(discoverAt(t, root), version, true)
+	fresh := build.Build(discoverAt(t, root), version, nil).Model
+	if want := []string{"src/catcher.ts: toError"}; !slices.Equal(fresh.UnresolvedNames, want) {
+		t.Fatalf("a fresh build has %v, want %v", fresh.UnresolvedNames, want)
+	}
+	if !slices.Equal(cached.Model.UnresolvedNames, fresh.UnresolvedNames) {
+		t.Errorf("the cached build has %v, a fresh one %v", cached.Model.UnresolvedNames, fresh.UnresolvedNames)
+	}
+}

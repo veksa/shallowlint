@@ -121,6 +121,11 @@ type FileRecord struct {
 	Passes map[string]Pass
 }
 
+// stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
+// change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
+// starts afresh even when the package version stays the same, as it does between releases.
+const stateSchema = 2
+
 // State is what a build hands the next one.
 type State struct {
 	Version string
@@ -216,6 +221,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 
 	inputs := key{sha256.New()}
 	inputs.add("version", version)
+	inputs.add("schema", strconv.Itoa(stateSchema))
 	inputs.add("backend", semantic.Name)
 	for _, lock := range lockFiles {
 		inputs.add(lock, readOptional(filepath.Join(root, lock)))
@@ -522,7 +528,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					for i, fact := range facts.Imports {
 						importList[i] = semantic.Import{Specifier: fact.Specifier, Position: fact.Position}
 					}
-					implemented, untyped := semanticProject.Implemented(file, memberNames)
+					implemented, untyped := semanticProject.Implemented(file)
 					setPass(file, platformID, Pass{
 						Targets:      targets,
 						Imports:      semanticProject.ResolveImports(file, importList),
@@ -558,7 +564,10 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					}
 				}
 				for _, name := range pass.Untyped {
-					untypedNames[file+": "+name] = true
+					// Only a name some member has may be the member read; the filter is here, not in the cached pass.
+					if memberNames[name] {
+						untypedNames[file+": "+name] = true
+					}
 				}
 
 				for _, target := range pass.Targets {

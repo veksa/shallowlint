@@ -14,8 +14,9 @@ import (
 // interface has are then called through it.
 //
 // It also gives the names the file reads off a value of type `any` — `error.toError` in a `catch` — which may be any
-// member's; only names in `names`, the names of the repository's members, are looked at.
-func (p *Project) Implemented(file string, names map[string]bool) (keys []DeclKey, untyped []string) {
+// member's. Every such name is given, not only the names of the repository's members today: the result is cached per
+// file, and a member added elsewhere later must still find the reads of its name here.
+func (p *Project) Implemented(file string) (keys []DeclKey, untyped []string) {
 	defer func() {
 		if recover() != nil {
 			keys, untyped = nil, nil
@@ -43,8 +44,8 @@ func (p *Project) Implemented(file string, names map[string]bool) (keys []DeclKe
 		}
 		if ast.IsPropertyAccessExpression(node) {
 			access := node.AsPropertyAccessExpression()
-			// The checker's types cost: a name no member has, or one already found, needs none.
-			if name := access.Name().Text(); names[name] && !named[name] &&
+			// The checker's types cost: a name already found needs none.
+			if name := access.Name().Text(); !named[name] &&
 				access.Expression.Kind != ast.KindThisKeyword && access.Expression.Kind != ast.KindSuperKeyword {
 				if receiver := p.checker.GetTypeAtLocation(access.Expression); receiver != nil &&
 					receiver.Flags()&checker.TypeFlagsAny != 0 {
