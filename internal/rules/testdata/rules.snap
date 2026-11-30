@@ -812,7 +812,13 @@ shallowlint: 0 errors, 2 warnings
 `;
 
 exports[`rust dead-export > fires where it should, with a stable message 1`] = `
-"warning[dead-export]: shout is used only by tests
+"warning[dead-export]: murmur is used only by tests
+  --> src/greet.rs:38:8
+   = note: used by src/greet.rs
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
+   = key: dead-export:src/greet.rs#murmur
+
+warning[dead-export]: shout is used only by tests
   --> src/greet.rs:23:8
    = note: used by src/greet.rs
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
@@ -830,7 +836,7 @@ warning[dead-export]: nothing in src/legacy.rs is used: its 2 exports are dead (
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:src/legacy.rs
 
-shallowlint: 0 errors, 3 warnings
+shallowlint: 0 errors, 4 warnings
 "
 `;
 

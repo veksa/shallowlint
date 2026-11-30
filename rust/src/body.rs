@@ -251,6 +251,12 @@ impl<'w> Walker<'w> {
         match item {
             Item::Fn(f) => {
                 if !self.test && (self.w.cfg_test(self.file, &f.attrs) || self.w.test_fn(self.file, &f.attrs)) {
+                    // A test function or a `#[cfg(test)]` helper outside a test module: not in the model, but what
+                    // it calls is used by a test.
+                    self.test = true;
+                    self.from = None;
+                    self.walk_fn(&f.sig, Some(&f.block));
+                    self.test = false;
                     return;
                 }
                 self.from = self.lookup_def(f.sig.ident.span());
@@ -390,7 +396,11 @@ impl<'w> Walker<'w> {
             self.self_def = self_def;
             match ii {
                 syn::ImplItem::Fn(f) => {
-                    if self.w.cfg_test(self.file, &f.attrs) || self.w.test_fn(self.file, &f.attrs) {
+                    if !self.test && (self.w.cfg_test(self.file, &f.attrs) || self.w.test_fn(self.file, &f.attrs)) {
+                        self.test = true;
+                        self.from = None;
+                        self.walk_fn(&f.sig, Some(&f.block));
+                        self.test = false;
                         continue;
                     }
                     self.from = self.lookup_def(f.sig.ident.span());

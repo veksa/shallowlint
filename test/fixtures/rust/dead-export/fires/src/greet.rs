@@ -33,3 +33,13 @@ mod tests {
         assert_eq!(shout("a"), "A");
     }
 }
+
+// Only a `#[cfg(test)]` helper outside the test module calls it: that is a test use, not none.
+pub fn murmur(name: &str) -> String {
+    format!("({name})")
+}
+
+#[cfg(test)]
+pub fn murmured() -> String {
+    murmur("a")
+}
