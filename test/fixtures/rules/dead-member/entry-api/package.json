@@ -1,0 +1,5 @@
+{
+  "name": "plugin-host",
+  "private": true,
+  "main": "src/index.ts"
+}

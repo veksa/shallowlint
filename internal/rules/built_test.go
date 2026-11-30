@@ -3,6 +3,7 @@ package rules_test
 import (
 	"path/filepath"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/build"
@@ -134,5 +135,17 @@ func TestAnEntryGlobWinsOverATestName(t *testing.T) {
 func TestAnEvalSuiteAProgramImportsIsNotATest(t *testing.T) {
 	for _, finding := range checkBuilt(t, "dead-export/eval-runner") {
 		t.Errorf("finding %s: %s", finding.Key, finding.Message)
+	}
+}
+
+// TestPublicMembersOfAnEntryClassAreAPI: a class an entry file declares, or one an entry annotation starts, is called
+// from outside the code, so only its private members can be dead.
+func TestPublicMembersOfAnEntryClassAreAPI(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-member/entry-api") {
+		keys = append(keys, finding.Key)
+	}
+	if want := []string{"dead-member:src/plugin.ts#Plugin"}; !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
 	}
 }

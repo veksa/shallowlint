@@ -46,6 +46,10 @@ A member is not reported when something other than a direct call may reach it:
   classpath, or a TypeScript read off a value of type `any` (`error.toError` in a `catch`). Any member of that name in
   the same language is left alone.
 - **It is public in a library**: the library's users call it. Libraries are the ones `rules.dead-export.mode` finds.
+- **It is public in a class an entry declares**: a class in an entry file (`rules.dead-export.entry`, a manifest's
+  `main`, a script a package.json runs) or one an entry annotation or decorator starts (`@Controller`, `@Resolver`,
+  `@AndroidEntryPoint`, `rules.dead-export.annotations`) is called from outside the code — a host that loads the
+  file, a framework that finds the class — so its public members are its API. Its private members can still be dead.
 
 ## Why
 

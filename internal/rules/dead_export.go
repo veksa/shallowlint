@@ -121,6 +121,9 @@ type liveness struct {
 	tops         []*model.Item
 	entryFiles   map[string]bool
 	surface      map[string]bool
+	// api are the classes whose public members are called from outside the code: ones an entry file declares, and
+	// ones an entry annotation starts.
+	api map[string]bool
 	// libs are the project configs read as libraries.
 	libs map[string]bool
 }
@@ -132,7 +135,7 @@ func newLiveness(c *context) *liveness {
 		implementers: map[string][]*model.Item{}, variants: map[string][]*model.Item{},
 		byModule: map[string][]*model.Item{}, importsFrom: map[string][]model.ImportEdge{},
 		projectOf: map[string]string{}, moduleFiles: map[string][]string{}, entryFiles: map[string]bool{},
-		surface: map[string]bool{},
+		surface: map[string]bool{}, api: map[string]bool{},
 	}
 	for _, module := range c.model.Modules {
 		d.projectOf[module.ID] = module.Project
@@ -304,6 +307,9 @@ func (d *liveness) run() {
 		for _, decorator := range item.Decorators {
 			if startsIt(decorator, annotations) {
 				d.mark(top)
+				if item == top {
+					d.api[top.Key] = true
+				}
 			}
 		}
 	}
@@ -319,6 +325,7 @@ func (d *liveness) run() {
 		switch {
 		case d.entryFiles[item.File] || d.surface[item.File]:
 			d.mark(item)
+			d.api[item.Key] = d.api[item.Key] || d.entryFiles[item.File]
 		case language != "" && names[item.Name]:
 			d.mark(item)
 		case item.Kind == "function" && item.Name == "main" && language != "" && language != "python":

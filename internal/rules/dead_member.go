@@ -176,9 +176,10 @@ func (d *liveness) deadMemberCandidate(member *model.Item) bool {
 	default:
 		return false
 	}
-	// A library's users call its public members.
-	if d.libs[d.projectOf[top.Module]] && top.Exported && member.Visibility != "private" &&
-		member.Visibility != "protected" && (language == "" || d.public(member, language)) {
+	// A library's users call its public members, and whatever starts an entry calls those of the classes it declares.
+	public := member.Visibility != "private" && member.Visibility != "protected" &&
+		(language == "" || d.public(member, language))
+	if public && (d.libs[d.projectOf[top.Module]] && top.Exported || d.api[top.Key]) {
 		return false
 	}
 	return true
