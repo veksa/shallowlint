@@ -200,12 +200,25 @@ func (d *liveness) scripts() []string {
 
 var scriptFile = regexp.MustCompile(`\.(?:py|[cm]?js|[cm]?ts)$`)
 
-// lastSegment is a type or annotation name without its qualifier, arguments or type arguments.
-func lastSegment(name string) string {
+// startsIt tells whether a decorator makes a framework start what it marks: a known one or one of the config's, by its
+// last segment, or a known one by its whole path (`tokio::main`), arguments left out either way.
+func startsIt(decorator string, annotations map[string]bool) bool {
+	name := lastSegment(decorator)
+	return entryAnnotations[name] || annotations[name] || entryAnnotations[withoutArguments(decorator)]
+}
+
+// withoutArguments is an annotation's name, qualifier kept, without its `@` and arguments.
+func withoutArguments(name string) string {
 	name = strings.TrimPrefix(strings.TrimSpace(name), "@")
 	if i := strings.IndexAny(name, "(<"); i >= 0 {
 		name = name[:i]
 	}
+	return strings.TrimSpace(name)
+}
+
+// lastSegment is a type or annotation name without its qualifier, arguments or type arguments.
+func lastSegment(name string) string {
+	name = withoutArguments(name)
 	if i := strings.LastIndexAny(name, ".:"); i >= 0 {
 		name = name[i+1:]
 	}
@@ -289,8 +302,7 @@ func (d *liveness) run() {
 			continue
 		}
 		for _, decorator := range item.Decorators {
-			name := lastSegment(decorator)
-			if entryAnnotations[name] || annotations[name] || entryAnnotations[strings.TrimSpace(decorator)] {
+			if startsIt(decorator, annotations) {
 				d.mark(top)
 			}
 		}
