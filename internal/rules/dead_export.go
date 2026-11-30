@@ -490,7 +490,7 @@ func (d *liveness) findings() []Finding {
 	index := map[string]*deadItem{}
 	byFile := map[string][]*deadItem{}
 	for _, item := range d.tops {
-		// An extension of a type outside the repository is not a thing of its own to delete: its members are.
+		// An extension of a type outside the repository is not a thing of its own to delete, and its members are members.
 		if d.alive[item.Key] || !item.Exported || f.isTest(item.File) || f.isTestHelper(item.Module) || item.Name == "" ||
 			slices.Contains(item.Decorators, "extension") {
 			continue

@@ -105,7 +105,8 @@ What a published library hands to its users is alive, though nothing in the repo
 
 ## Swift
 
-- An extension of a type from outside the repository (`extension View`) is not reported: its members are.
+- An extension of a type from outside the repository (`extension View`) is not reported, and neither are its members:
+  the rule reports top-level items, and the extension is not one of its own to delete.
 - A podspec's files are one module, all its subspecs together.
 
 ## Rust
