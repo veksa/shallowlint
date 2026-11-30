@@ -966,3 +966,40 @@ func deadFileFinding(file string, group []*deadItem) Finding {
 		Metric:   len(group),
 	}
 }
+
+// EntryWarnings are the dead-export.entry globs that keep nothing alive: one that matches only files the model does not
+// read (a file no project holds, an excluded or a generated one), and one that matches no file of the repository.
+// files are the repository's files.
+func EntryWarnings(m *model.Model, cfg config.Config, files []string) []string {
+	read := map[string]bool{}
+	for _, module := range m.Modules {
+		for _, file := range module.Files {
+			read[file] = true
+		}
+	}
+	var warnings []string
+	for _, glob := range cfg.Rules.DeadExport.Entry {
+		match := config.GlobMatcher([]string{glob})
+		var unread []string
+		found := false
+		for _, file := range files {
+			if !match(file) {
+				continue
+			}
+			if read[file] {
+				found = true
+				break
+			}
+			unread = append(unread, file)
+		}
+		switch {
+		case found:
+		case len(unread) > 0:
+			warnings = append(warnings, fmt.Sprintf("rules.dead-export.entry %q matches only files shallowlint does not "+
+				"read (%s): an entry must be a source file of a project, not excluded or generated", glob, listed(unread, maxPlaces)))
+		default:
+			warnings = append(warnings, fmt.Sprintf("rules.dead-export.entry %q matches no file", glob))
+		}
+	}
+	return warnings
+}

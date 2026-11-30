@@ -331,6 +331,9 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 			for _, note := range loaded.Notes {
 				io.Err("warning: " + note + "\n")
 			}
+			for _, warning := range rules.EntryWarnings(loaded.Model, cfg, found.Files.Files) {
+				io.Err("config warning: " + warning + "\n")
+			}
 		}
 		if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
 			return nil, err

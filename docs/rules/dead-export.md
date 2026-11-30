@@ -155,7 +155,7 @@ What a published library hands to its users is alive, though nothing in the repo
 | Key | Default | Meaning |
 |---|---|---|
 | `mode` | `auto` | `app`: no library surface, every item must be used in the repository. `library`: every project is a library and its public items are alive. `auto`: libraries by their build files, as above. |
-| `entry` | `[]` | Globs of more entry files. |
+| `entry` | `[]` | Globs of more entry files. A glob that matches no file shallowlint reads (one no project holds, an excluded or a generated one) is a config warning. |
 | `annotations` | `[]` | More annotations or decorators that make an item an entry point. |
 | `baseTypes` | `[]` | More base types whose subclasses and implementations are entry points. |
 
