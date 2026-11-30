@@ -124,7 +124,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 4
+const stateSchema = 5
 
 // State is what a build hands the next one.
 type State struct {

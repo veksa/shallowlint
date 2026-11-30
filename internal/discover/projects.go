@@ -649,8 +649,20 @@ func Discover(root string, options Options) (*Workspace, error) {
 		return false
 	}
 	run := scriptRun(packages)
-	adoptOrphans(projects, repository, func(file string) bool { _, ok := owners[file]; return ok || leftOut(file) },
-		func(file string) bool { return excluded(file) || hiddenAway(file, run) }, configGenerated, generated)
+	orphan := func(file string) bool {
+		if _, ok := owners[file]; ok || leftOut(file) || excluded(file) || hiddenAway(file, run) {
+			return false
+		}
+		if _, skipped := generated[file]; skipped || GeneratedByPath(file) != "" || configGenerated(file) {
+			return false
+		}
+		return !slices.Contains(strings.Split(path.Dir(file), "/"), "node_modules")
+	}
+	homeless := adoptOrphans(projects, repository, orphan, run, generated)
+	if scripts := scriptProjects(repository, homeless, orphan, run, projects, packages, generated, host); len(scripts) > 0 {
+		projects = append(projects, scripts...)
+		slices.SortStableFunc(projects, func(a, b *Project) int { return textorder.Compare(a.Config, b.Config) })
+	}
 	sum := sha256.Sum256([]byte(strings.Join(repository.Files, "\x00")))
 	return &Workspace{
 		Root:         repository.Root,
@@ -676,22 +688,17 @@ var tsSource = regexp.MustCompile(`\.[cm]?tsx?$`)
 
 // adoptOrphans gives each TypeScript file no config includes or excludes — a script run with tsx, a tool's entry — to
 // the nearest project whose folder holds it, with that project's options: the file is the package's code, read the way
-// its own sources are. Files under node_modules, excluded (a hidden folder's files are, but for scripts: see
-// hiddenAway), generated, declaration and git-ignored files are left alone.
-func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, excluded, configGenerated func(string) bool,
-	generated map[string]string) {
-	if len(projects) == 0 {
-		return
-	}
+// its own sources are. orphan leaves out files under node_modules, excluded (a hidden folder's files are, but for
+// scripts: see hiddenAway), generated, declaration and git-ignored files. It returns the files a package.json script
+// runs, TypeScript or JavaScript, that no project's folder holds: scriptProjects reads them.
+func adoptOrphans(projects []*Project, repository RepositoryFiles, orphan func(string) bool, run map[string]string,
+	generated map[string]string) []string {
 	adopted := map[*Project][]string{}
+	var homeless []string
 	for _, file := range repository.Files {
-		if !tsSource.MatchString(file) || declaration.MatchString(file) || owned(file) || excluded(file) {
-			continue
-		}
-		if _, skipped := generated[file]; skipped || GeneratedByPath(file) != "" || configGenerated(file) {
-			continue
-		}
-		if slices.Contains(strings.Split(path.Dir(file), "/"), "node_modules") {
+		_, script := run[file]
+		if !(tsSource.MatchString(file) || script && sourcePattern.MatchString(file)) || declaration.MatchString(file) ||
+			!orphan(file) {
 			continue
 		}
 		var best *Project
@@ -705,12 +712,15 @@ func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, exclud
 				best = project
 			}
 		}
-		if best != nil {
+		switch {
+		case best != nil && tsSource.MatchString(file):
 			adopted[best] = append(adopted[best], file)
+		case best == nil && script:
+			homeless = append(homeless, file)
 		}
 	}
 	if len(adopted) == 0 {
-		return
+		return homeless
 	}
 	for file := range MarkedGenerated(repository, flatten(adopted)) {
 		generated[file] = "linguist-generated"
@@ -725,6 +735,7 @@ func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, exclud
 		}
 		slices.SortFunc(project.Files, textorder.CodeUnits)
 	}
+	return homeless
 }
 
 // includes: the config's include patterns match the file, whatever its exclude says.

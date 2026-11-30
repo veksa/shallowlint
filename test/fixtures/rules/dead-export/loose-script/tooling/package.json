@@ -1,0 +1,1 @@
+{ "name": "tooling", "private": true, "scripts": { "tokens": "tsx gen/tokens.ts" } }

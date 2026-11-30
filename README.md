@@ -256,7 +256,7 @@ Globs are paths relative to the checked folder, where the config sits (a `--conf
 
 | Language | Install | Needs | A project is |
 |---|---|---|---|
-| TypeScript, JavaScript | built in | the project's `node_modules` installed | a folder with a `tsconfig.json`; a `.ts` file no tsconfig includes (a script run with tsx) joins the nearest one above it; one a tsconfig excludes stays out, unless it is a test; in a hidden folder, which a tsconfig's wildcards skip, only a script joins: one a package.json script runs, or one in `.scripts/`, `.bin/` or `.tools/` |
+| TypeScript, JavaScript | built in | the project's `node_modules` installed | a folder with a `tsconfig.json`; a `.ts` file no tsconfig includes (a script run with tsx) joins the nearest one above it; one a tsconfig excludes stays out, unless it is a test; in a hidden folder, which a tsconfig's wildcards skip, only a script joins: one a package.json script runs, or one in `.scripts/`, `.bin/` or `.tools/`; a script a package.json runs where no tsconfig is above it (`.ts` or `.js`) is read with default options, with the files it imports that no project holds |
 | Go | built in | nothing (the module cache for a fuller model) | a folder with a `go.mod` |
 | Python | built in | nothing | a folder with a `pyproject.toml`, `setup.py`, `setup.cfg` or `Pipfile`; loose scripts are one more |
 | Kotlin | `@veksa/shallowlint-kotlin` | Java 17+ | a Gradle project |

@@ -127,14 +127,16 @@ func parentDir(dir string) string {
 // scriptPath is a source file a command runs by its path: `tsx .scripts/gen.ts`, `node ./tools/x.mjs`.
 var scriptPath = regexp.MustCompile(`(?:^|[\s=])(?:\./)?([\w@./-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs))\b`)
 
-// scriptRun is the set of files the packages' scripts run by path, resolved from each package's folder.
-func scriptRun(packages map[string]*PackageInfo) map[string]bool {
-	run := map[string]bool{}
+// scriptRun maps the files the packages' scripts run by path, resolved from each package's folder, to that folder.
+func scriptRun(packages map[string]*PackageInfo) map[string]string {
+	run := map[string]string{}
 	for dir, info := range packages {
 		for _, command := range info.Scripts {
 			for _, match := range scriptPath.FindAllStringSubmatch(command, -1) {
 				file := path.Clean(path.Join(dir, match[1]))
-				run[file] = true
+				if known, ok := run[file]; !ok || len(dir) > len(known) {
+					run[file] = dir
+				}
 			}
 		}
 	}
@@ -154,7 +156,7 @@ var scriptDirs = map[string]bool{".scripts": true, ".script": true, ".bin": true
 // hiddenAway tells a file under a hidden folder that is not read as an orphan. A tsconfig's wildcards skip hidden
 // folders, yet a script there is the package's code when a package.json script runs it, or when it sits in a
 // script folder (`.scripts/`) — unless a tool's folder (`.git`, `.yarn`, `.next`) holds it.
-func hiddenAway(file string, run map[string]bool) bool {
+func hiddenAway(file string, run map[string]string) bool {
 	parts := strings.Split(path.Dir(file), "/")
 	hidden, scripts := false, false
 	for _, part := range parts {
@@ -166,5 +168,6 @@ func hiddenAway(file string, run map[string]bool) bool {
 			scripts = scripts || scriptDirs[part]
 		}
 	}
-	return hidden && !scripts && !run[file]
+	_, started := run[file]
+	return hidden && !scripts && !started
 }

@@ -138,6 +138,19 @@ func TestAnEvalSuiteAProgramImportsIsNotATest(t *testing.T) {
 	}
 }
 
+// TestAScriptOutsideEveryTsconfigIsRead: a script a package.json runs in a folder no tsconfig covers is read with
+// default options, along with the orphan files it imports: what it uses of a project is alive, and a dead export of
+// its own helper is reported.
+func TestAScriptOutsideEveryTsconfigIsRead(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/loose-script") {
+		keys = append(keys, finding.Key)
+	}
+	if want := []string{"dead-export:tooling/lib/format.ts#unusedFormat"}; !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}
+
 // TestPublicMembersOfAnEntryClassAreAPI: a class an entry file declares, or one an entry annotation starts, is called
 // from outside the code, so only its private members can be dead.
 func TestPublicMembersOfAnEntryClassAreAPI(t *testing.T) {

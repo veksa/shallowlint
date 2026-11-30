@@ -82,6 +82,10 @@ The walk starts from:
   - Files under `scripts/`, `bin/`, `tools/` or a hidden folder (`.storybook/`, `.github/`). A TypeScript file in a
     hidden folder is read when a package.json script runs it or it sits in `.scripts/`, `.bin/` or `.tools/`, even
     though the tsconfig's wildcards skip it.
+  - A TypeScript or JavaScript file a package.json script runs (`tsx`, `ts-node`, `node`, `node --import tsx`, `bun`,
+    `deno`, `vite-node`) in a folder no tsconfig covers is read too, with default options (bundler resolution,
+    JavaScript allowed), along with the files it imports by a relative path that no project holds. What it imports
+    from a project's files is alive.
   - A file that starts with `#!`.
   - Python: `__main__.py`, `main.py`, `manage.py`, `wsgi.py`, `asgi.py`, `setup.py`, `conftest.py`, and any file with an
     `if __name__ == "__main__":` guard, or module-level code that reads the command line (`sys.argv`,
