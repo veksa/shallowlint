@@ -68,7 +68,7 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 	f.imports = m.Imports
 	f.started = map[string]bool{}
 	if m.Entries != nil {
-		for _, file := range slices.Concat(m.Entries.Files, m.Entries.Surface) {
+		for _, file := range slices.Concat(m.Entries.Files, m.Entries.Surface, m.Entries.Loaded) {
 			f.started[file] = true
 		}
 	}
@@ -125,6 +125,14 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 	for i := range m.Modules {
 		for _, file := range m.Modules[i].Files {
 			if entry(file) {
+				f.tests[file] = false
+			}
+		}
+	}
+	// An eval suite a program loads by a name pattern (model.Entries.Loaded) is the program's, as one it imports is.
+	if m.Entries != nil {
+		for _, file := range m.Entries.Loaded {
+			if evalSuite.MatchString(file) {
 				f.tests[file] = false
 			}
 		}

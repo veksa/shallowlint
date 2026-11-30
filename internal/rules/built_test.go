@@ -138,6 +138,19 @@ func TestAnEvalSuiteAProgramImportsIsNotATest(t *testing.T) {
 	}
 }
 
+// TestAnEvalSuiteAProgramLoadsByItsNameIsNotATest: a runner that imports its suites by a path it builds from their
+// names (`.eval.ts`) loads them, so what they use is alive; an eval suite outside the runner's folder stays a test.
+func TestAnEvalSuiteAProgramLoadsByItsNameIsNotATest(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/eval-loader") {
+		keys = append(keys, finding.Key)
+	}
+	want := []string{"dead-export:src/quality/text/checks.ts#unusedCheck", "dead-export:src/score.ts#scoreOf"}
+	if !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}
+
 // TestAScriptOutsideEveryTsconfigIsRead: a script a package.json runs in a folder no tsconfig covers is read with
 // default options, along with the orphan files it imports: what it uses of a project is alive, and a dead export of
 // its own helper is reported.

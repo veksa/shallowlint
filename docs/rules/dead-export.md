@@ -64,6 +64,13 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
 - **An eval suite a program imports is not a test**: `*.eval.ts` is a test when an eval runner finds it by its name,
   but one that code other than tests imports — a runner a package.json script starts — is that code's, and what it
   uses is alive with no config.
+- **A file a loader loads by a pattern is an entry**: a source that is not a test and imports by a path built at run
+  time (`await import(file)`, `require(path.join(dir, name))`, `` import(`./suites/${name}`) ``) loads the files the
+  patterns it quotes name: a suffix with a kind (`'.eval.ts'`, `'.command.js'`) at any depth under the loader's
+  folder, or a glob (`'src/commands/*.ts'`) read from the loader's folder and each one above it up to its package's.
+  A glob with no literal folder (`'**/*.eval.ts'`) is read from the loader's folder only. Those files are entries, and
+  an eval suite among them is not a test; a file named as a test (`*.test.ts`) a custom runner loads stays a test. A
+  bare extension (`'.ts'`) or `'**/*.ts'` names no kind of file and loads nothing: list such a folder in `entry`.
 
 ## Entry points
 

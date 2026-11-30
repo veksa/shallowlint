@@ -242,7 +242,7 @@ func (d *liveness) run() {
 		entries = &model.Entries{}
 	}
 	matchEntry := config.GlobMatcher(d.cfg.Entry)
-	for _, file := range entries.Files {
+	for _, file := range slices.Concat(entries.Files, entries.Loaded) {
 		d.entryFiles[file] = true
 	}
 	for _, file := range d.scripts() {

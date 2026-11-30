@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/veksa/shallowlint/internal/discover"
 	"github.com/veksa/shallowlint/internal/model"
 )
 
@@ -33,6 +34,7 @@ func Scan(root string, files []string, projects []model.ProjectSummary) *model.E
 	s.libraries(projects)
 	return &model.Entries{
 		Files: sorted(s.entryFiles), Names: sorted(s.names), Surface: sorted(s.surface), Libraries: sorted(s.libraryConfigs),
+		Loaded: sorted(s.loaded),
 	}
 }
 
@@ -41,36 +43,169 @@ type scanner struct {
 	files []string
 	have  map[string]bool
 	// What Scan returns, as model.Entries names them.
-	entryFiles, names, surface, libraryConfigs []string
+	entryFiles, names, surface, libraryConfigs, loaded []string
 	// routed are the project folders whose app/ (and pages/) folders a file router reads.
 	routed []string
 	// guardable are the JavaScript and TypeScript files that are no entry by their name: a main guard may make one.
 	guardable []string
 }
 
-// mainGuards adds the guardable files with a main guard. Reading every source costs, so the files are read in
-// parallel.
+// mainGuards adds the guardable files with a main guard, and the files a loader among the JavaScript and TypeScript
+// sources loads by a pattern (see loads). Reading every source costs, so the files are read in parallel.
 func (s *scanner) mainGuards() {
-	guarded := make([]bool, len(s.guardable))
+	guardable := map[string]bool{}
+	var sources []string
+	for _, file := range s.guardable {
+		guardable[file] = true
+		sources = append(sources, file)
+	}
+	for _, file := range s.entryFiles {
+		if slices.Contains(sourceExtensions, path.Ext(file)) && !guardable[file] && !skipped(file) {
+			guardable[file] = false
+			sources = append(sources, file)
+		}
+	}
+	guarded := make([]bool, len(sources))
+	patterns := make([][]string, len(sources))
 	next := make(chan int)
 	var wait sync.WaitGroup
 	for range 16 {
 		wait.Go(func() {
 			for index := range next {
-				guarded[index] = jsMain.Match(s.read(s.guardable[index]))
+				text := s.read(sources[index])
+				guarded[index] = guardable[sources[index]] && jsMain.Match(text)
+				if !discover.IsTestFile(sources[index]) {
+					patterns[index] = loads(text)
+				}
 			}
 		})
 	}
-	for index := range s.guardable {
+	for index := range sources {
 		next <- index
 	}
 	close(next)
 	wait.Wait()
-	for index, file := range s.guardable {
+	for index, file := range sources {
 		if guarded[index] {
 			s.entryFiles = append(s.entryFiles, file)
 		}
+		if len(patterns[index]) > 0 {
+			s.loadedBy(file, patterns[index])
+		}
 	}
+}
+
+var (
+	// dynamicLoad is an `import()` or `require()` whose argument is built at run time: a name, a call, a template
+	// with a placeholder.
+	dynamicLoad = regexp.MustCompile(`\b(?:import|require)\s*\(\s*(?:[A-Za-z_$]|` + "`[^`]*\\$\\{)")
+	// loadSuffix is a quoted name suffix with a kind and an extension (`'.eval.ts'`, `".command.js"`); loadGlob is a
+	// quoted glob of source files (`'suites/*.eval.ts'`, `'**/*.task.ts'`).
+	loadSuffix = regexp.MustCompile("['\"`](\\.[\\w-]+\\.[cm]?[jt]sx?)['\"`]")
+	loadGlob   = regexp.MustCompile("['\"`]((?:[\\w@.{},-]*/)*[\\w@.{},-]*\\*[\\w@.*{},-]*\\.[cm]?[jt]sx?)['\"`]")
+)
+
+// loads are the name patterns a loader's text names: a source that loads modules by a path built at run time
+// (dynamicLoad) and quotes a suffix with a kind (`'.eval.ts'`) or a glob of source files loads the files they match.
+// A bare extension (`'.ts'`) names no kind of file, so it is not read.
+func loads(text []byte) []string {
+	if !dynamicLoad.Match(text) {
+		return nil
+	}
+	var patterns []string
+	for _, match := range loadSuffix.FindAllSubmatch(text, -1) {
+		if suffix := string(match[1]); !strings.HasPrefix(suffix, ".d.") {
+			patterns = append(patterns, "**/*"+suffix)
+		}
+	}
+	for _, match := range loadGlob.FindAllSubmatch(text, -1) {
+		if glob := strings.TrimPrefix(string(match[1]), "./"); namesAKind(glob) {
+			patterns = append(patterns, glob)
+		}
+	}
+	return patterns
+}
+
+// namesAKind: a glob narrower than every source file — a literal folder in it (`suites/*.ts`) or a kind in the name
+// (`*.eval.ts`). `**/*.ts` would make every file an entry.
+func namesAKind(glob string) bool {
+	return literalFolder(glob) || strings.Count(strings.TrimLeft(path.Base(glob), "*"), ".") >= 2
+}
+
+// loadedBy adds the files a loader's patterns match. A pattern with a literal folder (`src/suites/*.ts`) is read from
+// the loader's folder and from each folder above it up to its package's, where a script runs it; one with none
+// (`**/*.eval.ts`, a suffix) only from the loader's folder, at any depth. A file named as a test (`*.test.ts`) a
+// custom runner loads stays a test: the rules tell.
+func (s *scanner) loadedBy(loader string, patterns []string) {
+	var bases []string
+	for at := path.Dir(loader); ; at = path.Dir(at) {
+		if at == "." {
+			at = ""
+		}
+		bases = append(bases, at)
+		if at == "" || s.have[joinDir(at, "package.json")] {
+			break
+		}
+	}
+	for _, pattern := range patterns {
+		matcher := globPattern(pattern)
+		from := bases
+		if !literalFolder(pattern) {
+			from = bases[:1]
+		}
+		for _, file := range s.files {
+			if file == loader || !slices.Contains(sourceExtensions, path.Ext(file)) || skipped(file) {
+				continue
+			}
+			for _, base := range from {
+				if isUnder(file, base) && matcher.MatchString(strings.TrimPrefix(file, joinDir(base, "")+"/")) {
+					s.loaded = append(s.loaded, file)
+					break
+				}
+			}
+		}
+	}
+}
+
+// literalFolder: a glob names a folder by its name, not only by wildcards.
+func literalFolder(glob string) bool {
+	parts := strings.Split(glob, "/")
+	for _, part := range parts[:len(parts)-1] {
+		if part != "" && part != "." && part != ".." && !strings.ContainsAny(part, "*?{") {
+			return true
+		}
+	}
+	return false
+}
+
+func isUnder(file, dir string) bool { return dir == "" || strings.HasPrefix(file, dir+"/") }
+
+// globPattern turns a glob into a regexp: `**/` crosses folders, none included; `*` and `?` stay in one folder name;
+// `{a,b}` is either.
+func globPattern(glob string) *regexp.Regexp {
+	var b strings.Builder
+	b.WriteString("^")
+	for i := 0; i < len(glob); i++ {
+		switch c := glob[i]; {
+		case strings.HasPrefix(glob[i:], "**/"):
+			b.WriteString("(?:.*/)?")
+			i += 2
+		case c == '*':
+			b.WriteString("[^/]*")
+		case c == '?':
+			b.WriteString("[^/]")
+		case c == '{':
+			b.WriteString("(?:")
+		case c == '}':
+			b.WriteString(")")
+		case c == ',':
+			b.WriteString("|")
+		default:
+			b.WriteString(regexp.QuoteMeta(string(c)))
+		}
+	}
+	b.WriteString("$")
+	return regexp.MustCompile(b.String())
 }
 
 func sorted(list []string) []string {

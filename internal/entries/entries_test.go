@@ -138,3 +138,34 @@ func TestClassesJavaCodeAndJVMResourcesNameAreEntries(t *testing.T) {
 		t.Errorf("names = %v, want %v", got, want)
 	}
 }
+
+func TestFilesALoaderLoadsByAPatternAreLoaded(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, text string) {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("cli/package.json", `{"scripts": {"cli": "tsx src/cli/main.ts", "eval": "tsx src/evals/run.ts"}}`)
+	// A suffix with a kind, at any depth under the loader's folder.
+	write("cli/src/evals/run.ts", "for (const f of files) if (f.endsWith('.eval.ts')) await import(f);\n")
+	// A glob with a folder, read from the package's folder too.
+	write("cli/src/cli/main.ts", "const found = glob.sync('src/commands/*.ts');\nfor (const f of found) require(path.resolve(f));\n")
+	// A bare extension names no kind of file; a literal import loads one file the model already sees.
+	write("cli/src/tasks/run.ts", "for (const f of files) if (f.endsWith('.ts')) await import(f);\nawait import('./setup.eval.ts');\n")
+	// A test that loads files keeps them out.
+	write("cli/src/check.test.ts", "for (const f of files) if (f.endsWith('.task.ts')) await import(f);\n")
+	files := []string{
+		"cli/package.json", "cli/src/evals/run.ts", "cli/src/evals/suites/tone.eval.ts", "cli/src/score.eval.ts",
+		"cli/src/cli/main.ts", "cli/src/commands/build.ts", "cli/src/commands/sub/deep.ts", "cli/src/tasks/run.ts",
+		"cli/src/tasks/one.ts", "cli/src/tasks/setup.eval.ts", "cli/src/check.test.ts", "cli/src/tasks/two.task.ts",
+	}
+	got := Scan(root, files, nil).Loaded
+	want := []string{"cli/src/commands/build.ts", "cli/src/evals/suites/tone.eval.ts"}
+	if !slices.Equal(got, want) {
+		t.Errorf("loaded = %v, want %v", got, want)
+	}
+}

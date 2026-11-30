@@ -213,6 +213,9 @@ type Entries struct {
 	// Libraries are the configs of the projects that read as libraries by their build files: a SwiftPM `.library`
 	// product or a pod, a Gradle project that publishes, a Rust crate with a lib and no binary.
 	Libraries []string `json:"libraries,omitempty"`
+	// Loaded are the files a program loads by a name pattern it builds at run time: the suites an eval runner imports
+	// from a folder it reads (`await import(file)` over the names ending in `.eval.ts`).
+	Loaded []string `json:"loaded,omitempty"`
 }
 
 // Empty is the model of a repository with no TypeScript, before the frontends add theirs: every list there and
