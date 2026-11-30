@@ -611,6 +611,8 @@ func Discover(root string, options Options) (*Workspace, error) {
 			Diagnostics:  d.config.diagnostics,
 		})
 	}
+	adoptOrphans(projects, repository, func(file string) bool { _, ok := owners[file]; return ok }, excluded,
+		configGenerated, generated)
 	sum := sha256.Sum256([]byte(strings.Join(repository.Files, "\x00")))
 	return &Workspace{
 		Root:        repository.Root,
@@ -621,4 +623,75 @@ func Discover(root string, options Options) (*Workspace, error) {
 		Diagnostics: diagnostics,
 		Files:       repository,
 	}, nil
+}
+
+// tsSource is a TypeScript source file: what a project adopts from outside its include.
+var tsSource = regexp.MustCompile(`\.[cm]?tsx?$`)
+
+// adoptOrphans gives each TypeScript file no config includes — a script run with tsx, a tool's entry — to the nearest
+// project whose folder holds it, with that project's options: the file is the package's code, read the way its own
+// sources are. Files under a hidden folder or node_modules, excluded, generated, declaration and git-ignored files
+// are left alone.
+func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, excluded, configGenerated func(string) bool,
+	generated map[string]string) {
+	if len(projects) == 0 {
+		return
+	}
+	adopted := map[*Project][]string{}
+	for _, file := range repository.Files {
+		if !tsSource.MatchString(file) || declaration.MatchString(file) || owned(file) || excluded(file) {
+			continue
+		}
+		if _, skipped := generated[file]; skipped || GeneratedByPath(file) != "" || configGenerated(file) {
+			continue
+		}
+		hidden := false
+		for _, part := range strings.Split(path.Dir(file), "/") {
+			if strings.HasPrefix(part, ".") || part == "node_modules" {
+				hidden = true
+				break
+			}
+		}
+		if hidden {
+			continue
+		}
+		var best *Project
+		for _, project := range projects {
+			if !isUnder(file, project.Dir) {
+				continue
+			}
+			if best == nil || len(project.Dir) > len(best.Dir) ||
+				(len(project.Dir) == len(best.Dir) && path.Base(project.Config) == "tsconfig.json" &&
+					path.Base(best.Config) != "tsconfig.json") {
+				best = project
+			}
+		}
+		if best != nil {
+			adopted[best] = append(adopted[best], file)
+		}
+	}
+	if len(adopted) == 0 {
+		return
+	}
+	for file := range MarkedGenerated(repository, flatten(adopted)) {
+		generated[file] = "linguist-generated"
+		for project, files := range adopted {
+			adopted[project] = slices.DeleteFunc(files, func(f string) bool { return f == file })
+		}
+	}
+	for project, files := range adopted {
+		for _, file := range files {
+			project.Files = append(project.Files, file)
+			project.programFiles = append(project.programFiles, filepath.Join(repository.Root, file))
+		}
+		slices.SortFunc(project.Files, textorder.CodeUnits)
+	}
+}
+
+func flatten(groups map[*Project][]string) []string {
+	var all []string
+	for _, files := range groups {
+		all = append(all, files...)
+	}
+	return all
 }

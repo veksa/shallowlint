@@ -290,8 +290,9 @@ func TestANamespaceIsAnItemThatUsesWhatItsBodyUses(t *testing.T) {
 
 func TestWebConfigAndNativeConfigInOneFolder(t *testing.T) {
 	root := fixture(t, "split")
+	// The extended base claims nothing; the script no config includes is adopted by the folder's tsconfig.json.
 	equal(t, "projects", projectFiles(discoverAt(t, root)), []string{
-		"tsconfig.json src/app.ts,src/store.ts",
+		"tsconfig.json scripts/stray.ts,src/app.ts,src/store.ts",
 		"tsconfig.native.json src/store.native.ts",
 	})
 	var refs []string
