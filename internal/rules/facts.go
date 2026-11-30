@@ -17,7 +17,7 @@ var dataDecorators = map[string]bool{
 }
 
 // testFile tells test files by their folder or suffix.
-var testFile = regexp.MustCompile(`(?:^|/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e)/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$`)
+var testFile = regexp.MustCompile(`(?:^|/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e|jest)/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$`)
 
 // isTestFile: tests, mocks and stories use a module's internals on purpose, so they are not callers for the rules.
 func isTestFile(file string) bool { return testFile.MatchString(file) }
@@ -31,7 +31,7 @@ type facts struct {
 	// all is every item, in model order, duplicates included.
 	all      []*model.Item
 	children map[string][]*model.Item
-	// references are those from code that is not a test, mock or story.
+	// references are those from code that is not a test, mock, story or a TypeScript helper only tests use.
 	references []*model.Reference
 	// into holds the references into each item, from code that is not a test.
 	into map[string][]*model.Reference
@@ -105,7 +105,10 @@ func buildFacts(m *model.Model) *facts {
 		f.tests[file] = true
 	}
 	for _, reference := range m.ReferenceList() {
-		if reference.Test || f.isTest(reference.File) {
+		// A TypeScript helper only tests import is test code too. Other languages reach their package's code with no
+		// import (Kotlin, Swift), so an import graph cannot tell their helpers.
+		helper := f.languages[reference.Module] == "" && f.isTestHelper(reference.Module)
+		if reference.Test || f.isTest(reference.File) || helper {
 			continue
 		}
 		f.references = append(f.references, reference)

@@ -1,6 +1,7 @@
 package rules
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/model"
@@ -58,6 +59,38 @@ func TestATestHelperIsAModuleOnlyTestsImport(t *testing.T) {
 	}
 }
 
+func TestAHelperOnlyTestsImportIsNoCallerInTypeScriptOnly(t *testing.T) {
+	from := func(module string) *string { return &module }
+	m := &model.Model{
+		Projects: []model.ProjectSummary{{Config: "app/build.gradle.kts", Language: "kotlin"}},
+		Modules: []model.Module{
+			{ID: "src/runtime", Files: []string{"src/runtime.ts"}},
+			{ID: "src/harness", Files: []string{"src/harness.ts"}},
+			{ID: "src/sink", Files: []string{"src/sink.test.ts"}},
+			{ID: "app/keys", Project: "app/build.gradle.kts", Files: []string{"app/keys.kt"}},
+			{ID: "app/keys.test", Project: "app/build.gradle.kts", Files: []string{"app/keys.test.kt"}},
+		},
+		Tests: []string{"app/keys.test.kt"},
+		Imports: []model.ImportEdge{
+			{From: "src/sink", To: "src/harness", File: "src/sink.test.ts"},
+			{From: "src/harness", To: "src/runtime", File: "src/harness.ts"},
+			{From: "app/keys.test", To: "app/keys", File: "app/keys.test.kt"},
+		},
+		References: []model.Reference{
+			{Target: "src/runtime.ts:1", File: "src/harness.ts", Module: "src/harness", From: from("src/harness.ts:1")},
+			{Target: "app/keys.kt:1", File: "app/keys.kt", Module: "app/keys", From: from("app/keys.kt:9")},
+		},
+	}
+	f := buildFacts(m)
+	var kept []string
+	for _, reference := range f.references {
+		kept = append(kept, reference.File)
+	}
+	if !slices.Equal(kept, []string{"app/keys.kt"}) {
+		t.Errorf("references from %v, want only app/keys.kt", kept)
+	}
+}
+
 func TestTestFilesByFolderAndSuffix(t *testing.T) {
 	tests := []string{
 		"src/__tests__/a.ts",
@@ -66,6 +99,7 @@ func TestTestFilesByFolderAndSuffix(t *testing.T) {
 		"src/billing/__testing__/world.ts",
 		"src/__evals__/intent.ts",
 		"test/a.ts",
+		"server/jest/uuid.ts",
 		"src/a.test.ts",
 		"src/a.db-test.ts",
 		"src/a.e2e-spec.ts",

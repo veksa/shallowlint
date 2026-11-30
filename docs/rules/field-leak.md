@@ -34,7 +34,7 @@ fixing it is one change in one place — an operation on the type that the modul
   - `protected` members.
   - References inside decorators.
   - Tests, mocks, stories, e2e and evals: `__tests__`, `__mocks__`, `__fixtures__`, `__e2e__`, `__testing__`,
-    `__evals__`, `test`, `tests`, `e2e` folders and `.test`, `.spec`, `.db-test`, `.e2e`, `.e2e-spec`, `.eval`,
+    `__evals__`, `test`, `tests`, `e2e`, `jest` folders and `.test`, `.spec`, `.db-test`, `.e2e`, `.e2e-spec`, `.eval`,
     `.stories`, `.testing` files.
   - Classes decorated as entities, DTOs or GraphQL types.
   - Reads of interfaces and other data shapes.
