@@ -6,8 +6,38 @@ import (
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/textorder"
 )
+
+// CheckLayers refuses a layer order that splits a module: a module's files are one unit — in Go and Kotlin they use
+// each other without imports — so a module must sit in one layer.
+func CheckLayers(m *model.Model, cfg config.Config) error {
+	order := cfg.Rules.Layers.Order
+	if len(order) == 0 {
+		return nil
+	}
+	matchers := make([]func(string) bool, len(order))
+	for index, layer := range order {
+		matchers[index] = config.GlobMatcher(layer.Paths)
+	}
+	for _, module := range m.Modules {
+		first, firstFile := -1, ""
+		for _, file := range module.Files {
+			own := slices.IndexFunc(matchers, func(match func(string) bool) bool { return match(file) })
+			switch {
+			case own < 0:
+			case first < 0:
+				first, firstFile = own, file
+			case own != first:
+				return &config.ConfigError{Message: fmt.Sprintf("rules.layers: module %s is split between layers %q "+
+					"(%s) and %q (%s); a module sits in one layer — change the layers' paths so that all its files "+
+					"fall in one", module.ID, order[first].Name, firstFile, order[own].Name, file)}
+			}
+		}
+	}
+	return nil
+}
 
 // layers is `layers`: the config orders the code in layers, top first, and a layer may only use the layers below it.
 // A use counts whether an import line says so or not — Kotlin and Go code of one package uses its neighbours
@@ -33,16 +63,13 @@ func layers(c *context) []Finding {
 		ranks[file] = value
 		return value
 	}
+	// A module split across layers is refused before the rules run (CheckLayers): its first layer stands for it.
 	moduleRank := map[string]int{}
 	for _, module := range c.model.Modules {
 		value := -1
 		for _, file := range module.Files {
-			if own := rank(file); own >= 0 {
-				if value >= 0 && own != value {
-					value = -2
-					break
-				}
-				value = own
+			if value = rank(file); value >= 0 {
+				break
 			}
 		}
 		moduleRank[module.ID] = value

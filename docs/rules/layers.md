@@ -24,7 +24,9 @@ never one above it:
 ```
 
 - `order`: the layers, top first. `paths` are globs, as in `exclude`. A file belongs to the first layer whose globs
-  match it. Files in no layer are free: they may use any layer, and any layer may use them.
+  match it. Files in no layer are free: they may use any layer, and any layer may use them. All the files of one
+  module (a Go or Kotlin package, a Swift target) must fall in one layer: an order that splits a module is a config
+  error naming the module and two of its files.
 - `allow`: uses the order forbids but the project accepts, written `"lower -> upper"` with layer names.
 - `ignoreTypeImports`: when true, a use only as a type does not count, and neither does an import of types only.
   In TypeScript, reading a member of an interface or a type alias is a use only as a type, since both are erased.

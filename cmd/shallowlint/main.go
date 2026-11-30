@@ -332,11 +332,19 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 				io.Err("warning: " + note + "\n")
 			}
 		}
+		if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
+			return nil, err
+		}
 		return rules.Run(loaded.Model, cfg), nil
 	}
 	findings, err := analyse(options.cache, root)
 	if err != nil {
-		panic(err)
+		var configError *config.ConfigError
+		if !errors.As(err, &configError) {
+			panic(err)
+		}
+		io.Err("config error: " + configError.Message + "\n")
+		return nil, 2
 	}
 	result, err := ratchet.Run(findings, ratchet.Options{
 		Root: root, WorkspaceRoot: workspace.Root, File: options.file, Base: options.base, Action: options.action,
