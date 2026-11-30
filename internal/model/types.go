@@ -84,6 +84,12 @@ type Item struct {
 	// without type arguments: TypeScript `extends` and `implements`, Kotlin and Swift supertype lists, Python bases,
 	// Go embedded types, the traits a Rust type implements and a trait's supertraits.
 	Supertypes []string `json:"supertypes,omitempty"`
+	// Implements is a member called through another type: it overrides or implements a member of a supertype, or,
+	// in TypeScript, which checks types by shape, a type its class's instances or constructor are handed to has a
+	// member of its name. Kotlin and Swift read `override`, Rust a trait impl's functions, Go a method an interface
+	// of the program or its dependencies has, TypeScript the checker's supertypes and the expected types of the
+	// places a class's values go; Python reads none.
+	Implements bool `json:"implements,omitempty"`
 }
 
 type Reference struct {
@@ -153,7 +159,11 @@ type Model struct {
 	Tests []string `json:"tests,omitempty"`
 	// UnresolvedImports are imports no platform could resolve, as `file: specifier`.
 	UnresolvedImports []string `json:"unresolvedImports"`
-	Diagnostics       []string `json:"diagnostics"`
+	// UnresolvedNames are names read in calls and accesses that could not be resolved, as `file: name`: a Kotlin call
+	// on a value whose type is off the classpath, a TypeScript read off `any`. A member of that name may be the one
+	// called.
+	UnresolvedNames []string `json:"unresolvedNames,omitempty"`
+	Diagnostics     []string `json:"diagnostics"`
 	// Entries is what reaches the code from outside it, read from file names and manifests; nil when not read.
 	Entries *Entries `json:"entries,omitempty"`
 	// Bodies are the function bodies whose fingerprint a body in another file shares, read from the source files by
@@ -215,6 +225,7 @@ func (m *Model) Merge(part Model, compare func(a, b Module) int) {
 	m.Generated = append(m.Generated, part.Generated...)
 	m.Tests = append(m.Tests, part.Tests...)
 	m.UnresolvedImports = append(m.UnresolvedImports, part.UnresolvedImports...)
+	m.UnresolvedNames = append(m.UnresolvedNames, part.UnresolvedNames...)
 	m.Diagnostics = append(m.Diagnostics, part.Diagnostics...)
 }
 

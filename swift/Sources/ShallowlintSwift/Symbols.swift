@@ -264,7 +264,7 @@ final class SymbolTable {
         store.add(MItem(key: key, name: name, kind: kind, module: file.module, file: file.path, line: line, column: column,
                         parent: parent, exported: exported, visibility: vis, static: isStatic, readonly: readonly,
                         decorators: attrs, constructorLogic: constructorLogic, constant: constant,
-                        extends: extends, dataShape: dataShape, supertypes: supertypes))
+                        extends: extends, dataShape: dataShape, supertypes: supertypes, implements: mods.contains("override")))
         return key
     }
 

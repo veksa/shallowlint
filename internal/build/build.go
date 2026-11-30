@@ -8,6 +8,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"hash"
+	"maps"
 	"os"
 	"path"
 	"path/filepath"
@@ -105,6 +106,10 @@ type Pass struct {
 	Targets      []Target
 	Imports      []semantic.ModuleTarget
 	Dependencies []string
+	// Implemented are the class members the file's code reaches through another type.
+	Implemented []string
+	// Untyped are the names the file reads off a value of type `any`: a member of that name may be the one read.
+	Untyped []string
 }
 
 // FileRecord is a file as the next build can reuse it.
@@ -512,10 +517,13 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					for i, fact := range facts.Imports {
 						importList[i] = semantic.Import{Specifier: fact.Specifier, Position: fact.Position}
 					}
+					implemented, untyped := semanticProject.Implemented(file)
 					setPass(file, platformID, Pass{
 						Targets:      targets,
 						Imports:      semanticProject.ResolveImports(file, importList),
 						Dependencies: semanticProject.Dependencies(file),
+						Implemented:  implemented,
+						Untyped:      untyped,
 					})
 				}
 				semanticProject.Close()
@@ -524,6 +532,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 		session.Close()
 	}
 
+	untypedNames := map[string]bool{}
 	for _, project := range workspace.Projects {
 		ownedList := ownedFiles(project)
 		for _, platform := range project.Platforms {
@@ -538,6 +547,14 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					continue
 				}
 				facts, module := entry.facts, entry.module
+				for _, key := range pass.Implemented {
+					if item := items[key]; item != nil {
+						item.Implements = true
+					}
+				}
+				for _, name := range pass.Untyped {
+					untypedNames[file+": "+name] = true
+				}
 
 				for _, target := range pass.Targets {
 					if target.Index >= len(facts.References) {
@@ -770,6 +787,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 		}
 	}
 	slices.SortFunc(unresolvedList, textorder.CodeUnits)
+	untypedList := slices.SortedFunc(maps.Keys(untypedNames), textorder.CodeUnits)
 	if diagnostics == nil {
 		diagnostics = []string{}
 	}
@@ -778,7 +796,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 		Model: &model.Model{
 			Version: version, Backend: semantic.Name, Root: root, Projects: projects, Modules: moduleList,
 			Items: itemList, References: referenceList, Imports: importList, Generated: generatedPairs,
-			UnresolvedImports: unresolvedList, Diagnostics: diagnostics,
+			UnresolvedImports: unresolvedList, UnresolvedNames: untypedList, Diagnostics: diagnostics,
 		},
 		State:    &State{Version: version, Key: stateKey, Files: records, Outside: outside, Listing: workspace.Listing},
 		Resolved: resolved,

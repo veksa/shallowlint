@@ -365,6 +365,8 @@ type Output struct {
 	// nothing provides, as `file: specifier`.
 	Generated         model.Ordered `json:"generated,omitempty"`
 	UnresolvedImports []string      `json:"unresolvedImports,omitempty"`
+	// UnresolvedNames are optional: names called or read that the frontend could not resolve, as `file: name`.
+	UnresolvedNames []string `json:"unresolvedNames,omitempty"`
 	// Tests are optional: source files the frontend knows to be tests beyond the language's test pattern (a Swift
 	// test target named in its manifest, a Python file that imports pytest).
 	Tests []string `json:"tests,omitempty"`

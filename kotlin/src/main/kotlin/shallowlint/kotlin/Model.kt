@@ -32,6 +32,7 @@ import org.jetbrains.kotlin.fir.expressions.FirVariableAssignment
 import org.jetbrains.kotlin.fir.references.FirErrorNamedReference
 import org.jetbrains.kotlin.fir.resolve.diagnostics.ConeAmbiguityError
 import org.jetbrains.kotlin.fir.references.FirNamedReference
+import org.jetbrains.kotlin.fir.references.FirReference
 import org.jetbrains.kotlin.fir.references.FirResolvedNamedReference
 import org.jetbrains.kotlin.fir.symbols.FirBasedSymbol
 import org.jetbrains.kotlin.fir.symbols.impl.FirBackingFieldSymbol
@@ -88,6 +89,7 @@ class Item(
     val column: Int, val parent: String?, val exported: Boolean, val visibility: String, val static: Boolean,
     val readonly: Boolean, val decorators: List<String>, val constructorLogic: Boolean, val constant: Boolean,
     val extends: String?, val abstract: Boolean, val dataShape: Boolean, val supertypes: List<String> = emptyList(),
+    val implements: Boolean = false,
 )
 
 class Reference(
@@ -140,6 +142,9 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
 
     /** Names the frontend could not resolve: with no classpath, mostly members of library types. */
     var unresolved = 0
+
+    /** The unresolved names as `file: name`: a member called through a library's type may be called by one of them. */
+    private val unresolvedNames = sortedSetOf<String>()
 
     init {
         projectByDir = projectDirs.map { dir ->
@@ -225,7 +230,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         source: KtSourceElement, src: Source, name: String, kind: String, parent: String?, exported: Boolean,
         visibility: String, static: Boolean = false, readonly: Boolean = false, decorators: List<String> = emptyList(),
         constructorLogic: Boolean = false, constant: Boolean = false, extends: String? = null, abstract: Boolean = false,
-        dataShape: Boolean = false, supertypes: List<String> = emptyList(),
+        dataShape: Boolean = false, supertypes: List<String> = emptyList(), implements: Boolean = false,
     ): String {
         val offset = nameOffset(source)
         val key = "${src.rel}:$offset"
@@ -233,7 +238,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         val (line, column) = src.position(offset)
         val item = Item(
             key, name, kind, src.module, src.rel, line, column, parent, exported, visibility, static, readonly,
-            decorators, constructorLogic, constant, extends, abstract, dataShape, supertypes,
+            decorators, constructorLogic, constant, extends, abstract, dataShape, supertypes, implements,
         )
         items += item
         itemByKey[key] = item
@@ -306,6 +311,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     exported && status.visibility != Visibilities.Private, visibility(status.visibility), static = inObject,
                     decorators = annotationNames(d.annotations),
                     abstract = status.modality == Modality.ABSTRACT || (d.body == null && parent != null && status.modality != Modality.FINAL),
+                    implements = status.isOverride,
                 )
             }
             is FirProperty -> {
@@ -322,6 +328,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     visibility(status.visibility), static = inObject, readonly = d.isVal, decorators = annotationNames(d.annotations),
                     constant = status.isConst || (d.isVal && d.initializer is FirLiteralExpression && d.getter?.body == null),
                     abstract = status.modality == Modality.ABSTRACT,
+                    implements = status.isOverride,
                 )
             }
             is FirEnumEntry -> {
@@ -381,6 +388,13 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         private var propDepth = 0
 
         private val from: String? get() = owners.lastOrNull { it != null }
+
+        // An error reference, or a raw one: the body of a lambda handed to an unresolved call is never resolved.
+        private fun unresolvedName(reference: FirReference) {
+            if (reference is FirNamedReference && reference !is FirResolvedNamedReference) {
+                unresolvedNames += "${src.rel}: ${reference.name.asString()}"
+            }
+        }
 
         private fun emit(target: String, source: KtSourceElement?, access: String, onLocal: Boolean = false, handedOver: Boolean = false) {
             if (source == null) return
@@ -473,6 +487,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     // call ambiguous: it calls each of them, whichever variant is built.
                     val ambiguous = ((reference as? FirErrorNamedReference)?.diagnostic as? ConeAmbiguityError)
                         ?.candidateSymbols?.mapNotNull { targetKey(it) }?.distinct().orEmpty()
+                    if (key == null && ambiguous.isEmpty()) unresolvedName(reference)
                     if (key != null) emit(key, reference.source ?: element.source, "call")
                     else if (ambiguous.isNotEmpty()) ambiguous.forEach { emit(it, reference.source ?: element.source, "call") }
                     else if (reference is FirNamedReference && reference.name.asString() in MUTATORS && !isTextCall(reference)) element.explicitReceiver?.let { mutated[it] = true }
@@ -489,11 +504,13 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                         ?: (reference as? FirErrorNamedReference)?.takeIf { element.explicitReceiver == null }
                             ?.let { classKey[ClassId(pkg, it.name)] }
                     if (key != null) emit(key, reference.source ?: element.source, "read", handedOver = true)
+                    else unresolvedName(reference)
                     element.explicitReceiver?.accept(this)
                 }
                 is FirQualifiedAccessExpression -> {
                     val reference = element.calleeReference
                     if (reference is FirErrorNamedReference) unresolved++
+                    unresolvedName(reference)
                     val symbol = (reference as? FirResolvedNamedReference)?.resolvedSymbol
                     if (symbol != null && symbol !is FirValueParameterSymbol && !(symbol is FirPropertySymbol && symbol.isLocal)) {
                         targetKey(symbol)?.let { key ->
@@ -578,6 +595,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                 if (item.abstract) field("abstract", true)
                 if (item.dataShape) field("dataShape", true)
                 if (item.supertypes.isNotEmpty()) array("supertypes") { item.supertypes.forEach { value(it) } }
+                if (item.implements) field("implements", true)
             }
         }
         array("references") {
@@ -609,6 +627,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                 raw("platforms", "[null]")
             }
         }
+        if (unresolvedNames.isNotEmpty()) array("unresolvedNames") { unresolvedNames.forEach { value(it) } }
         array("diagnostics") { diagnostics.forEach { value(it) } }
     }
 }

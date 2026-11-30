@@ -214,6 +214,8 @@ pub fn model(w: &World, out: &Out) -> String {
         let extends =
             matches!(d.kind, Kind::Struct | Kind::Enum | Kind::Union) && info.map(|i| i.error).unwrap_or(false);
         let abstract_ = matches!(d.src, Src::TraitFn(f, _) if f.default.is_none());
+        // A function of a trait impl is called through the trait.
+        let implements = matches!(d.src, Src::ImplFn(_, item) | Src::ImplConst(_, item) if item.trait_.is_some());
         let data_shape = match d.kind {
             Kind::Struct | Kind::Union => {
                 info.map(|i| i.self_methods == 0 && !i.behaviour_trait).unwrap_or(true)
@@ -246,6 +248,9 @@ pub fn model(w: &World, out: &Out) -> String {
         }
         if data_shape {
             rec.bool("dataShape", true);
+        }
+        if implements {
+            rec.bool("implements", true);
         }
         if let Some(info) = info.filter(|i| !i.supertypes.is_empty()) {
             rec.strs("supertypes", &info.supertypes);

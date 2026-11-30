@@ -10,6 +10,7 @@ package golang
 
 import (
 	"fmt"
+	"go/ast"
 	"go/token"
 	"go/types"
 	"maps"
@@ -327,6 +328,7 @@ func (l *loader) addImplemented(items []model.Item) {
 			interfaces = append(interfaces, iface{obj.Name(), t})
 		}
 	}
+	l.markImplementing(items)
 	if len(interfaces) == 0 {
 		return
 	}
@@ -345,6 +347,89 @@ func (l *loader) addImplemented(items []model.Item) {
 			if (types.Implements(named, candidate.t) || types.Implements(pointer, candidate.t)) &&
 				!slices.Contains(item.Supertypes, candidate.name) {
 				item.Supertypes = append(item.Supertypes, candidate.name)
+			}
+		}
+	}
+}
+
+// markImplementing marks the methods an interface calls: of an interface of the repository, of a package it imports
+// or of the standard library (`Write` of an `io.Writer`, `ServeHTTP` of an `http.Handler`) — one the method's type,
+// or a pointer to it, implements, and that has a method of the method's name.
+func (l *loader) markImplementing(items []model.Item) {
+	byName := map[string][]*types.Interface{}
+	seen := map[*types.Interface]bool{}
+	addInterface := func(t *types.Interface) {
+		if seen[t] || t.NumMethods() == 0 || !t.IsMethodSet() {
+			return
+		}
+		seen[t] = true
+		for method := range t.Methods() {
+			byName[method.Name()] = append(byName[method.Name()], t)
+		}
+	}
+	addInterface(errorInterface)
+	packages := slices.SortedFunc(maps.Keys(l.byTypes), func(a, b *types.Package) int { return strings.Compare(a.Path(), b.Path()) })
+	for _, checked := range packages {
+		scope := checked.Scope()
+		for _, name := range scope.Names() {
+			named, ok := scope.Lookup(name).Type().(*types.Named)
+			if _, isType := scope.Lookup(name).(*types.TypeName); !isType || !ok || named.TypeParams().Len() > 0 {
+				continue
+			}
+			if t, ok := named.Underlying().(*types.Interface); ok {
+				addInterface(t)
+			}
+		}
+	}
+	// An interface written in place — `x.(interface{ Images(…) })` — has no name to look up: a method it lists is
+	// taken as called through it by its name alone.
+	inPlace := map[string]bool{}
+	for _, checked := range packages {
+		for _, file := range l.byTypes[checked].sources {
+			named := map[*ast.InterfaceType]bool{}
+			ast.Inspect(file.file, func(node ast.Node) bool {
+				switch node := node.(type) {
+				case *ast.TypeSpec:
+					if t, ok := node.Type.(*ast.InterfaceType); ok {
+						named[t] = true
+					}
+				case *ast.InterfaceType:
+					if !named[node] {
+						for _, field := range node.Methods.List {
+							if _, ok := field.Type.(*ast.FuncType); ok {
+								for _, name := range field.Names {
+									inPlace[name.Name] = true
+								}
+							}
+						}
+					}
+				}
+				return true
+			})
+		}
+	}
+	for i := range items {
+		item := &items[i]
+		if item.Kind == "method" && item.Parent != nil && !item.Abstract && inPlace[item.Name] {
+			item.Implements = true
+			continue
+		}
+		if item.Kind != "method" || item.Parent == nil || item.Abstract || len(byName[item.Name]) == 0 {
+			continue
+		}
+		obj := l.named[*item.Parent]
+		if obj == nil {
+			continue
+		}
+		named, ok := obj.Type().(*types.Named)
+		if !ok || named.TypeParams().Len() > 0 {
+			continue
+		}
+		pointer := types.NewPointer(named)
+		for _, candidate := range byName[item.Name] {
+			if types.Implements(named, candidate) || types.Implements(pointer, candidate) {
+				item.Implements = true
+				break
 			}
 		}
 	}

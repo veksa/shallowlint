@@ -92,6 +92,7 @@ func Merge(d Descriptor, m *model.Model, output *Output) {
 	}
 	part.Generated = output.Generated
 	part.UnresolvedImports = output.UnresolvedImports
+	part.UnresolvedNames = output.UnresolvedNames
 	part.Diagnostics = output.Diagnostics
 	m.Merge(part, func(a, b model.Module) int {
 		if c := textorder.Compare(a.ID, b.ID); c != 0 {
