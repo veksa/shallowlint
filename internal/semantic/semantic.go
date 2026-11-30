@@ -397,10 +397,60 @@ func (p *Project) symbolAt(node *ast.Node) *ast.Symbol {
 			if property := p.checker.GetPropertyOfType(t, node.Text()); property != nil {
 				return property
 			}
-			return p.checker.GetSymbolAtLocation(node)
 		}
 	}
-	return p.checker.GetSymbolAtLocation(node)
+	// `require('./service').service`, `const {service} = require('./service')`: a TypeScript file's require is
+	// untyped, so the name is looked up in the exports of the module the string points at.
+	if parent != nil && ast.IsBindingElement(parent) && parent.Parent != nil && parent.Parent.Parent != nil &&
+		ast.IsVariableDeclaration(parent.Parent.Parent) {
+		element := parent.AsBindingElement()
+		if key := element.PropertyName; key == node || (key == nil && parent.Name() == node) {
+			if module := p.requiredModule(parent.Parent.Parent.Initializer()); module != nil {
+				return p.checker.TryGetMemberInModuleExports(node.Text(), module)
+			}
+		}
+	}
+	symbol := p.checker.GetSymbolAtLocation(node)
+	if symbol == nil && parent != nil && ast.IsPropertyAccessExpression(parent) && parent.Name() == node {
+		if module := p.requiredModule(parent.Expression()); module != nil {
+			return p.checker.TryGetMemberInModuleExports(node.Text(), module)
+		}
+	}
+	return symbol
+}
+
+// requiredModule is the module symbol of a `require('<literal>')` call, or nil.
+func (p *Project) requiredModule(call *ast.Node) *ast.Symbol {
+	for call != nil && ast.IsParenthesizedExpression(call) {
+		call = call.Expression()
+	}
+	if call == nil || !ast.IsCallExpression(call) {
+		return nil
+	}
+	callee := call.Expression()
+	arguments := call.Arguments()
+	if callee.Kind != ast.KindIdentifier || callee.Text() != "require" || len(arguments) != 1 ||
+		!ast.IsStringLiteralLike(arguments[0]) {
+		return nil
+	}
+	if module := p.checker.GetSymbolAtLocation(arguments[0]); module != nil && module.ValueDeclaration != nil &&
+		ast.IsSourceFile(module.ValueDeclaration) {
+		return module
+	}
+	// A TypeScript file's require is not bound to a module: resolve the string as an import would.
+	containing := ast.GetSourceFileOfNode(call)
+	if containing == nil {
+		return nil
+	}
+	resolved := p.resolveModule(arguments[0].Text(), containing.FileName(),
+		p.program.GetModeForUsageLocation(containing, arguments[0]))
+	if resolved == "" {
+		return nil
+	}
+	if target := p.program.GetSourceFile(resolved); target != nil {
+		return target.Symbol
+	}
+	return nil
 }
 
 func (p *Project) keyOf(symbol *ast.Symbol) (key DeclKey) {
