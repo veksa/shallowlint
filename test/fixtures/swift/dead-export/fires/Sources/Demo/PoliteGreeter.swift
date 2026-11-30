@@ -3,3 +3,6 @@ struct PoliteGreeter: Greeter {
 }
 
 func politeGreeter() -> Greeter { PoliteGreeter() }
+
+// An overload nobody calls: the call above names no label, so it goes to the other one.
+func politeGreeter(formal: Bool) -> Greeter { PoliteGreeter() }

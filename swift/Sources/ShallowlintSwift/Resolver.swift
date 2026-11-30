@@ -362,12 +362,42 @@ class Resolver: SyntaxVisitor {
             if name.hasPrefix("_"), let m = findMember(t, String(name.dropFirst()), isStatic: nil, labels: labels, seen: &seen) { return .member(m) }
         }
         if let t = lookupTypeName(name, lexical: currentType), !t.isExternal { return .type(t) }
-        if let g = table.globals[name]?.first { return .global(g) }
+        if let list = table.globals[name], let g = list.first { return .global(exactOverload(list, labels) ?? g) }
         for other in table.imported {
-            if let g = other.globals[name]?.first(where: { table.sees(other, global: $0) }) { return .global(g) }
+            let list = other.globals[name]?.filter { table.sees(other, global: $0) } ?? []
+            if let g = list.first { return .global(exactOverload(list, labels) ?? g) }
         }
         if name.first?.isUppercase == true { return .externalType(name) }
         return .none
+    }
+
+    /// The one overload of a global function whose argument labels are the call's, when exactly one is. A last
+    /// unlabelled argument may be a trailing closure, which fills a labelled parameter too.
+    func exactOverload(_ list: [MemberInfo], _ labels: [String]?) -> MemberInfo? {
+        guard let labels, list.count > 1 else { return nil }
+        let matching = list.filter { m in
+            guard m.kind == "method", m.labels.count == labels.count else { return false }
+            return zip(m.labels, labels).enumerated().allSatisfy { i, pair in
+                pair.0 == pair.1 || (i == labels.count - 1 && pair.1 == "_")
+            }
+        }
+        return matching.count == 1 ? matching[0] : nil
+    }
+
+    /// The global functions a use of `g` may go to: `g` alone when it has no overloads or the call's labels pick it,
+    /// else every overload — a defaulted argument, a trailing closure for a labelled parameter or a function passed
+    /// by name leaves the choice to the type checker, and a use must not be lost.
+    func overloads(of g: MemberInfo, labels: [String]?) -> [MemberInfo] {
+        guard g.kind == "method" else { return [g] }
+        var list = table.globals[g.name] ?? []
+        if !list.contains(where: { $0 === g }) {
+            list = table.imported.lazy.compactMap { other in
+                other.globals[g.name].flatMap { found in found.contains(where: { $0 === g }) ? found : nil }
+            }.first ?? [g]
+        }
+        let methods = list.filter { $0.kind == "method" }
+        if methods.count <= 1 || exactOverload(list, labels) != nil { return [g] }
+        return methods
     }
 
     func callLabels(_ call: FunctionCallExprSyntax?) -> [String]? {

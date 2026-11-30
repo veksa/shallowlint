@@ -43,7 +43,8 @@ namespaces. Members are not reported. A member keeps its type alive, and a live 
 - **Implementations of a live interface are alive**: a class or struct that implements, extends or conforms to a live
   type, in the same language. A Go type implements every repository interface whose methods it has.
 - **Platform variants keep each other alive**: the same name in `src/debug` and `src/release`, `src/main` and
-  `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are.
+  `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are. Overloads in one Kotlin or Swift
+  file are not variants: a call uses the overload it goes to.
 - **Test helpers are left alone**: a module that only tests and other helpers import (a fixture, a fake, a test
   server) is test code, wherever it sits. Its uses count as test uses.
 
@@ -108,6 +109,9 @@ What a published library hands to its users is alive, though nothing in the repo
 - An extension of a type from outside the repository (`extension View`) is not reported, and neither are its members:
   the rule reports top-level items, and the extension is not one of its own to delete.
 - A podspec's files are one module, all its subspecs together.
+- A call to an overloaded top-level function uses the overload its argument labels pick. When the labels fit more than
+  one (a defaulted argument, a trailing closure for a labelled parameter) or the function is passed by name, it uses
+  every overload it may be.
 
 ## Rust
 

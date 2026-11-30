@@ -807,7 +807,13 @@ warning[dead-export]: nothing in Sources/Demo/Legacy.swift is used: its 2 export
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:Sources/Demo/Legacy.swift
 
-shallowlint: 0 errors, 2 warnings
+warning[dead-export]: politeGreeter is exported but never used
+  --> Sources/Demo/PoliteGreeter.swift:8:6
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:Sources/Demo/PoliteGreeter.swift#politeGreeter
+
+shallowlint: 0 errors, 3 warnings
 "
 `;
 

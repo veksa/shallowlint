@@ -345,7 +345,8 @@ final class Walker: Resolver {
         }
         stats.nameSites += 1
         let call = node.parent?.as(FunctionCallExprSyntax.self).flatMap { $0.calledExpression.id == node.id ? $0 : nil }
-        switch resolveName(node.baseName.text, labels: callLabels(call)) {
+        let labels = callLabels(call)
+        switch resolveName(node.baseName.text, labels: labels) {
         case .member(let m):
             stats.nameResolved += 1
             if m.kind == "init" { return .visitChildren }
@@ -355,7 +356,7 @@ final class Walker: Resolver {
             emitType(t, expr: ExprSyntax(node), token: node.baseName)
         case .global(let g):
             stats.nameResolved += 1
-            emitMember(g, expr: ExprSyntax(node), token: node.baseName)
+            for overload in overloads(of: g, labels: labels) { emitMember(overload, expr: ExprSyntax(node), token: node.baseName) }
         case .local: stats.nameResolved += 1
         case .externalType: stats.nameResolved += 1
         case .none: break

@@ -394,6 +394,10 @@ func (d *liveness) drain() {
 			}
 			group := language + ":" + variantFolder.ReplaceAllString("/"+item.Module, "/src/*/$1/") + "#" + item.Name
 			for _, variant := range d.variants[group] {
+				// Kotlin and Swift resolve a call to its overload: another one in the same file is not a variant.
+				if variant.File == item.File && (language == "kotlin" || language == "swift") {
+					continue
+				}
 				d.mark(variant)
 			}
 		}
