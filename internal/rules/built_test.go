@@ -88,3 +88,15 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 		}
 	})
 }
+
+func TestFindingKeysAreUniqueOnBuiltFixtures(t *testing.T) {
+	for _, rule := range rules.RULES {
+		seen := map[string]bool{}
+		for _, finding := range checkBuilt(t, string(rule)+"/fires") {
+			if seen[finding.Key] {
+				t.Errorf("%s: key %s is given twice", rule, finding.Key)
+			}
+			seen[finding.Key] = true
+		}
+	}
+}

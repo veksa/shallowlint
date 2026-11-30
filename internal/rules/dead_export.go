@@ -522,6 +522,7 @@ func (d *liveness) findings() []Finding {
 	// Units: a wholly dead file is one, a dead item in a file with live items another.
 	var units []*deadUnit
 	fileUnit := map[string]*deadUnit{}
+	itemUnit := map[string]*deadUnit{}
 	for _, entry := range dead {
 		file := entry.item.File
 		if !aliveFile[file] && !d.entryFiles[file] {
@@ -535,14 +536,20 @@ func (d *liveness) findings() []Finding {
 			entry.unit = unit
 			continue
 		}
-		unit := &deadUnit{key: fmt.Sprintf("dead-export:%s#%s", file, entry.item.Name), file: file,
-			items: []*deadItem{entry}, users: map[*deadUnit]bool{}}
-		units = append(units, unit)
+		// A value and a type of one name (`export const Cfg`, `export interface Cfg`) are one thing to delete.
+		key := fmt.Sprintf("dead-export:%s#%s", file, entry.item.Name)
+		unit := itemUnit[key]
+		if unit == nil {
+			unit = &deadUnit{key: key, file: file, users: map[*deadUnit]bool{}}
+			itemUnit[key] = unit
+			units = append(units, unit)
+		}
+		unit.items = append(unit.items, entry)
 		entry.unit = unit
 	}
-	// A wholly dead file that holds one item reads as that item, with a note that the file can go.
+	// A wholly dead file that holds one name reads as that item, with a note that the file can go.
 	for _, unit := range units {
-		if unit.whole && len(unit.items) == 1 {
+		if unit.whole && len(mergedByName(unit.items)) == 1 {
 			unit.key = fmt.Sprintf("dead-export:%s#%s", unit.file, unit.items[0].item.Name)
 		}
 	}
@@ -628,10 +635,10 @@ func (d *liveness) findings() []Finding {
 	var findings []Finding
 	for _, unit := range roots {
 		var finding Finding
-		if unit.whole && len(unit.items) >= 2 {
-			finding = deadFileFinding(unit.file, unit.items)
+		if items := mergedByName(unit.items); unit.whole && len(items) >= 2 {
+			finding = deadFileFinding(unit.file, items)
 		} else {
-			finding = deadItemFinding(unit.items[0], unit.whole)
+			finding = deadItemFinding(items[0], unit.whole)
 		}
 		finding.Key = unit.key
 		addKept(&finding, unit)
@@ -639,6 +646,34 @@ func (d *liveness) findings() []Finding {
 	}
 	slices.SortStableFunc(findings, func(a, b Finding) int { return textorder.Compare(a.Key, b.Key) })
 	return findings
+}
+
+// mergedByName joins the items of one name — a value and a type that share it — into one, at the first one's place,
+// with the tests and dead code of both.
+func mergedByName(items []*deadItem) []*deadItem {
+	var merged []*deadItem
+	byName := map[string]*deadItem{}
+	for _, entry := range items {
+		first := byName[entry.item.Name]
+		if first == nil {
+			copied := *entry
+			copied.tests, copied.dead = slices.Clone(entry.tests), slices.Clone(entry.dead)
+			byName[entry.item.Name] = &copied
+			merged = append(merged, &copied)
+			continue
+		}
+		for _, file := range entry.tests {
+			if !slices.Contains(first.tests, file) {
+				first.tests = append(first.tests, file)
+			}
+		}
+		for _, who := range entry.dead {
+			if !slices.Contains(first.dead, who) {
+				first.dead = append(first.dead, who)
+			}
+		}
+	}
+	return merged
 }
 
 // deadRoots are the units no other unit uses — the dead code to delete first. A ring of units that use only each

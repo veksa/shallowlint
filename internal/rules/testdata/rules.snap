@@ -739,11 +739,23 @@ warning[dead-export]: caption is used only by tests
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:src/text/caption.ts#caption
 
+warning[dead-export]: Cfg is exported but never used
+  --> src/text/greet.ts:15:14
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:src/text/greet.ts#Cfg
+
 warning[dead-export]: shout is exported but never used
   --> src/text/greet.ts:6:17
    = help: delete it
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:src/text/greet.ts#shout
+
+warning[dead-export]: Tone is exported but never used
+  --> src/text/greet.ts:11:14
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:src/text/greet.ts#Tone
 
 warning[dead-export]: nothing in src/text/legacy.ts is used: its 2 exports are dead (oldGreet, oldShout)
   --> src/text/legacy.ts:2:17
@@ -780,7 +792,7 @@ warning[dead-export]: resetRendersForTest is used only by tests
    = help: a test hook in product code: move the state it reaches into a test helper the tests import, or test the public path instead
    = key: dead-export:src/ui/render.ts#resetRendersForTest
 
-shallowlint: 0 errors, 8 warnings
+shallowlint: 0 errors, 10 warnings
 "
 `;
 
