@@ -26,7 +26,8 @@ one of three classes:
 
 - **Unused**: nothing refers to it (`shout is exported but never used`).
 - **Used only by tests**: only tests refer to it (`debugRender is used only by tests`). Tests never keep code alive:
-  the test goes with the code it tests.
+  the test goes with the code it tests. An export made for tests in a product file (`resetCacheForTest`, `__setClock`)
+  is reported too: it is a door into the module's state that only tests open.
 - **Used only by dead code**: only other dead items refer to it. Such an item is listed on its root's finding (see
   above). It gets its own finding (`ping is used only by dead code: pong`) only as the head of a dead ring.
 
@@ -63,7 +64,8 @@ The walk starts from:
   - Files under `scripts/`, `bin/`, `tools/` or a hidden folder (`.storybook/`, `.github/`).
   - A file that starts with `#!`.
   - Python: `__main__.py`, `manage.py`, `wsgi.py`, `asgi.py`, `setup.py`, `conftest.py`, and any file with an
-    `if __name__ == "__main__":` guard.
+    `if __name__ == "__main__":` guard, or module-level code that reads the command line (`sys.argv`,
+    `parser.parse_args()`).
   - Python and JavaScript scripts: a file nothing imports whose module-level code calls something
     (`python run.py`).
   - Rust: `main.rs`, `build.rs`, `bin/`, `examples/`, `benches/`.
@@ -161,6 +163,8 @@ file for a whole file; the metric is the number of dead items.
 ## How to fix
 
 - Delete it. When it is used only by dead code, delete that code too: the notes name it.
-- Used only by tests: delete it with its tests, or move it into the tests if it is a test helper.
+- Used only by tests: test the public path that should use it, move it into a test helper, or delete it with its
+  tests. A test hook (`…ForTest`, `__…`): move the state it reaches into a test helper the tests import, or test the
+  public path instead.
 - When something the rule cannot see starts it (a framework, a reflection call, a file loaded by a computed path), list
   it under `rules.dead-export`: the file in `entry`, the annotation in `annotations`, the base type in `baseTypes`.

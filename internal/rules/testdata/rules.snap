@@ -762,12 +762,18 @@ warning[dead-export]: oldTheme is exported but never used
    = key: dead-export:src/ui/oldTheme.ts#oldTheme
 
 warning[dead-export]: debugRender is used only by tests
-  --> src/ui/render.ts:8:17
+  --> src/ui/render.ts:11:17
    = note: used by src/ui/render.test.ts
-   = help: a test does not keep code alive: delete it with its tests, or put it to use
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:src/ui/render.ts#debugRender
 
-shallowlint: 0 errors, 6 warnings
+warning[dead-export]: resetRendersForTest is used only by tests
+  --> src/ui/render.ts:16:17
+   = note: used by src/ui/render.test.ts
+   = help: a test hook in product code: move the state it reaches into a test helper the tests import, or test the public path instead
+   = key: dead-export:src/ui/render.ts#resetRendersForTest
+
+shallowlint: 0 errors, 7 warnings
 "
 `;
 
@@ -775,7 +781,7 @@ exports[`kotlin dead-export > fires where it should, with a stable message 1`] =
 "warning[dead-export]: whisper is used only by tests
   --> src/main/kotlin/demo/greet/Greeter.kt:8:5
    = note: used by src/test/kotlin/demo/greet/GreeterTest.kt
-   = help: a test does not keep code alive: delete it with its tests, or put it to use
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:src/main/kotlin/demo/greet/Greeter.kt#whisper
 
 warning[dead-export]: nothing in src/main/kotlin/demo/greet/Legacy.kt is used: its 2 exports are dead (oldGreet, oldFarewell)
@@ -792,7 +798,7 @@ exports[`swift dead-export > fires where it should, with a stable message 1`] = 
 "warning[dead-export]: whisper is used only by tests
   --> Sources/Demo/Greeter.swift:6:6
    = note: used by Tests/DemoTests/GreeterTests.swift
-   = help: a test does not keep code alive: delete it with its tests, or put it to use
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:Sources/Demo/Greeter.swift#whisper
 
 warning[dead-export]: nothing in Sources/Demo/Legacy.swift is used: its 2 exports are dead (oldGreet, oldFarewell)
@@ -809,13 +815,13 @@ exports[`rust dead-export > fires where it should, with a stable message 1`] = `
 "warning[dead-export]: shout is used only by tests
   --> src/greet.rs:23:8
    = note: used by src/greet.rs
-   = help: a test does not keep code alive: delete it with its tests, or put it to use
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:src/greet.rs#shout
 
 warning[dead-export]: whisper is used only by tests
   --> src/greet.rs:18:8
    = note: used by tests/greet.rs
-   = help: a test does not keep code alive: delete it with its tests, or put it to use
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:src/greet.rs#whisper
 
 warning[dead-export]: nothing in src/legacy.rs is used: its 2 exports are dead (old_greet, old_farewell)
@@ -832,7 +838,7 @@ exports[`go dead-export > fires where it should, with a stable message 1`] = `
 "warning[dead-export]: Whisper is used only by tests
   --> greet/greet.go:16:6
    = note: used by greet/greet_test.go
-   = help: a test does not keep code alive: delete it with its tests, or put it to use
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:greet/greet.go#Whisper
 
 warning[dead-export]: nothing in legacy/legacy.go is used: its 2 exports are dead (OldGreet, OldFarewell)
@@ -849,7 +855,7 @@ exports[`python dead-export > fires where it should, with a stable message 1`] =
 "warning[dead-export]: whisper is used only by tests
   --> demo/greet.py:19:5
    = note: used by tests/test_greet.py
-   = help: a test does not keep code alive: delete it with its tests, or put it to use
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:demo/greet.py#whisper
 
 warning[dead-export]: nothing in demo/legacy.py is used: its 2 exports are dead (old_greet, old_farewell)

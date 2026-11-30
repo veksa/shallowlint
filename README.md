@@ -345,8 +345,9 @@ npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version 
   `#[cfg(test)]` module is walked for its uses, marked as test uses; it declares nothing in the model.
 - **Names resolve within the repository.** A crate sees its own modules and the path dependencies of its
   `Cargo.toml`, workspace ones included; references into the standard library and crates.io are left out, and a
-  `use` of one gives a `package:` edge. Macros are not expanded: items a macro declares are not in the model, and the
-  model's diagnostics count the macro calls it skipped and name each `include!` of build output.
+  `use` of one gives a `package:` edge. Macros are not expanded: an item-level macro whose body reads as Rust items
+  (`define_class!(struct V; impl V { … })`) is read as written; other items a macro declares are not in the model,
+  and the model's diagnostics count the macro calls it skipped and name each `include!` of build output.
 - `SHALLOWLINT_RUST` points at a binary instead of the package. Without the frontend, Rust is skipped with one
   warning; `shallowlint model --json` lists the Rust projects with `"language": "rust"`.
 - How the rules read Rust — `pub` reads, all-`pub` records, `pub(crate)`, value structs, owned values, `impl` blocks
@@ -523,7 +524,7 @@ repository costs a fraction of this.
   items. An import that is not on disk stays unresolved.
 - **Kotlin, Swift and Rust see only the repository.** References into libraries, Apple's frameworks, the standard
   library and crates.io are left out (a Kotlin classpath can be given). Kotlin needs Java 17+, Swift needs macOS, and
-  Rust macros are not expanded.
+  Rust macros are not expanded (a macro body that reads as items is read as written).
 - **Python follows the types the code states.** An attribute of an object whose type is not stated or inferred from
   an annotation, a constructor call, a return value or `self` gives no reference.
 

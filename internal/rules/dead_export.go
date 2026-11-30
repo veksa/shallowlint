@@ -831,7 +831,14 @@ func deadItemFinding(entry *deadItem, alone bool) Finding {
 	case "dead-code":
 		notes = append(notes, help("nothing alive reaches the code that uses it: delete them together"), help(entryHelp))
 	case "test-only":
-		notes = append(notes, help("a test does not keep code alive: delete it with its tests, or put it to use"))
+		if testHook.MatchString(item.Name) {
+			// `resetCacheForTest`: a door into the module's state that only tests open.
+			notes = append(notes, help("a test hook in product code: move the state it reaches into a test helper the "+
+				"tests import, or test the public path instead"))
+		} else {
+			notes = append(notes, help("a test does not keep code alive: test the public path that should use it, move "+
+				"it into a test helper, or delete it with its tests"))
+		}
 	default:
 		notes = append(notes, help("delete it"), help(entryHelp))
 	}
@@ -847,6 +854,9 @@ func deadItemFinding(entry *deadItem, alone bool) Finding {
 		Metric:   1,
 	}
 }
+
+// testHook is the name of an export made for tests: `resetForTest`, `clear_for_testing`, `__setClock`.
+var testHook = regexp.MustCompile(`(?i)(?:for_?tests?|for_?testing|_test_only|testonly)$|^__`)
 
 const entryHelp = "if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, " +
 	"baseTypes)"
