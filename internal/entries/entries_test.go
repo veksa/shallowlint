@@ -85,6 +85,22 @@ func TestPythonFilesThatReadTheCommandLineAtModuleLevelAreEntries(t *testing.T) 
 	}
 }
 
+func TestAPythonMainFileIsAnEntry(t *testing.T) {
+	root := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(root, "function"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for _, name := range []string{"function/main.py", "function/handlers.py"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte("def handle(request):\n    return 'ok'\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got := Scan(root, []string{"function/handlers.py", "function/main.py"}, nil).Files
+	if want := []string{"function/main.py"}; !slices.Equal(got, want) {
+		t.Errorf("entry files = %v, want %v", got, want)
+	}
+}
+
 func TestScriptsWithAMainGuardAreEntries(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, text string) {

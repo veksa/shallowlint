@@ -3,6 +3,7 @@ package rules
 import (
 	"regexp"
 	"slices"
+	"strings"
 
 	"github.com/veksa/shallowlint/internal/model"
 )
@@ -45,7 +46,9 @@ type facts struct {
 	started map[string]bool
 	files   map[string][]string
 	helpers map[string]bool
-	shapes  map[string]bool
+	// frameworkUsers are the modules that import a test framework from code that is not a test.
+	frameworkUsers map[string]bool
+	shapes         map[string]bool
 	// languages is the language of each module's project: "kotlin", "swift", "rust", "go", "python"; "" for TypeScript.
 	languages map[string]string
 }
@@ -207,8 +210,8 @@ func (f *facts) isTest(file string) bool {
 	return value
 }
 
-// isTestHelper: a module only tests import — a fixture builder, a fake, a test server — named by what uses it, not by
-// its path. It may be imported by another helper too (a fixture built from another fixture): a module tests reach
+// isTestHelper: a module only tests import — a fixture builder, a fake, a test server — that looks like test code
+// (looksLikeTestCode). It may be imported by another helper too (a fixture built from another fixture): a module tests reach
 // whose every importer is a test or a helper. A module nothing imports is not one, and neither is a test itself.
 func (f *facts) isTestHelper(module string) bool {
 	if f.helpers == nil {
@@ -259,7 +262,65 @@ func (f *facts) isTestHelper(module string) bool {
 			}
 		}
 	}
-	return f.helpers[module] && !f.moduleIsTest(module)
+	return f.helpers[module] && !f.moduleIsTest(module) && f.looksLikeTestCode(module)
+}
+
+// helperPath names test support by its folder or file: fixtures/, __mocks__/, testing/, testutil/, __evals/,
+// conftest.py, test-utils.ts, testing.go, turn-test-harness.ts, test-versions.ts, testPosts.ts, fakeClock.ts,
+// store_mock.py, worker.fixture.ts, and gifts.contract.ts — the interface tests are written against.
+var helperPath = regexp.MustCompile(`(?i)(?:^|/)_*(?:tests?|testing|fixtures?|mocks|fakes|stubs|evals?|e2e|testutils?|` +
+	`testhelpers?|testkit|testdata|test-?support)_*/|(?:^|/)conftest\.py$|` +
+	`(?:^|/)[^/]*(?:testing|test-?utils?|test-?helpers?|test-?kit|test-?support|test-?harness)[^/]*$|` +
+	`(?:^|/)(?:test[-_]|(?-i:test[A-Z]))[^/]*$|` +
+	`(?:^|/)(?:fake|mock|stub)[^/]*$|(?:^|/)[^/]*[-_.](?:fake|mock|stub|fixture)s?(?:\.[^/]*)?$|` +
+	`(?:^|/)[^/]*\.contract\.[^/]*$`)
+
+// testFrameworks are packages only test code imports: a module importing one is test support whatever its name.
+var testFrameworks = map[string]bool{
+	"jest": true, "@jest/globals": true, "vitest": true, "mocha": true, "chai": true, "sinon": true, "supertest": true,
+	"node:test": true, "msw": true, "nock": true, "@testing-library": true, "@nestjs/testing": true,
+	"@playwright/test": true, "testing": true, "net/http/httptest": true, "github.com/stretchr/testify": true,
+	"pytest": true, "unittest": true, "hypothesis": true,
+}
+
+// looksLikeTestCode: a module only tests import is a helper when it says so — by its path or name, or by importing a
+// test framework itself. A product file only its own test imports is product code nothing uses: dead, not a helper.
+func (f *facts) looksLikeTestCode(module string) bool {
+	if slices.ContainsFunc(f.files[module], helperPath.MatchString) {
+		return true
+	}
+	if f.frameworkUsers == nil {
+		f.frameworkUsers = map[string]bool{}
+		for _, edge := range f.imports {
+			name, ok := strings.CutPrefix(edge.To, "package:")
+			if !ok || f.isTest(edge.File) {
+				continue
+			}
+			if isTestFramework(name) || isTestFramework(edge.Specifier) {
+				f.frameworkUsers[edge.From] = true
+			}
+		}
+	}
+	return f.frameworkUsers[module]
+}
+
+// isTestFramework: the package or a path in it is a test framework, or a package's own `testing` entry
+// (`@scope/kit/testing`).
+func isTestFramework(name string) bool {
+	for name != "" && name != "." {
+		if testFrameworks[name] {
+			return true
+		}
+		if strings.HasSuffix(name, "/testing") {
+			return true
+		}
+		cut := strings.LastIndexByte(name, '/')
+		if cut < 0 {
+			return false
+		}
+		name = name[:cut]
+	}
+	return false
 }
 
 // moduleIsTest: every file of the module is a test.

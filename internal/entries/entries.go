@@ -507,7 +507,8 @@ func (s *scanner) byName(file string, projects []model.ProjectSummary) {
 			}
 		}
 	case ".py":
-		entry = base == "__main__.py" || base == "manage.py" || base == "wsgi.py" || base == "asgi.py" || base == "setup.py" ||
+		// main.py is what `python main.py`, Cloud Functions and App Engine start.
+		entry = base == "__main__.py" || base == "main.py" || base == "manage.py" || base == "wsgi.py" || base == "asgi.py" || base == "setup.py" ||
 			base == "conftest.py" || pythonMain.Match(s.read(file)) || pythonArgv.Match(s.read(file))
 	case ".rs":
 		entry = base == "main.rs" || base == "build.rs" || slices.Contains(parts, "bin") ||

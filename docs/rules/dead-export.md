@@ -47,9 +47,13 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are. Overloads in one Kotlin or Swift
   file are not variants: a call uses the overload it goes to.
 - **Test helpers are left alone**: a module that only tests and other helpers import (a fixture, a fake, a test
-  server) is test code, wherever it sits. Its uses count as test uses. A module whose top-level code calls its own
-  `main`, `run` or `start` is a program run by its path (`tsx server.ts`), not a helper, even when only tests import
-  it.
+  server) is test code when it says so — by its path or name (`fixtures/`, `mocks/`, `testing/`, `testutil/`,
+  `conftest.py`, `test-utils.ts`, `testing.go`, `test-harness.ts`, `fakeClock.ts`, `store_mock.py`, `*.fixture.ts`,
+  `*.contract.ts`) or by importing a test framework itself (`vitest`, `jest`, `@nestjs/testing`, Go `testing`,
+  `pytest`, a package's `/testing` entry). Its uses count as test uses. A product file only its own test imports is
+  not a helper: nothing alive uses it, so it is reported as used only by tests. A module whose top-level code calls
+  its own `main`, `run` or `start` is a program run by its path (`tsx server.ts`), not a helper, even when only tests
+  import it.
 
 ## Entry points
 
@@ -67,7 +71,7 @@ The walk starts from:
     `instrumentation`.
   - Files under `scripts/`, `bin/`, `tools/` or a hidden folder (`.storybook/`, `.github/`).
   - A file that starts with `#!`.
-  - Python: `__main__.py`, `manage.py`, `wsgi.py`, `asgi.py`, `setup.py`, `conftest.py`, and any file with an
+  - Python: `__main__.py`, `main.py`, `manage.py`, `wsgi.py`, `asgi.py`, `setup.py`, `conftest.py`, and any file with an
     `if __name__ == "__main__":` guard, or module-level code that reads the command line (`sys.argv`,
     `parser.parse_args()`).
   - JavaScript and TypeScript: a file with a `require.main === module` or `import.meta.main` guard.

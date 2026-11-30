@@ -91,6 +91,56 @@ func TestAProgramTestsImportIsNoTestHelper(t *testing.T) {
 	}
 }
 
+func TestAProductFileOnlyItsTestImportsIsNoTestHelper(t *testing.T) {
+	m := &model.Model{
+		Modules: []model.Module{
+			{ID: "demo/legacy", Files: []string{"demo/legacy.py"}},
+			{ID: "tests/test_legacy", Files: []string{"tests/test_legacy.py"}},
+			{ID: "src/catcher", Files: []string{"src/catcher.ts"}},
+			{ID: "src/catcher.test", Files: []string{"src/catcher.test.ts"}},
+			{ID: "src/test-utils", Files: []string{"src/test-utils.ts"}},
+			{ID: "src/fakeClock", Files: []string{"src/fakeClock.ts"}},
+			{ID: "src/server", Files: []string{"src/server.ts"}},
+			{ID: "src/fixtures/user", Files: []string{"src/fixtures/user.ts"}},
+			{ID: "pkg/storetest", Files: []string{"pkg/storetest/store.go"}},
+			{ID: "src/worker.fixture", Files: []string{"src/worker.fixture.ts"}},
+			{ID: "src/testPosts", Files: []string{"src/testPosts.ts"}},
+			{ID: "src/testimony", Files: []string{"src/testimony.ts"}},
+			{ID: "src/gifts.contract", Files: []string{"src/gifts.contract.ts"}},
+			{ID: "src/__evals/lib/checks", Files: []string{"src/__evals/lib/checks.ts"}},
+			{ID: "pkg/store", Files: []string{"pkg/store/store_test.go"}},
+		},
+		Tests: []string{"tests/test_legacy.py", "pkg/store/store_test.go"},
+		Imports: []model.ImportEdge{
+			{From: "tests/test_legacy", To: "demo/legacy", File: "tests/test_legacy.py"},
+			{From: "src/catcher.test", To: "src/catcher", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/test-utils", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/fakeClock", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/server", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/fixtures/user", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/worker.fixture", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/testPosts", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/testimony", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/gifts.contract", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/__evals/lib/checks", File: "src/catcher.test.ts"},
+			// The test server is named like product code but brings a test framework in itself.
+			{From: "src/server", To: "package:@nestjs/testing", File: "src/server.ts", Specifier: "@nestjs/testing"},
+			{From: "pkg/store", To: "pkg/storetest", File: "pkg/store/store_test.go"},
+			{From: "pkg/storetest", To: "package:testing", File: "pkg/storetest/store.go", Specifier: "testing"},
+		},
+	}
+	f := buildFacts(m)
+	for module, want := range map[string]bool{
+		"demo/legacy": false, "src/catcher": false, "src/test-utils": true, "src/fakeClock": true, "src/server": true,
+		"src/fixtures/user": true, "pkg/storetest": true, "src/worker.fixture": true, "src/__evals/lib/checks": true,
+		"src/testPosts": true, "src/testimony": false, "src/gifts.contract": true,
+	} {
+		if got := f.isTestHelper(module); got != want {
+			t.Errorf("isTestHelper(%s) = %v, want %v", module, got, want)
+		}
+	}
+}
+
 func TestAHelperOnlyTestsImportIsNoCallerInTypeScriptOnly(t *testing.T) {
 	from := func(module string) *string { return &module }
 	m := &model.Model{
@@ -106,6 +156,7 @@ func TestAHelperOnlyTestsImportIsNoCallerInTypeScriptOnly(t *testing.T) {
 		Imports: []model.ImportEdge{
 			{From: "src/sink", To: "src/harness", File: "src/sink.test.ts"},
 			{From: "src/harness", To: "src/runtime", File: "src/harness.ts"},
+			{From: "src/harness", To: "package:vitest", File: "src/harness.ts", Specifier: "vitest"},
 			{From: "app/keys.test", To: "app/keys", File: "app/keys.test.kt"},
 		},
 		References: []model.Reference{
