@@ -84,3 +84,24 @@ func TestPythonFilesThatReadTheCommandLineAtModuleLevelAreEntries(t *testing.T) 
 		t.Errorf("entry files = %v, want %v", got, want)
 	}
 }
+
+func TestClassesJavaCodeAndJVMResourcesNameAreEntries(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, text string) {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("app/src/main/java/demo/Wiring.java", "class Wiring {\n  Registrar registrar() { return new Registrar(Registry.of(1)); }\n  Class<?> c = Plugin.class;\n}\n")
+	write("app/src/main/resources/lib.properties", "lib.serializer=com.demo.json.LegacySerializer\n")
+	write("app/src/main/resources/application.yaml", "logging:\n  customizer: com.demo.logging.Customizer\n  level: INFO\n")
+	files := []string{"app/src/main/java/demo/Wiring.java", "app/src/main/resources/lib.properties", "app/src/main/resources/application.yaml"}
+	got := Scan(root, files, nil).Names
+	want := []string{"Customizer", "LegacySerializer", "Plugin", "Registrar", "Registry"}
+	if !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+}

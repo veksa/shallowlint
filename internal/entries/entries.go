@@ -347,8 +347,32 @@ func (s *scanner) manifest(file string) {
 		}
 	case base == "pyproject.toml":
 		s.pythonScripts(file)
+	case path.Ext(base) == ".java" && !skipped(file):
+		// Java is not read: the classes its code builds or names (`new Registrar(…)`, `Registrar.class`,
+		// `Registry.of(…)`) are used from outside the model.
+		for _, match := range javaUse.FindAllSubmatch(s.read(file), -1) {
+			for _, group := range match[1:] {
+				if len(group) > 0 {
+					s.name(string(group))
+				}
+			}
+		}
+	case strings.Contains("/"+file, "/src/main/resources/") && jvmConfig[path.Ext(base)]:
+		// `serializer=com.demo.json.LegacySerializer`, `customizer: com.demo.logging.Customizer`: a framework loads the
+		// class by its name.
+		for _, match := range qualifiedClass.FindAll(s.read(file), -1) {
+			s.name(string(match))
+		}
 	}
 }
+
+var (
+	javaUse        = regexp.MustCompile(`\bnew\s+([A-Z]\w*)|\b([A-Z]\w*)(?:\.class\b|::)|\b([A-Z]\w*)\.[a-z]\w*\(`)
+	qualifiedClass = regexp.MustCompile(`\b(?:[a-z_][a-z0-9_]*\.){2,}[A-Z][A-Za-z0-9_]*\b`)
+	jvmConfig      = map[string]bool{
+		".properties": true, ".yaml": true, ".yml": true, ".xml": true, ".imports": true, ".factories": true, ".conf": true,
+	}
+)
 
 // name keeps a class name by its last segment: `.MainActivity`, `com.demo.Receiver$Inner`,
 // `$(PRODUCT_MODULE_NAME).SceneDelegate`.
