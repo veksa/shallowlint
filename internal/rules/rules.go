@@ -14,7 +14,7 @@ var RULES = []RuleID{ModuleCycle, Tangle, FieldLeak, ShallowModule, SharedMutabl
 
 // Run runs every rule over a model. Rules cannot be turned off, only tuned in the config. The result is never nil.
 func Run(m *model.Model, cfg config.Config) []Finding {
-	facts := buildFacts(m)
+	facts := buildFacts(m, config.FileGlobMatcher(cfg.Rules.DeadExport.Entry))
 	cycles := moduleCycle(&context{model: m, facts: facts, config: cfg, cyclic: func(string, string) bool { return false }})
 	group := map[string]int{}
 	for index, finding := range cycles {

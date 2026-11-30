@@ -168,3 +168,22 @@ func TestLoadFileReadsAConfigFromAnyPath(t *testing.T) {
 		t.Errorf("missing: %v", err)
 	}
 }
+
+// FileGlobMatcher keeps only the globs that name files, and matches a file only as a whole.
+func TestFileGlobMatcherNamesFilesOnly(t *testing.T) {
+	match := FileGlobMatcher([]string{"src/quality/**/suites/*.eval.ts", "src/jobs/**", "src/tools/", "fixtures", "src/main.ts"})
+	for file, want := range map[string]bool{
+		"src/quality/text/suites/tone.eval.ts":   true,
+		"src/quality/suites/tone.eval.ts":        true,
+		"src/quality/text/suites/deep/x.eval.ts": false,
+		"src/jobs/nightly.test.ts":               false,
+		"src/tools/seed.test.ts":                 false,
+		"a/fixtures/x.test.ts":                   false,
+		"src/main.ts":                            true,
+		"src/main.ts/inner.ts":                   false,
+	} {
+		if got := match(file); got != want {
+			t.Errorf("%s: got %v, want %v", file, got, want)
+		}
+	}
+}

@@ -120,3 +120,11 @@ func TestDuplicateCodeOnlyBetweenRootsThatCanShare(t *testing.T) {
 		t.Errorf("keys = %v, want %v", keys, want)
 	}
 }
+
+// TestAnEntryGlobWinsOverATestName: a file an entry glob lists is an entry even when its name reads as a test's
+// (`*.eval.ts`), so what it uses is alive. The glob has `**` in the middle and `*` within a segment.
+func TestAnEntryGlobWinsOverATestName(t *testing.T) {
+	for _, finding := range checkBuilt(t, "dead-export/entry-tests") {
+		t.Errorf("finding %s: %s", finding.Key, finding.Message)
+	}
+}

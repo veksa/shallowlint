@@ -54,6 +54,9 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   not a helper: nothing alive uses it, so it is reported as used only by tests. A module whose top-level code calls
   its own `main`, `run` or `start` is a program run by its path (`tsx server.ts`), not a helper, even when only tests
   import it.
+- **An entry glob wins over a test name**: a file an `entry` glob names (`src/quality/**/suites/*.eval.ts`) is an
+  entry and not a test, even with a test's name, so what it uses is alive. Only a glob whose last segment names files
+  does this; a glob of a folder (`src/quality/**`, `src/quality/`) makes its files entries and keeps its tests tests.
 
 ## Entry points
 

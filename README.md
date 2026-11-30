@@ -244,7 +244,7 @@ off.
 | `rules.layers.allow` | `[]` | Upward uses the project accepts, as `"lower -> upper"`. |
 | `rules.layers.ignoreTypeImports` | `false` | Uses only as types, and imports of types only, do not count for `layers`. |
 | `rules.dead-export.mode` | `auto` | `app`: every item must be used in the repository. `library`: every project's public items are alive. `auto`: libraries by their build files. |
-| `rules.dead-export.entry` | `[]` | Globs of more entry files. A glob that matches no file shallowlint reads (one no project holds, an excluded or a generated one) is a config warning. |
+| `rules.dead-export.entry` | `[]` | Globs of more entry files. A glob that matches no file shallowlint reads (one no project holds, an excluded or a generated one) is a config warning. A glob that names files wins over a test name (`*.eval.ts`): the files it matches are entries, not tests. |
 | `rules.dead-export.annotations` | `[]` | More annotations or decorators that make an item an entry point. |
 | `rules.dead-export.baseTypes` | `[]` | More base types whose subclasses are entry points. |
 | `rules.duplicate-code.minTokens` | `60` | The fewest tokens a copied function body needs to be reported. It can only be raised: below 60 counts as 60. |

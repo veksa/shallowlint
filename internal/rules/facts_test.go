@@ -22,7 +22,7 @@ func TestTestsComeFromTheirPathAndFromTheModel(t *testing.T) {
 			{Target: "pkg/store.go:1", File: "cmd/main.go"},
 		},
 	}
-	f := buildFacts(m)
+	f := buildFacts(m, func(string) bool { return false })
 	if len(f.references) != 1 || f.references[0].File != "cmd/main.go" {
 		t.Errorf("references that count: %+v", f.references)
 	}
@@ -51,7 +51,7 @@ func TestATestHelperIsAModuleOnlyTestsImport(t *testing.T) {
 			{From: "e2e/kit", To: "e2e/flow", File: "e2e/kit.go"},
 		},
 	}
-	f := buildFacts(m)
+	f := buildFacts(m, func(string) bool { return false })
 	for module, want := range map[string]bool{"pkg/fake": true, "pkg/used": false, "pkg/alone": false, "e2e/flow": false, "pkg/store": false} {
 		if got := f.isTestHelper(module); got != want {
 			t.Errorf("isTestHelper(%s) = %v, want %v", module, got, want)
@@ -83,7 +83,7 @@ func TestAProgramTestsImportIsNoTestHelper(t *testing.T) {
 			{From: "src/server.test", To: "src/worker", File: "src/server.test.ts"},
 		},
 	}
-	f := buildFacts(m)
+	f := buildFacts(m, func(string) bool { return false })
 	for module, want := range map[string]bool{"src/server": false, "src/fake": true, "src/worker": false} {
 		if got := f.isTestHelper(module); got != want {
 			t.Errorf("isTestHelper(%s) = %v, want %v", module, got, want)
@@ -129,7 +129,7 @@ func TestAProductFileOnlyItsTestImportsIsNoTestHelper(t *testing.T) {
 			{From: "pkg/storetest", To: "package:testing", File: "pkg/storetest/store.go", Specifier: "testing"},
 		},
 	}
-	f := buildFacts(m)
+	f := buildFacts(m, func(string) bool { return false })
 	for module, want := range map[string]bool{
 		"demo/legacy": false, "src/catcher": false, "src/test-utils": true, "src/fakeClock": true, "src/server": true,
 		"src/fixtures/user": true, "pkg/storetest": true, "src/worker.fixture": true, "src/__evals/lib/checks": true,
@@ -164,7 +164,7 @@ func TestAHelperOnlyTestsImportIsNoCallerInTypeScriptOnly(t *testing.T) {
 			{Target: "app/keys.kt:1", File: "app/keys.kt", Module: "app/keys", From: from("app/keys.kt:9")},
 		},
 	}
-	f := buildFacts(m)
+	f := buildFacts(m, func(string) bool { return false })
 	var kept []string
 	for _, reference := range f.references {
 		kept = append(kept, reference.File)

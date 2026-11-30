@@ -1,0 +1,1 @@
+{ "rules": { "dead-export": { "entry": ["src/quality/**/suites/*.eval.ts"] } } }

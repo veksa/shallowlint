@@ -450,7 +450,22 @@ func readSection(where string, value jsjson.Value, fields []field) error {
 
 // GlobMatcher turns globs into a test on paths relative to the root: `**` crosses folders, `*` and `?` do not, a
 // trailing `/` means everything inside, and a pattern without `/` matches at any depth (`*.gen.ts`, `fixtures`).
-func GlobMatcher(patterns []string) func(file string) bool {
+func GlobMatcher(patterns []string) func(file string) bool { return globMatcher(patterns, true) }
+
+// FileGlobMatcher is GlobMatcher with only the globs that name files: a glob of a folder (`src/jobs/`, `src/**`,
+// `fixtures`) matches nothing, and a glob matches a file only as a whole, never as a folder that holds it.
+func FileGlobMatcher(patterns []string) func(file string) bool {
+	var files []string
+	for _, pattern := range patterns {
+		last := pattern[strings.LastIndexByte(pattern, '/')+1:]
+		if last != "" && !strings.Contains(last, "**") && strings.ContainsAny(last, ".*?") {
+			files = append(files, pattern)
+		}
+	}
+	return globMatcher(files, false)
+}
+
+func globMatcher(patterns []string, folders bool) func(file string) bool {
 	if len(patterns) == 0 {
 		return func(string) bool { return false }
 	}
@@ -491,7 +506,11 @@ func GlobMatcher(patterns []string) func(file string) bool {
 			prefix = `(?:` + any + `*/)?`
 		}
 		// A match may also be a folder that holds the file.
-		expressions = append(expressions, regexp.MustCompile(`^`+prefix+source.String()+`(?:/`+any+`*)?$`))
+		suffix := ""
+		if folders {
+			suffix = `(?:/` + any + `*)?`
+		}
+		expressions = append(expressions, regexp.MustCompile(`^`+prefix+source.String()+suffix+`$`))
 	}
 	return func(file string) bool {
 		for _, expression := range expressions {

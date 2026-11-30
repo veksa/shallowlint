@@ -51,7 +51,9 @@ type facts struct {
 	languages map[string]string
 }
 
-func buildFacts(m *model.Model) *facts {
+// buildFacts indexes a model. entry tells the files an entry glob of the config names as files: never tests, whatever
+// their names. A glob of a folder (`src/**`) keeps the tests in it tests.
+func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 	f := &facts{
 		items:     make(map[string]*model.Item, len(m.Items)),
 		children:  map[string][]*model.Item{},
@@ -117,6 +119,15 @@ func buildFacts(m *model.Model) *facts {
 	// Other languages' tests are named by the frontends, by their language's rules.
 	for _, file := range m.Tests {
 		f.tests[file] = true
+	}
+	// A file the config lists as an entry is started by something, not by a test runner: an eval suite a script's
+	// runner loads, a fixture server. Its uses count as the code's own.
+	for i := range m.Modules {
+		for _, file := range m.Modules[i].Files {
+			if entry(file) {
+				f.tests[file] = false
+			}
+		}
 	}
 	for _, reference := range m.ReferenceList() {
 		// A TypeScript helper only tests import is test code too. Other languages reach their package's code with no
