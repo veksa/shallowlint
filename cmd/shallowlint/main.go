@@ -22,6 +22,7 @@ import (
 	"github.com/veksa/shallowlint/internal/discover"
 	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/frontend"
+	"github.com/veksa/shallowlint/internal/genheader"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/ratchet"
 	"github.com/veksa/shallowlint/internal/report"
@@ -407,8 +408,8 @@ func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache boo
 	return options
 }
 
-// generatedReason tells why a file of a language shallowlint reads itself is generated: the config's globs, then
-// .gitattributes, asked of git once, on first use.
+// generatedReason tells why a file of a language shallowlint reads itself is generated: its path, the config's globs,
+// .gitattributes (asked of git once, on first use), then a generator's comment in its first lines.
 func generatedReason(workspace *discover.Workspace, cfg config.Config) func(string) string {
 	byConfig := config.GlobMatcher(cfg.Generated)
 	marked := sync.OnceValue(func() map[string]bool {
@@ -433,8 +434,23 @@ func generatedReason(workspace *discover.Workspace, cfg config.Config) func(stri
 		if marked()[file] {
 			return "linguist-generated"
 		}
+		if generatedHeader(filepath.Join(workspace.Root, filepath.FromSlash(file))) {
+			return "generated header"
+		}
 		return ""
 	}
+}
+
+// generatedHeader reads the head of a file for a generator's comment.
+func generatedHeader(file string) bool {
+	handle, err := os.Open(file)
+	if err != nil {
+		return false
+	}
+	defer handle.Close()
+	head := make([]byte, 4096)
+	n, _ := io.ReadFull(handle, head)
+	return genheader.Has(head[:n])
 }
 
 func describeModel(m *model.Model, seconds float64, fromCache bool, resolved int) string {

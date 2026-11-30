@@ -18,6 +18,8 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+
+	"github.com/veksa/shallowlint/internal/genheader"
 )
 
 // kind is where a package comes from.
@@ -536,9 +538,9 @@ func (l *loader) check(p *pkg, chain []string) {
 }
 
 // generatedReason is why a file counts as generated: a `// Code generated … DO NOT EDIT.` line before the package
-// clause, or the config.
+// clause or another generator's comment in the first lines, or the config.
 func (l *loader) generatedReason(s *source) string {
-	if hasGeneratedHeader(s.text) {
+	if hasGeneratedHeader(s.text) || genheader.Has(s.text) {
 		return "generated header"
 	}
 	if l.generatedByConfig != nil {
