@@ -63,10 +63,23 @@ func buildFacts(m *model.Model) *facts {
 	}
 	f.all = m.ItemList()
 	f.imports = m.Imports
+	f.started = map[string]bool{}
 	if m.Entries != nil {
-		f.started = map[string]bool{}
 		for _, file := range slices.Concat(m.Entries.Files, m.Entries.Surface) {
 			f.started[file] = true
+		}
+	}
+	// A file whose top-level code calls its own `main` is a program too, run by a path (`tsx server.ts`) even when tests
+	// import it for its parts.
+	mains := map[string]string{}
+	for _, item := range f.all {
+		if item.Name == "main" && item.Parent == nil {
+			mains[item.Key] = item.Module
+		}
+	}
+	for _, reference := range m.ReferenceList() {
+		if module, ok := mains[reference.Target]; ok && reference.From == nil && module == reference.Module {
+			f.started[reference.File] = true
 		}
 	}
 	f.files = make(map[string][]string, len(m.Modules))

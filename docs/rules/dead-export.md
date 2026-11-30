@@ -46,7 +46,8 @@ namespaces. Members are not reported. A member keeps its type alive, and a live 
   `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are. Overloads in one Kotlin or Swift
   file are not variants: a call uses the overload it goes to.
 - **Test helpers are left alone**: a module that only tests and other helpers import (a fixture, a fake, a test
-  server) is test code, wherever it sits. Its uses count as test uses.
+  server) is test code, wherever it sits. Its uses count as test uses. A module whose top-level code calls its own
+  `main` is a program run by its path (`tsx server.ts`), not a helper, even when only tests import it.
 
 ## Entry points
 

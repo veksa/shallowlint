@@ -59,6 +59,32 @@ func TestATestHelperIsAModuleOnlyTestsImport(t *testing.T) {
 	}
 }
 
+func TestAProgramTestsImportIsNoTestHelper(t *testing.T) {
+	m := &model.Model{
+		Modules: []model.Module{
+			{ID: "src/server", Files: []string{"src/server.ts"}},
+			{ID: "src/fake", Files: []string{"src/fake.ts"}},
+			{ID: "src/server.test", Files: []string{"src/server.test.ts"}},
+		},
+		Items: []model.Item{
+			{Key: "src/server.ts:1", Name: "main", Kind: "function", Module: "src/server", File: "src/server.ts"},
+			{Key: "src/fake.ts:1", Name: "main", Kind: "function", Module: "src/fake", File: "src/fake.ts"},
+		},
+		// The server calls its own main at its top level; the fake only declares one.
+		References: []model.Reference{{Target: "src/server.ts:1", Module: "src/server", File: "src/server.ts", Access: "call"}},
+		Imports: []model.ImportEdge{
+			{From: "src/server.test", To: "src/server", File: "src/server.test.ts"},
+			{From: "src/server.test", To: "src/fake", File: "src/server.test.ts"},
+		},
+	}
+	f := buildFacts(m)
+	for module, want := range map[string]bool{"src/server": false, "src/fake": true} {
+		if got := f.isTestHelper(module); got != want {
+			t.Errorf("isTestHelper(%s) = %v, want %v", module, got, want)
+		}
+	}
+}
+
 func TestAHelperOnlyTestsImportIsNoCallerInTypeScriptOnly(t *testing.T) {
 	from := func(module string) *string { return &module }
 	m := &model.Model{
