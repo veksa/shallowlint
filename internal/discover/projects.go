@@ -37,6 +37,8 @@ type PackageInfo struct {
 	Specs map[string]string
 	// Workspaces are the folder globs of its `workspaces` field.
 	Workspaces []string
+	// Scripts are the commands of its `scripts` field.
+	Scripts []string
 }
 
 // Project is one TypeScript config and the source files it owns.
@@ -181,7 +183,7 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 		}
 		dependencies := map[string]bool{}
 		specs := map[string]string{}
-		var workspaces []string
+		var workspaces, scripts []string
 		var name *string
 		if object != nil {
 			for _, field := range []string{"dependencies", "devDependencies", "peerDependencies"} {
@@ -203,6 +205,13 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 				name = &text
 			}
 			workspaces = workspaceGlobs(get(object, "workspaces"))
+			if commands, ok := get(object, "scripts").(*jsjson.Object); ok {
+				for _, key := range commands.Keys() {
+					if command, ok := get(commands, key).(string); ok {
+						scripts = append(scripts, command)
+					}
+				}
+			}
 		}
 		dir := path.Dir(file)
 		if dir == "." {
@@ -211,7 +220,7 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 		if _, known := packages[dir]; !known {
 			order = append(order, dir)
 		}
-		packages[dir] = &PackageInfo{Dir: dir, Name: name, Dependencies: dependencies, Specs: specs, Workspaces: workspaces}
+		packages[dir] = &PackageInfo{Dir: dir, Name: name, Dependencies: dependencies, Specs: specs, Workspaces: workspaces, Scripts: scripts}
 	}
 	return packages, order
 }
@@ -639,8 +648,9 @@ func Discover(root string, options Options) (*Workspace, error) {
 		}
 		return false
 	}
+	run := scriptRun(packages)
 	adoptOrphans(projects, repository, func(file string) bool { _, ok := owners[file]; return ok || leftOut(file) },
-		excluded, configGenerated, generated)
+		func(file string) bool { return excluded(file) || hiddenAway(file, run) }, configGenerated, generated)
 	sum := sha256.Sum256([]byte(strings.Join(repository.Files, "\x00")))
 	return &Workspace{
 		Root:         repository.Root,
@@ -666,8 +676,8 @@ var tsSource = regexp.MustCompile(`\.[cm]?tsx?$`)
 
 // adoptOrphans gives each TypeScript file no config includes or excludes — a script run with tsx, a tool's entry — to
 // the nearest project whose folder holds it, with that project's options: the file is the package's code, read the way
-// its own sources are. Files under a hidden folder or node_modules, excluded, generated, declaration and git-ignored files
-// are left alone.
+// its own sources are. Files under node_modules, excluded (a hidden folder's files are, but for scripts: see
+// hiddenAway), generated, declaration and git-ignored files are left alone.
 func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, excluded, configGenerated func(string) bool,
 	generated map[string]string) {
 	if len(projects) == 0 {
@@ -681,14 +691,7 @@ func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, exclud
 		if _, skipped := generated[file]; skipped || GeneratedByPath(file) != "" || configGenerated(file) {
 			continue
 		}
-		hidden := false
-		for _, part := range strings.Split(path.Dir(file), "/") {
-			if strings.HasPrefix(part, ".") || part == "node_modules" {
-				hidden = true
-				break
-			}
-		}
-		if hidden {
+		if slices.Contains(strings.Split(path.Dir(file), "/"), "node_modules") {
 			continue
 		}
 		var best *Project

@@ -69,7 +69,9 @@ The walk starts from:
     project's root, `src/` or `app/`.
   - File-router pages (Next.js `app/` and `pages/`, Expo Router `_layout` and `+` files), Next.js `middleware` and
     `instrumentation`.
-  - Files under `scripts/`, `bin/`, `tools/` or a hidden folder (`.storybook/`, `.github/`).
+  - Files under `scripts/`, `bin/`, `tools/` or a hidden folder (`.storybook/`, `.github/`). A TypeScript file in a
+    hidden folder is read when a package.json script runs it or it sits in `.scripts/`, `.bin/` or `.tools/`, even
+    though the tsconfig's wildcards skip it.
   - A file that starts with `#!`.
   - Python: `__main__.py`, `main.py`, `manage.py`, `wsgi.py`, `asgi.py`, `setup.py`, `conftest.py`, and any file with an
     `if __name__ == "__main__":` guard, or module-level code that reads the command line (`sys.argv`,

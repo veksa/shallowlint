@@ -123,3 +123,48 @@ func parentDir(dir string) string {
 	}
 	return parent
 }
+
+// scriptPath is a source file a command runs by its path: `tsx .scripts/gen.ts`, `node ./tools/x.mjs`.
+var scriptPath = regexp.MustCompile(`(?:^|[\s=])(?:\./)?([\w@./-]+\.(?:ts|tsx|mts|cts|js|jsx|mjs|cjs))\b`)
+
+// scriptRun is the set of files the packages' scripts run by path, resolved from each package's folder.
+func scriptRun(packages map[string]*PackageInfo) map[string]bool {
+	run := map[string]bool{}
+	for dir, info := range packages {
+		for _, command := range info.Scripts {
+			for _, match := range scriptPath.FindAllStringSubmatch(command, -1) {
+				file := path.Clean(path.Join(dir, match[1]))
+				run[file] = true
+			}
+		}
+	}
+	return run
+}
+
+// toolDirs are hidden folders of tools, never the code's own: version control, package managers, build output.
+var toolDirs = map[string]bool{
+	".git": true, ".hg": true, ".svn": true, ".yarn": true, ".pnpm-store": true, ".npm": true, ".next": true,
+	".nuxt": true, ".expo": true, ".turbo": true, ".cache": true, ".gradle": true, ".build": true, ".venv": true,
+	".idea": true, ".vscode": true, ".swiftpm": true, ".parcel-cache": true, ".svelte-kit": true, ".output": true,
+}
+
+// scriptDirs are the hidden folders that hold scripts run by hand: `.scripts`, `.bin`, `.tools`.
+var scriptDirs = map[string]bool{".scripts": true, ".script": true, ".bin": true, ".tools": true}
+
+// hiddenAway tells a file under a hidden folder that is not read as an orphan. A tsconfig's wildcards skip hidden
+// folders, yet a script there is the package's code when a package.json script runs it, or when it sits in a
+// script folder (`.scripts/`) — unless a tool's folder (`.git`, `.yarn`, `.next`) holds it.
+func hiddenAway(file string, run map[string]bool) bool {
+	parts := strings.Split(path.Dir(file), "/")
+	hidden, scripts := false, false
+	for _, part := range parts {
+		if toolDirs[part] {
+			return true
+		}
+		if strings.HasPrefix(part, ".") && part != "." {
+			hidden = true
+			scripts = scripts || scriptDirs[part]
+		}
+	}
+	return hidden && !scripts && !run[file]
+}
