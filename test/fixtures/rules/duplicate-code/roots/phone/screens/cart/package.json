@@ -1,0 +1,1 @@
+{ "name": "@screens/cart", "private": true, "dependencies": { "@app/core": "workspace:^" } }

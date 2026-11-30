@@ -169,6 +169,17 @@ type Model struct {
 	// Bodies are the function bodies whose fingerprint a body in another file shares, read from the source files by
 	// the clone scan; nil when not read.
 	Bodies []Body `json:"bodies,omitempty"`
+	// PackageRoots are the repository's package.json folders and the ones each depends on; nil when not read.
+	PackageRoots []PackageRoot `json:"packageRoots,omitempty"`
+}
+
+// PackageRoot is a folder with a package.json: an npm package or project of its own. Code in two of them can be
+// shared only when one depends on the other or both depend on a third.
+type PackageRoot struct {
+	// Dir is the folder, relative to the root ("" for the root).
+	Dir string `json:"dir"`
+	// Uses are the folders of the repository's own packages it depends on, as its package manager resolves them.
+	Uses []string `json:"uses,omitempty"`
 }
 
 // Body is a function body the clone scan fingerprinted: where it is, how many tokens it has and the hash of its

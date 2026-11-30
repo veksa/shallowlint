@@ -27,6 +27,7 @@ func built(t *testing.T, path string) *model.Model {
 	m := build.Build(workspace, "0.0.0-test", nil).Model
 	m.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, m.Projects)
 	m.Bodies = clones.Scan(workspace.Files.Root, m)
+	m.PackageRoots = workspace.PackageRoots
 	return m
 }
 
@@ -98,5 +99,24 @@ func TestFindingKeysAreUniqueOnBuiltFixtures(t *testing.T) {
 			}
 			seen[finding.Key] = true
 		}
+	}
+}
+
+// TestDuplicateCodeOnlyBetweenRootsThatCanShare: a copy is reported only between files that could share code — one
+// package root, or roots where one depends on the other or both depend on a third. Independent projects, and two
+// workspaces that each have a package of one name, are left alone.
+func TestDuplicateCodeOnlyBetweenRootsThatCanShare(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "duplicate-code/roots") {
+		if finding.Rule == rules.DuplicateCode {
+			keys = append(keys, finding.Key)
+		}
+	}
+	want := []string{
+		"duplicate-code:kit/src/total.ts+site/src/total.ts",
+		"duplicate-code:phone/screens/cart/src/total.ts+phone/screens/order/src/total.ts",
+	}
+	if !reflect.DeepEqual(keys, want) {
+		t.Errorf("keys = %v, want %v", keys, want)
 	}
 }

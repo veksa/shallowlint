@@ -1,0 +1,1 @@
+{ "name": "desk", "private": true, "workspaces": ["core", "screens/*"] }

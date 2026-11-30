@@ -20,6 +20,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/vfs/osvfs"
 
 	"github.com/veksa/shallowlint/internal/jsjson"
+	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/textorder"
 )
 
@@ -32,6 +33,10 @@ type PackageInfo struct {
 	Dir          string
 	Name         *string
 	Dependencies map[string]bool
+	// Specs are the version specs of its dependencies that point at a folder (`file:../core`, `link:`, `portal:`).
+	Specs map[string]string
+	// Workspaces are the folder globs of its `workspaces` field.
+	Workspaces []string
 }
 
 // Project is one TypeScript config and the source files it owns.
@@ -73,6 +78,8 @@ type Workspace struct {
 	Diagnostics []string
 	// Files are the repository's files, as listed.
 	Files RepositoryFiles
+	// PackageRoots are the folders with a package.json and the repository's packages each depends on.
+	PackageRoots []model.PackageRoot
 }
 
 var (
@@ -173,6 +180,8 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 			object = nil
 		}
 		dependencies := map[string]bool{}
+		specs := map[string]string{}
+		var workspaces []string
 		var name *string
 		if object != nil {
 			for _, field := range []string{"dependencies", "devDependencies", "peerDependencies"} {
@@ -180,6 +189,9 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 				case *jsjson.Object:
 					for _, key := range entries.Keys() {
 						dependencies[key] = true
+						if spec, ok := get(entries, key).(string); ok && folderSpec.MatchString(spec) {
+							specs[key] = spec
+						}
 					}
 				case []any:
 					for index := range entries {
@@ -190,6 +202,7 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 			if text, ok := get(object, "name").(string); ok {
 				name = &text
 			}
+			workspaces = workspaceGlobs(get(object, "workspaces"))
 		}
 		dir := path.Dir(file)
 		if dir == "." {
@@ -198,7 +211,7 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 		if _, known := packages[dir]; !known {
 			order = append(order, dir)
 		}
-		packages[dir] = &PackageInfo{Dir: dir, Name: name, Dependencies: dependencies}
+		packages[dir] = &PackageInfo{Dir: dir, Name: name, Dependencies: dependencies, Specs: specs, Workspaces: workspaces}
 	}
 	return packages, order
 }
@@ -630,13 +643,14 @@ func Discover(root string, options Options) (*Workspace, error) {
 		excluded, configGenerated, generated)
 	sum := sha256.Sum256([]byte(strings.Join(repository.Files, "\x00")))
 	return &Workspace{
-		Root:        repository.Root,
-		Projects:    projects,
-		Generated:   generated,
-		Packages:    packageFolders(packages, packageOrder),
-		Listing:     hex.EncodeToString(sum[:]),
-		Diagnostics: diagnostics,
-		Files:       repository,
+		Root:         repository.Root,
+		Projects:     projects,
+		Generated:    generated,
+		Packages:     packageFolders(packages, packageOrder),
+		PackageRoots: packageRoots(packages),
+		Listing:      hex.EncodeToString(sum[:]),
+		Diagnostics:  diagnostics,
+		Files:        repository,
 	}, nil
 }
 

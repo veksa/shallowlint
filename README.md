@@ -32,7 +32,7 @@ of hiding the symptom.
 | [`layers`](https://github.com/veksa/shallowlint/blob/main/docs/rules/layers.md) | A use of a layer above, with the layers set in the config (off until they are). Uses count with or without an import line. |
 | [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, or used only by tests. Dead code that only other dead code uses is listed on the root that keeps it. One finding for a file when all of it is dead. A warning. |
 | [`dead-member`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-member.md) | A method of a live class that no code calls, or only tests call (TypeScript, Kotlin, Go). Members reached another way — overrides, implementations, a type the class is handed to, decorators, names a framework calls — are left alone. One finding per class. A warning. |
-| [`duplicate-code`](https://github.com/veksa/shallowlint/blob/main/docs/rules/duplicate-code.md) | A function body copied into another file: the same tokens once names are renamed and literals made one, 60 tokens or more. Tests are left out; the copies between the same files are one finding. A warning. |
+| [`duplicate-code`](https://github.com/veksa/shallowlint/blob/main/docs/rules/duplicate-code.md) | A function body copied into another file: the same tokens once names are renamed and literals made one, 60 tokens or more. Tests are left out, and so are copies between package roots that cannot share code (two apps with their own package.json and lockfile); the copies between the same files are one finding. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places

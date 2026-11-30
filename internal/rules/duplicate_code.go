@@ -31,19 +31,22 @@ func duplicateCode(c *context) []Finding {
 		}
 		classes[body.Hash] = append(classes[body.Hash], body)
 	}
+	share := newSharing(c.model.PackageRoots)
 	var sets [][]model.Body
-	for _, bodies := range classes {
-		files := map[string]bool{}
-		for _, body := range bodies {
-			files[body.File] = true
+	for _, class := range classes {
+		for _, bodies := range share.split(class) {
+			files := map[string]bool{}
+			for _, body := range bodies {
+				files[body.File] = true
+			}
+			if len(files) < 2 {
+				continue
+			}
+			slices.SortFunc(bodies, func(a, b model.Body) int {
+				return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line)
+			})
+			sets = append(sets, bodies)
 		}
-		if len(files) < 2 {
-			continue
-		}
-		slices.SortFunc(bodies, func(a, b model.Body) int {
-			return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line)
-		})
-		sets = append(sets, bodies)
 	}
 	// The biggest first, so that the copies inside it are seen as covered.
 	slices.SortFunc(sets, func(a, b []model.Body) int {
@@ -71,6 +74,89 @@ func duplicateCode(c *context) []Finding {
 		findings = append(findings, duplicateFinding(key, groups[key]))
 	}
 	return findings
+}
+
+// sharing tells which files could share code: those of one package root, or of two package roots where one depends
+// on the other or both depend on a third package of the repository. Copies between independent projects — two apps,
+// each with its own package.json and lockfile — cannot move into a module both import.
+type sharing struct {
+	// dirs are the package roots, deepest first.
+	dirs []string
+	uses map[string]map[string]bool
+}
+
+func newSharing(roots []model.PackageRoot) sharing {
+	s := sharing{uses: map[string]map[string]bool{}}
+	for _, root := range roots {
+		s.dirs = append(s.dirs, root.Dir)
+		s.uses[root.Dir] = map[string]bool{}
+		for _, used := range root.Uses {
+			s.uses[root.Dir][used] = true
+		}
+	}
+	slices.SortFunc(s.dirs, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+	return s
+}
+
+// rootOf is the package root a file is in: the nearest folder with a package.json, or "" when none holds it.
+func (s sharing) rootOf(file string) string {
+	for _, dir := range s.dirs {
+		if dir == "" || strings.HasPrefix(file, dir+"/") {
+			return dir
+		}
+	}
+	return ""
+}
+
+func (s sharing) related(a, b string) bool {
+	if a == b || s.uses[a][b] || s.uses[b][a] {
+		return true
+	}
+	for used := range s.uses[a] {
+		if s.uses[b][used] {
+			return true
+		}
+	}
+	return false
+}
+
+// split cuts a class of copies into the groups whose files could share code, joined through any pair that could.
+func (s sharing) split(bodies []model.Body) [][]model.Body {
+	group := make([]int, len(bodies))
+	for i := range group {
+		group[i] = i
+	}
+	var find func(int) int
+	find = func(i int) int {
+		if group[i] != i {
+			group[i] = find(group[i])
+		}
+		return group[i]
+	}
+	roots := make([]string, len(bodies))
+	for i, body := range bodies {
+		roots[i] = s.rootOf(body.File)
+	}
+	for i := range bodies {
+		for j := i + 1; j < len(bodies); j++ {
+			if find(i) != find(j) && s.related(roots[i], roots[j]) {
+				group[find(i)] = find(j)
+			}
+		}
+	}
+	var order []int
+	sets := map[int][]model.Body{}
+	for i, body := range bodies {
+		if sets[find(i)] == nil {
+			order = append(order, find(i))
+		}
+		sets[find(i)] = append(sets[find(i)], body)
+	}
+	split := make([][]model.Body, 0, len(order))
+	for _, at := range order {
+		split = append(split, sets[at])
+	}
+	return split
 }
 
 func filesOf(bodies []model.Body) []string {

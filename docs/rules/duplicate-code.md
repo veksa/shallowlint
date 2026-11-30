@@ -14,6 +14,14 @@ A function body is copied into another file.
 - A body needs 60 tokens or more (`minTokens`, which can only be raised): shorter ones, like a clamp or a getter, are
   copied freely and are cheap to keep in step.
 - The copies must sit in at least two files. Copies inside one file are left alone.
+- The copies must be able to share code. A file belongs to the package root it is in: the nearest folder with a
+  `package.json`, or the repository when there is none. Two files can share code when they are in one package root,
+  or when one root depends on the other, or both depend on a third package of the repository. A dependency counts as
+  the package manager resolves it: by a folder spec (`file:`, `link:`, `portal:`), or by name among the packages of
+  the same workspace (`workspaces` of the nearest `package.json` above that lists the folder). Two apps that each
+  have their own `package.json` and lockfile are independent even when each has a package of the same name: a copy
+  between them has nowhere to go that both could import, and is not reported. A set of copies is cut into the groups
+  whose files can share code, linked through any pair that can; a group of one file is not reported.
 - Tests, and TypeScript helpers only tests import, are left out: a test may copy the code it checks. So are
   generated and excluded files, which are not in the model.
 - A copy inside a bigger copy already reported is not reported again. All the copies between the same set of files
