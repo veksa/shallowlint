@@ -391,7 +391,18 @@ final class Walker: Resolver {
                 inRepo = true
                 emitMember(m, expr: ExprSyntax(node), token: node.declName.baseName)
             } else if case .nominal = r { inRepo = true }
-        case nil: break
+        case nil:
+            // `.buttonStyle(.card())`: with no context the resolver sees, a static member of an extension that pins
+            // `Self` to a type of the repository is that type's.
+            if node.base == nil {
+                for candidate in selfStatics(stripped) {
+                    inRepo = true
+                    emitMember(candidate.member, expr: ExprSyntax(node), token: node.declName.baseName)
+                    if case .nominal(let t)? = convert(candidate.selfType, lexical: candidate.lexical, generics: [:]), let key = t.key, !t.isExternal {
+                        record(key, at: node.declName.baseName, access: "type")
+                    }
+                }
+            }
         }
         if node.base != nil && inRepo { stats.baseInRepo += 1 }
         if node.base == nil, inRepo { stats.implicitResolved += 1 }

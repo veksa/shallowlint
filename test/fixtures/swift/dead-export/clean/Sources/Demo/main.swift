@@ -5,3 +5,4 @@ print(Counter().names())
 print(politeGreeter(formal: true).greet("you"))
 print(["a"].map(greeting))
 later(1) { print("done") }
+print(CardScreen())

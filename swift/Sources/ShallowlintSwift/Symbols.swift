@@ -216,6 +216,10 @@ final class SymbolTable {
     let files: [SourceFile]
     let store: ItemStore
     var topTypes: [String: TypeInfo] = [:]
+    /// Static members of an external protocol's extension constrained to one conforming type
+    /// (`extension ButtonStyle where Self == CardButtonStyle { static func card() }`), by name: the protocol is the
+    /// context of `.buttonStyle(.card())`, which the resolver does not see. Each comes with the type `Self` stands for.
+    var selfStatics: [String: [(member: MemberInfo, selfType: TypeSyntax, lexical: TypeInfo?)]] = [:]
     /// The private and fileprivate top-level types of each file, by its path: each file sees only its own.
     var fileTypes: [String: [String: TypeInfo]] = [:]
     var globals: [String: [MemberInfo]] = [:]
@@ -514,7 +518,29 @@ final class SymbolTable {
         extensionKeys[ext.id] = extensionKey ?? t.key
         declTypes[ext.id] = t
         collectMembers(ext.memberBlock, into: t, file: file, inProtocol: false, extensionKey: extensionKey)
+        if t.isExternal, let selfType = sameTypeAsSelf(ext.genericWhereClause) {
+            for decl in ext.memberBlock.members.map(\.decl) {
+                var ids: [SyntaxIdentifier] = []
+                if let f = decl.as(FunctionDeclSyntax.self), f.modifiers.contains(where: { $0.name.text == "static" }) { ids = [f.id] }
+                if let v = decl.as(VariableDeclSyntax.self), v.modifiers.contains(where: { $0.name.text == "static" }) { ids = v.bindings.map(\.id) }
+                for id in ids {
+                    if let m = declMembers[id] { selfStatics[m.name, default: []].append((m, selfType, t.outer)) }
+                }
+            }
+        }
     }
+}
+
+/// The type a `where Self == T` requirement pins `Self` to.
+func sameTypeAsSelf(_ clause: GenericWhereClauseSyntax?) -> TypeSyntax? {
+    for requirement in clause?.requirements ?? [] {
+        if let same = requirement.requirement.as(SameTypeRequirementSyntax.self) {
+            let (left, right) = (same.leftType.trimmedDescription, same.rightType.trimmedDescription)
+            if left == "Self", let type = same.rightType.as(TypeSyntax.self) { return type }
+            if right == "Self", let type = same.leftType.as(TypeSyntax.self) { return type }
+        }
+    }
+    return nil
 }
 
 let codableNames: Set<String> = ["Codable", "Encodable", "Decodable"]

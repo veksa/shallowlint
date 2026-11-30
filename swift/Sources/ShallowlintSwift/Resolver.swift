@@ -372,6 +372,15 @@ class Resolver: SyntaxVisitor {
         return .none
     }
 
+    /// The static members of a name that extensions pinning `Self` declare, in the target and the ones it imports.
+    func selfStatics(_ name: String) -> [(member: MemberInfo, selfType: TypeSyntax, lexical: TypeInfo?)] {
+        var found = table.selfStatics[name] ?? []
+        for other in table.imported {
+            found += (other.selfStatics[name] ?? []).filter { table.sees(other, global: $0.member) }
+        }
+        return found
+    }
+
     /// The target's globals of a name this file sees: another file's private or fileprivate one is not among them.
     func visibleGlobals(_ name: String) -> [MemberInfo]? {
         let list = table.globals[name]?.filter { !$0.isFilePrivate || $0.file.path == file.path } ?? []

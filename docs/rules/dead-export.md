@@ -132,6 +132,11 @@ What a published library hands to its users is alive, though nothing in the repo
 - A call to an overloaded top-level function uses the overload its argument labels pick. When the labels fit more than
   one (a defaulted argument, a trailing closure for a labelled parameter) or the function is passed by name, it uses
   every overload it may be.
+- A private or fileprivate top-level declaration is seen only by its own file: two files' `private let timeout` are
+  two items, and a use of one is no use of the other.
+- An implicit member with no context the frontend sees (`.buttonStyle(.card(radius: 8))`) goes to the static members
+  of that name in extensions that pin `Self` to a type (`extension ButtonStyle where Self == CardButtonStyle`), and
+  uses that type too.
 
 ## Rust
 
