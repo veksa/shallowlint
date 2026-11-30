@@ -412,11 +412,28 @@ func (p *Project) symbolAt(node *ast.Node) *ast.Symbol {
 	}
 	symbol := p.checker.GetSymbolAtLocation(node)
 	if symbol == nil && parent != nil && ast.IsPropertyAccessExpression(parent) && parent.Name() == node {
-		if module := p.requiredModule(parent.Expression()); module != nil {
+		if module := p.requiredModule(p.requiredBy(parent.Expression())); module != nil {
 			return p.checker.TryGetMemberInModuleExports(node.Text(), module)
 		}
 	}
 	return symbol
+}
+
+// requiredBy is the `require(…)` call a name stands for, `props` of `const props = require('./props')`, or the
+// expression itself.
+func (p *Project) requiredBy(expression *ast.Node) *ast.Node {
+	if expression == nil || expression.Kind != ast.KindIdentifier {
+		return expression
+	}
+	symbol := p.checker.GetSymbolAtLocation(expression)
+	if symbol == nil || symbol.ValueDeclaration == nil || !ast.IsVariableDeclaration(symbol.ValueDeclaration) {
+		return expression
+	}
+	declaration := symbol.ValueDeclaration
+	if declaration.Name() == nil || declaration.Name().Kind != ast.KindIdentifier || declaration.Initializer() == nil {
+		return expression
+	}
+	return declaration.Initializer()
 }
 
 // requiredModule is the module symbol of a `require('<literal>')` call, or nil.

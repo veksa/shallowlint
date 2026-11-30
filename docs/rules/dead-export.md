@@ -39,6 +39,8 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
 
 - **A module's code runs when the module loads.** In TypeScript, JavaScript and Python, a live module loads what it
   imports (value imports only, not type imports), and the module-level code of a loaded module uses what it refers to.
+  A `require('<relative path>')` is an import too, and the names read off it are uses: `require('./a').b`,
+  `const {b} = require('./a')`, and `a.b` after `const a = require('./a')`.
 - **Re-exports from a package's surface are alive**: `export * from './greet'` in the published entry of a library
   keeps all of `greet` alive, types included. A named one, `export {configure} from './config'`, keeps only the
   names it lists: a test hook beside them (`resetConfigForTests`) is still reported. A name the rule cannot follow (a
