@@ -27,7 +27,7 @@ func deadMember(c *context) []Finding {
 			continue
 		}
 		if top := f.topOf(key); top != nil {
-			used[d.variantGroup(top)+"."+member.Name] = true
+			used[d.variantGroup(top)+"."+qualifiedName(member, f.items)] = true
 		}
 	}
 	// A name the frontend could not resolve — a Kotlin call on a library's value off the classpath, a TypeScript read
@@ -66,7 +66,7 @@ func deadMember(c *context) []Finding {
 			continue
 		}
 		top := f.topOf(key)
-		if used[d.variantGroup(top)+"."+member.Name] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] {
+		if used[d.variantGroup(top)+"."+qualifiedName(member, f.items)] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] {
 			continue
 		}
 		class := f.items[*member.Parent]
@@ -89,7 +89,9 @@ func deadMember(c *context) []Finding {
 				notes = append(notes, note(fmt.Sprintf("%s is used only by tests: %s", member.Name, listed(users, 4))))
 			}
 		}
-		class, first := entry.class, entry.members[0]
+		// A nested class is named by its path, so two `Inner`s of one file tell apart.
+		class, first := *entry.class, entry.members[0]
+		class.Name = qualifiedName(entry.class, f.items)
 		message := fmt.Sprintf("%s.%s is never called", class.Name, first.Name)
 		if len(names) > 1 {
 			message = fmt.Sprintf("%d members of %s are never called: %s", len(names), class.Name, listed(names, 6))
