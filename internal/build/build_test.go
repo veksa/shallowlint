@@ -274,6 +274,7 @@ func TestAnImportExportedAgainIsAReexport(t *testing.T) {
 		"src/render -> src/frame value",
 		"src/render -> src/lazy require",
 		"src/render -> src/lazy require",
+		"src/render -> src/lazy require",
 	})
 }
 
