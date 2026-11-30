@@ -78,9 +78,20 @@ func TestAMissingRustFrontendNamesTheMetaPackage(t *testing.T) {
 	t.Setenv(Rust.Env, "")
 	t.Setenv("PATH", "")
 	m := &model.Model{Diagnostics: []string{}}
-	notes, _ := Extend(m, Options{Root: t.TempDir(), Files: []string{"Cargo.toml", "src/lib.rs"}})
+	files := []string{"Cargo.toml", "src/lib.rs", "src/gen.rs", "tests/api.rs"}
+	generated := func(file string) string {
+		if file == "src/gen.rs" {
+			return "config"
+		}
+		return ""
+	}
+	notes, _, unread := Extend(m, Options{Root: t.TempDir(), Files: files, Generated: generated})
 	if len(notes) != 1 || !strings.Contains(notes[0], "rust: skipped 1 Cargo package: install @veksa/shallowlint-rust or set SHALLOWLINT_RUST") {
 		t.Errorf("notes: %q", notes)
+	}
+	// The copy scan reads the sources of a skipped project itself: not its tests, not generated files.
+	if !reflect.DeepEqual(unread, []string{"src/lib.rs"}) {
+		t.Errorf("unread: %q", unread)
 	}
 }
 
@@ -88,7 +99,7 @@ func TestAMissingSwiftFrontendNamesThePackageToInstall(t *testing.T) {
 	t.Setenv(Swift.Env, "")
 	t.Setenv("PATH", "")
 	m := &model.Model{Diagnostics: []string{}}
-	notes, _ := Extend(m, Options{Root: t.TempDir(), Files: []string{"Package.swift", "Sources/A/A.swift"}})
+	notes, _, _ := Extend(m, Options{Root: t.TempDir(), Files: []string{"Package.swift", "Sources/A/A.swift"}})
 	if len(notes) != 1 || !strings.Contains(notes[0], "swift: skipped 1 Swift project: install @veksa/shallowlint-swift (needs macOS) or set SHALLOWLINT_SWIFT") {
 		t.Errorf("notes: %q", notes)
 	}
@@ -127,7 +138,7 @@ func TestAMissingFrontendIsOneNote(t *testing.T) {
 	t.Setenv(Kotlin.Env, "")
 	root := t.TempDir()
 	m := &model.Model{Diagnostics: []string{}}
-	notes, _ := Extend(m, Options{Root: root, Files: []string{"build.gradle.kts", "src/main/kotlin/A.kt"}})
+	notes, _, _ := Extend(m, Options{Root: root, Files: []string{"build.gradle.kts", "src/main/kotlin/A.kt"}})
 	if len(notes) != 1 || !strings.Contains(notes[0], "kotlin: skipped 1 Gradle project: install @veksa/shallowlint-kotlin") {
 		t.Errorf("notes: %q", notes)
 	}

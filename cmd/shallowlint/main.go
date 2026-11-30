@@ -369,9 +369,9 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	} else {
 		result = build.Cached{Model: model.Empty(version, workspace.Root, slices.Clone(workspace.Diagnostics))}
 	}
-	notes, fresh := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
+	notes, fresh, unread := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
 	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)
-	result.Model.Bodies = clones.Scan(workspace.Files.Root, result.Model)
+	result.Model.Bodies = clones.Scan(workspace.Files.Root, result.Model, unread...)
 	if len(workspace.Projects) == 0 {
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !fresh

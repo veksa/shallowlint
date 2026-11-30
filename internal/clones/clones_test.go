@@ -104,3 +104,21 @@ func TestScanKeepsOnlyBodiesAnotherFileShares(t *testing.T) {
 		t.Errorf("got %+v", bodies[0])
 	}
 }
+
+// A file of a language whose frontend did not run is in no module: the scan reads it when it is handed in.
+func TestScanReadsTheUnreadFilesItIsGiven(t *testing.T) {
+	root := t.TempDir()
+	body := strings.Repeat("    total = total + item.price * item.count - discount(item, total)\n", 4)
+	src := "fn sum(items: &[Item]) -> i64 {\n    let mut total = 0;\n" + body + "    total\n}\n"
+	for _, name := range []string{"a.rs", "b.rs"} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if bodies := Scan(root, &model.Model{}); len(bodies) != 0 {
+		t.Fatalf("no module, nothing handed in: got %+v", bodies)
+	}
+	if bodies := Scan(root, &model.Model{}, "a.rs", "b.rs"); len(bodies) != 2 {
+		t.Fatalf("got %+v", bodies)
+	}
+}

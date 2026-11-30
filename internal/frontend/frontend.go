@@ -509,16 +509,39 @@ type Options struct {
 // Extend runs every frontend whose language the repository has and merges its model into m. It returns the
 // diagnostics it added — a frontend that is missing or fails is skipped, never fatal — and whether any frontend read
 // code afresh rather than taking its last output from the cache.
-func Extend(m *model.Model, options Options) (notes []string, fresh bool) {
+func Extend(m *model.Model, options Options) (notes []string, fresh bool, unread []string) {
 	for _, d := range All {
 		note, read := extend(d, m, options)
 		if note != "" {
 			notes = append(notes, note)
 			m.Note(note)
+			unread = append(unread, unreadFiles(Projects(d, options.Files, options.excluded()), options.Generated)...)
 		}
 		fresh = fresh || read
 	}
-	return notes, fresh
+	return notes, fresh, unread
+}
+
+// unreadFiles are the source files of projects a frontend could not read, generated ones left out: the copy scan
+// reads them itself.
+func unreadFiles(projects []Project, generated func(string) string) []string {
+	var files []string
+	for _, project := range projects {
+		for _, file := range project.Files {
+			if generated == nil || generated(file) == "" {
+				files = append(files, file)
+			}
+		}
+	}
+	return files
+}
+
+// excluded is the Excluded matcher, one that leaves nothing out when there is none.
+func (options Options) excluded() func(string) bool {
+	if options.Excluded == nil {
+		return func(string) bool { return false }
+	}
+	return options.Excluded
 }
 
 // Found tells whether the repository has projects of any frontend's language.
@@ -533,11 +556,7 @@ func Found(options Options) bool {
 
 // extend runs one frontend: the diagnostic it adds, if any, and whether it read code afresh.
 func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
-	excluded := options.Excluded
-	if excluded == nil {
-		excluded = func(string) bool { return false }
-	}
-	projects := Projects(d, options.Files, excluded)
+	projects := Projects(d, options.Files, options.excluded())
 	if len(projects) == 0 {
 		return "", false
 	}

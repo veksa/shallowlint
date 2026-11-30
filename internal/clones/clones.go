@@ -23,9 +23,9 @@ import (
 const Floor = 60
 
 // Scan fingerprints the function bodies of the model's source files under root, tests of other languages left out,
-// and returns those with at least Floor tokens whose fingerprint a body in another file shares, in file and line
-// order.
-func Scan(root string, m *model.Model) []model.Body {
+// and of the unread files — those of a language whose frontend could not run — and returns those with at least Floor
+// tokens whose fingerprint a body in another file shares, in file and line order.
+func Scan(root string, m *model.Model, unread ...string) []model.Body {
 	tests := map[string]bool{}
 	for _, file := range m.Tests {
 		tests[file] = true
@@ -38,6 +38,7 @@ func Scan(root string, m *model.Model) []model.Body {
 			}
 		}
 	}
+	files = append(files, unread...)
 	slices.Sort(files)
 	return scan(root, slices.Compact(files))
 }
