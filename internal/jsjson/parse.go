@@ -51,9 +51,6 @@ func (o *Object) Get(key string) (Value, bool) {
 	return value, ok
 }
 
-// Len is the number of keys.
-func (o *Object) Len() int { return len(o.keys) }
-
 func (o *Object) set(key string, value Value) {
 	if _, ok := o.values[key]; !ok {
 		o.keys = append(o.keys, key)

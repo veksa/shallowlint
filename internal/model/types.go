@@ -293,16 +293,6 @@ func (o *Ordered) UnmarshalJSON(data []byte) error {
 	return nil
 }
 
-// Get returns the value of a key.
-func (o Ordered) Get(key string) (string, bool) {
-	for _, pair := range o {
-		if pair.Key == key {
-			return pair.Value, true
-		}
-	}
-	return "", false
-}
-
 // Quote writes a string as JSON.stringify does: no HTML escapes.
 func Quote(s string) []byte {
 	var b bytes.Buffer
