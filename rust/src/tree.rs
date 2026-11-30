@@ -697,8 +697,14 @@ impl World {
                     }
                 }
                 Item::Macro(mac) => {
-                    if !mac.mac.path.is_ident("macro_rules") {
-                        self.stats.item_macros += 1;
+                    if mac.mac.path.is_ident("macro_rules") {
+                        continue;
+                    }
+                    // `define_class!( struct X; impl X { … } )`, `thread_local! { static … }`: a body that reads as
+                    // items is taken as written, so the calls in it count. A body that does not is skipped.
+                    match macro_items(&mac.mac) {
+                        Some(inner) => self.add_items(id, file, inner, dir, inline),
+                        None => self.stats.item_macros += 1,
                     }
                 }
                 _ => self.mods[id].items.push((file, item)),
@@ -1522,4 +1528,17 @@ fn written_path(path: &syn::Path) -> String {
     } else {
         joined
     }
+}
+
+/// The body of an item-level macro call read as items, when it parses as such; None for a body of its own grammar.
+fn macro_items(mac: &syn::Macro) -> Option<&'static [Item]> {
+    if mac.tokens.is_empty() {
+        return None;
+    }
+    let file: syn::File = syn::parse2(mac.tokens.clone()).ok()?;
+    if file.items.is_empty() {
+        return None;
+    }
+    let file: &'static syn::File = Box::leak(Box::new(file));
+    Some(&file.items)
 }
