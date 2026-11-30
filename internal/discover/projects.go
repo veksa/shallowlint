@@ -611,8 +611,23 @@ func Discover(root string, options Options) (*Workspace, error) {
 			Diagnostics:  d.config.diagnostics,
 		})
 	}
-	adoptOrphans(projects, repository, func(file string) bool { _, ok := owners[file]; return ok }, excluded,
-		configGenerated, generated)
+	// A file some config's include names but no config has was left out on purpose — by an `exclude`, by default ones
+	// (outDir, node_modules) — and is not an orphan. A test is the exception: a build config leaves the tests out
+	// (`"exclude": ["**/*.test.ts"]`, typed against Node), and they are still the package's tests.
+	leftOut := func(file string) bool {
+		if IsTestFile(file) {
+			return false
+		}
+		absolute := filepath.ToSlash(filepath.Join(repository.Root, file))
+		for _, d := range drafts {
+			if isUnder(file, d.dir) && includes(d.config.parsed, absolute) {
+				return true
+			}
+		}
+		return false
+	}
+	adoptOrphans(projects, repository, func(file string) bool { _, ok := owners[file]; return ok || leftOut(file) },
+		excluded, configGenerated, generated)
 	sum := sha256.Sum256([]byte(strings.Join(repository.Files, "\x00")))
 	return &Workspace{
 		Root:        repository.Root,
@@ -625,12 +640,19 @@ func Discover(root string, options Options) (*Workspace, error) {
 	}, nil
 }
 
+// testFile tells test files by their folder or suffix.
+var testFile = regexp.MustCompile(`(?:^|/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e|` +
+	`jest)/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$`)
+
+// IsTestFile: a JavaScript or TypeScript test, mock, fixture or story, by its folder or suffix.
+func IsTestFile(file string) bool { return testFile.MatchString(file) }
+
 // tsSource is a TypeScript source file: what a project adopts from outside its include.
 var tsSource = regexp.MustCompile(`\.[cm]?tsx?$`)
 
-// adoptOrphans gives each TypeScript file no config includes — a script run with tsx, a tool's entry — to the nearest
-// project whose folder holds it, with that project's options: the file is the package's code, read the way its own
-// sources are. Files under a hidden folder or node_modules, excluded, generated, declaration and git-ignored files
+// adoptOrphans gives each TypeScript file no config includes or excludes — a script run with tsx, a tool's entry — to
+// the nearest project whose folder holds it, with that project's options: the file is the package's code, read the way
+// its own sources are. Files under a hidden folder or node_modules, excluded, generated, declaration and git-ignored files
 // are left alone.
 func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, excluded, configGenerated func(string) bool,
 	generated map[string]string) {
@@ -686,6 +708,17 @@ func adoptOrphans(projects []*Project, repository RepositoryFiles, owned, exclud
 		}
 		slices.SortFunc(project.Files, textorder.CodeUnits)
 	}
+}
+
+// includes: the config's include patterns match the file, whatever its exclude says.
+func includes(parsed *tsoptions.ParsedCommandLine, file string) (matched bool) {
+	defer func() {
+		if recover() != nil {
+			matched = false
+		}
+	}()
+	spec, _ := parsed.GetMatchedIncludeSpec(file)
+	return spec != ""
 }
 
 func flatten(groups map[*Project][]string) []string {

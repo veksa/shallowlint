@@ -5,6 +5,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/veksa/shallowlint/internal/discover"
 	"github.com/veksa/shallowlint/internal/model"
 )
 
@@ -17,11 +18,8 @@ var dataDecorators = map[string]bool{
 	"IsArray": true, "ValidateNested": true, "Table": true, "Model": true,
 }
 
-// testFile tells test files by their folder or suffix.
-var testFile = regexp.MustCompile(`(?:^|/)(?:__tests__|__mocks__|__fixtures__|__e2e__|__testing__|__evals__|tests?|_?e2e|jest)/|\.(?:(?:\w+-)?test|(?:\w+-)?spec|e2e|eval|testing|stories)\.[cm]?[jt]sx?$`)
-
 // isTestFile: tests, mocks and stories use a module's internals on purpose, so they are not callers for the rules.
-func isTestFile(file string) bool { return testFile.MatchString(file) }
+func isTestFile(file string) bool { return discover.IsTestFile(file) }
 
 // facts are indexes over the model that several rules share: items by key and by parent, the top-level item a member
 // belongs to, the module tree, and the references that count — those from real code, not tests.

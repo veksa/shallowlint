@@ -255,7 +255,7 @@ Globs: `**` crosses folders, a trailing `/` means everything inside, and a patte
 
 | Language | Install | Needs | A project is |
 |---|---|---|---|
-| TypeScript, JavaScript | built in | the project's `node_modules` installed | a folder with a `tsconfig.json`; a `.ts` file no tsconfig includes (a script run with tsx) joins the nearest one above it |
+| TypeScript, JavaScript | built in | the project's `node_modules` installed | a folder with a `tsconfig.json`; a `.ts` file no tsconfig includes (a script run with tsx) joins the nearest one above it; one a tsconfig excludes stays out, unless it is a test |
 | Go | built in | nothing (the module cache for a fuller model) | a folder with a `go.mod` |
 | Python | built in | nothing | a folder with a `pyproject.toml`, `setup.py`, `setup.cfg` or `Pipfile`; loose scripts are one more |
 | Kotlin | `@veksa/shallowlint-kotlin` | Java 17+ | a Gradle project |
