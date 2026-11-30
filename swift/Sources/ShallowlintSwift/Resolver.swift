@@ -164,7 +164,8 @@ class Resolver: SyntaxVisitor {
             for case .nominal(let s) in inheritedOf(current) { if let n = s.nested[name] { return n } }
             t = current.outer
         }
-        if let t = table.topTypes[name] { return t }
+        if let t = table.fileTypes[file.path]?[name] { return t }
+        if let t = table.topTypes[name], !t.isFilePrivate || t.file?.path == file.path { return t }
         for other in table.imported {
             if let t = other.topTypes[name], t.isExternal || table.sees(other, type: t) { return t }
         }
@@ -362,13 +363,19 @@ class Resolver: SyntaxVisitor {
             if name.hasPrefix("_"), let m = findMember(t, String(name.dropFirst()), isStatic: nil, labels: labels, seen: &seen) { return .member(m) }
         }
         if let t = lookupTypeName(name, lexical: currentType), !t.isExternal { return .type(t) }
-        if let list = table.globals[name], let g = list.first { return .global(exactOverload(list, labels) ?? g) }
+        if let list = visibleGlobals(name), let g = list.first { return .global(exactOverload(list, labels) ?? g) }
         for other in table.imported {
             let list = other.globals[name]?.filter { table.sees(other, global: $0) } ?? []
             if let g = list.first { return .global(exactOverload(list, labels) ?? g) }
         }
         if name.first?.isUppercase == true { return .externalType(name) }
         return .none
+    }
+
+    /// The target's globals of a name this file sees: another file's private or fileprivate one is not among them.
+    func visibleGlobals(_ name: String) -> [MemberInfo]? {
+        let list = table.globals[name]?.filter { !$0.isFilePrivate || $0.file.path == file.path } ?? []
+        return list.isEmpty ? nil : list
     }
 
     /// The one overload of a global function whose argument labels are the call's, when exactly one is. A last
@@ -389,7 +396,7 @@ class Resolver: SyntaxVisitor {
     /// by name leaves the choice to the type checker, and a use must not be lost.
     func overloads(of g: MemberInfo, labels: [String]?) -> [MemberInfo] {
         guard g.kind == "method" else { return [g] }
-        var list = table.globals[g.name] ?? []
+        var list = visibleGlobals(g.name) ?? []
         if !list.contains(where: { $0 === g }) {
             list = table.imported.lazy.compactMap { other in
                 other.globals[g.name].flatMap { found in found.contains(where: { $0 === g }) ? found : nil }

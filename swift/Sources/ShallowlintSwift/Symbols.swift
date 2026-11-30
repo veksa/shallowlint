@@ -85,6 +85,8 @@ final class TypeInfo {
     var aliasOf: TypeSyntax?
     var generics: [String: TypeSyntax?] = [:]
     var isPublic = false
+    /// A private or fileprivate top-level type: only its own file sees it.
+    var isFilePrivate = false
     private var resolvedInherited: [TRef]?
     private var isViewCache: Bool?
     init(name: String, kind: String) { self.name = name; self.kind = kind }
@@ -147,6 +149,8 @@ final class MemberInfo {
     var generics: [String: TypeSyntax?] = [:]
     var file: SourceFile
     var isPublic = false
+    /// A private or fileprivate top-level declaration: only its own file sees it.
+    var isFilePrivate = false
     var cachedType: TRef??
     var resolving = false
     init(name: String, kind: String, isStatic: Bool, key: String, file: SourceFile) {
@@ -194,6 +198,9 @@ func attributeNames(_ attributes: AttributeListSyntax) -> [String] {
 
 /// Swift's access levels as the model's: private and fileprivate are hidden, internal is the module's, package and up
 /// are public. Anything but private is exported: the rest of the target sees it without an import.
+/// A private or fileprivate modifier: at the top level both mean the declaring file only.
+func isFilePrivateModifier(_ mods: [String]) -> Bool { mods.contains("private") || mods.contains("fileprivate") }
+
 func visibility(_ mods: [String]) -> (String, Bool) {
     if mods.contains("private") || mods.contains("fileprivate") { return ("private", false) }
     if mods.contains("public") || mods.contains("open") || mods.contains("package") { return ("public", true) }
@@ -209,6 +216,8 @@ final class SymbolTable {
     let files: [SourceFile]
     let store: ItemStore
     var topTypes: [String: TypeInfo] = [:]
+    /// The private and fileprivate top-level types of each file, by its path: each file sees only its own.
+    var fileTypes: [String: [String: TypeInfo]] = [:]
     var globals: [String: [MemberInfo]] = [:]
     var declTypes: [SyntaxIdentifier: TypeInfo] = [:]
     private var declMembers: [SyntaxIdentifier: MemberInfo] = [:]
@@ -271,7 +280,14 @@ final class SymbolTable {
     func collectTop(_ item: CodeBlockItemSyntax.Item, file: SourceFile) {
         if let decl = item.as(DeclSyntax.self) {
             if let ext = decl.as(ExtensionDeclSyntax.self) { pendingExtensions.append((ext, file)); return }
-            if let type = collectType(decl, file: file, outer: nil) { topTypes[type.name] = topTypes[type.name] ?? type; return }
+            if let type = collectType(decl, file: file, outer: nil) {
+                type.isFilePrivate = isFilePrivateModifier(modifierNames(decl.asProtocol(WithModifiersSyntax.self)?.modifiers ?? []))
+                if type.isFilePrivate { fileTypes[file.path, default: [:]][type.name] = type }
+                // Another file's private type of the name must not stand for a type every file sees.
+                if let known = topTypes[type.name], !(known.isFilePrivate && !type.isFilePrivate) { return }
+                topTypes[type.name] = type
+                return
+            }
             if let f = decl.as(FunctionDeclSyntax.self) {
                 let mods = modifierNames(f.modifiers)
                 let key = emitItem(name: f.name.text, kind: "function", file: file, position: f.name.positionAfterSkippingLeadingTrivia,
@@ -280,6 +296,7 @@ final class SymbolTable {
                 m.typeSyntax = f.signature.returnClause?.type
                 fillParams(m, f.signature.parameterClause, generics: f.genericParameterClause)
                 m.isPublic = isPublicModifier(mods)
+                m.isFilePrivate = isFilePrivateModifier(mods)
                 globals[m.name, default: []].append(m)
                 declMembers[f.id] = m
             } else if let v = decl.as(VariableDeclSyntax.self) {
@@ -295,6 +312,7 @@ final class SymbolTable {
                     m.typeSyntax = binding.typeAnnotation?.type
                     m.initExpr = binding.initializer?.value
                     m.isPublic = isPublicModifier(mods)
+                    m.isFilePrivate = isFilePrivateModifier(mods)
                     globals[m.name, default: []].append(m)
                     declMembers[binding.id] = m
                 }

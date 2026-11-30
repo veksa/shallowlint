@@ -8,3 +8,7 @@ final class Beta {
 
     func scaled(_ config: AlphaConfig) -> Int { base }
 }
+
+private let responseTimeout = 10
+
+func betaWait() -> Int { responseTimeout }
