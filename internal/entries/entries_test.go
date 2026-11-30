@@ -85,6 +85,23 @@ func TestPythonFilesThatReadTheCommandLineAtModuleLevelAreEntries(t *testing.T) 
 	}
 }
 
+func TestScriptsWithAMainGuardAreEntries(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("seed.js", "const run = () => 1;\nif (require.main === module) {\n  run();\n}\n")
+	write("warm.ts", "if (import.meta.main) await warm();\n")
+	write("rows.ts", "export const rows = (main: unknown) => main;\n")
+	got := Scan(root, []string{"rows.ts", "seed.js", "warm.ts"}, nil).Files
+	want := []string{"seed.js", "warm.ts"}
+	if !slices.Equal(got, want) {
+		t.Errorf("entry files = %v, want %v", got, want)
+	}
+}
+
 func TestClassesJavaCodeAndJVMResourcesNameAreEntries(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, text string) {

@@ -1,7 +1,7 @@
 // Package entries reads the ways into the code that no reference in it shows: the files a platform or a tool starts
 // by itself, the class names manifests, plists, storyboards and module configs name, and what a published package
-// hands to its users. It reads file names and a few small manifests; of the sources, only a Python main guard and a
-// first line `#!`.
+// hands to its users. It reads file names and a few small manifests; of the sources, only a Python or JavaScript main
+// guard and a first line `#!`.
 package entries
 
 import (
@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync"
 
 	"github.com/veksa/shallowlint/internal/model"
 )
@@ -28,6 +29,7 @@ func Scan(root string, files []string, projects []model.ProjectSummary) *model.E
 		s.manifest(file)
 		s.byName(file, projects)
 	}
+	s.mainGuards()
 	s.libraries(projects)
 	return &model.Entries{
 		Files: sorted(s.entryFiles), Names: sorted(s.names), Surface: sorted(s.surface), Libraries: sorted(s.libraryConfigs),
@@ -42,6 +44,33 @@ type scanner struct {
 	entryFiles, names, surface, libraryConfigs []string
 	// routed are the project folders whose app/ (and pages/) folders a file router reads.
 	routed []string
+	// guardable are the JavaScript and TypeScript files that are no entry by their name: a main guard may make one.
+	guardable []string
+}
+
+// mainGuards adds the guardable files with a main guard. Reading every source costs, so the files are read in
+// parallel.
+func (s *scanner) mainGuards() {
+	guarded := make([]bool, len(s.guardable))
+	next := make(chan int)
+	var wait sync.WaitGroup
+	for range 16 {
+		wait.Go(func() {
+			for index := range next {
+				guarded[index] = jsMain.Match(s.read(s.guardable[index]))
+			}
+		})
+	}
+	for index := range s.guardable {
+		next <- index
+	}
+	close(next)
+	wait.Wait()
+	for index, file := range s.guardable {
+		if guarded[index] {
+			s.entryFiles = append(s.entryFiles, file)
+		}
+	}
 }
 
 func sorted(list []string) []string {
@@ -427,6 +456,8 @@ var (
 		"tsup": true, "react-native": true, "drizzle": true, "knip": true, "wdio": true,
 		"detox": true, "storybook": true, "commitlint": true, "lint-staged": true, "svgo": true, "oxlint": true,
 	}
+	// jsMain is a Node or Deno main guard: the file runs as a program when started by its path.
+	jsMain     = regexp.MustCompile(`\brequire\.main\s*===?\s*module\b|\bmodule\s*===?\s*require\.main\b|\bimport\.meta\.main\b`)
 	pythonMain = regexp.MustCompile(`(?m)^if\s+__name__\s*==\s*["']__main__["']\s*:`)
 	// pythonArgv is module-level code (not indented) that reads the command line: `path = sys.argv[1]`,
 	// `args = parser.parse_args()`. With no main guard, the file is run as a script (`python x.py`, `blender --python`).
@@ -444,11 +475,13 @@ func (s *scanner) byName(file string, projects []model.ProjectSummary) {
 	}
 	parts := strings.Split(file, "/")
 	entry := false
+	js := false
 	switch ext {
 	case ".ts", ".tsx", ".mts", ".cts", ".js", ".jsx", ".mjs", ".cjs":
 		if skipped(file) || strings.HasSuffix(stem, ".d") {
 			return
 		}
+		js = true
 		tool, _, _ := strings.Cut(stem, ".")
 		entry = strings.Contains(stem, ".config") || (toolConfigs[tool] && tool != stem) || toolConfigs[stem] ||
 			stem == "main" || strings.HasPrefix(stem, "_layout") || strings.HasPrefix(stem, "+") ||
@@ -494,6 +527,8 @@ func (s *scanner) byName(file string, projects []model.ProjectSummary) {
 	}
 	if entry {
 		s.entryFiles = append(s.entryFiles, file)
+	} else if js && !strings.Contains(stem, ".test") && !strings.Contains(stem, ".spec") {
+		s.guardable = append(s.guardable, file)
 	}
 }
 

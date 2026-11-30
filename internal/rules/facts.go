@@ -69,11 +69,11 @@ func buildFacts(m *model.Model) *facts {
 			f.started[file] = true
 		}
 	}
-	// A file whose top-level code calls its own `main` is a program too, run by a path (`tsx server.ts`) even when tests
-	// import it for its parts.
+	// A file whose top-level code calls its own `main`, `run` or `start` is a program too, run by a path
+	// (`tsx server.ts`) even when tests import it for its parts.
 	mains := map[string]string{}
 	for _, item := range f.all {
-		if item.Name == "main" && item.Parent == nil {
+		if (item.Name == "main" || item.Name == "run" || item.Name == "start") && item.Parent == nil {
 			mains[item.Key] = item.Module
 		}
 	}

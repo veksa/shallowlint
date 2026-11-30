@@ -48,7 +48,8 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   file are not variants: a call uses the overload it goes to.
 - **Test helpers are left alone**: a module that only tests and other helpers import (a fixture, a fake, a test
   server) is test code, wherever it sits. Its uses count as test uses. A module whose top-level code calls its own
-  `main` is a program run by its path (`tsx server.ts`), not a helper, even when only tests import it.
+  `main`, `run` or `start` is a program run by its path (`tsx server.ts`), not a helper, even when only tests import
+  it.
 
 ## Entry points
 
@@ -69,6 +70,7 @@ The walk starts from:
   - Python: `__main__.py`, `manage.py`, `wsgi.py`, `asgi.py`, `setup.py`, `conftest.py`, and any file with an
     `if __name__ == "__main__":` guard, or module-level code that reads the command line (`sys.argv`,
     `parser.parse_args()`).
+  - JavaScript and TypeScript: a file with a `require.main === module` or `import.meta.main` guard.
   - Python and JavaScript scripts: a file nothing imports whose module-level code calls something
     (`python run.py`).
   - Rust: `main.rs`, `build.rs`, `bin/`, `examples/`, `benches/`.

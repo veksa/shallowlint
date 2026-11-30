@@ -64,21 +64,27 @@ func TestAProgramTestsImportIsNoTestHelper(t *testing.T) {
 		Modules: []model.Module{
 			{ID: "src/server", Files: []string{"src/server.ts"}},
 			{ID: "src/fake", Files: []string{"src/fake.ts"}},
+			{ID: "src/worker", Files: []string{"src/worker.ts"}},
 			{ID: "src/server.test", Files: []string{"src/server.test.ts"}},
 		},
 		Items: []model.Item{
 			{Key: "src/server.ts:1", Name: "main", Kind: "function", Module: "src/server", File: "src/server.ts"},
 			{Key: "src/fake.ts:1", Name: "main", Kind: "function", Module: "src/fake", File: "src/fake.ts"},
+			{Key: "src/worker.ts:1", Name: "start", Kind: "function", Module: "src/worker", File: "src/worker.ts"},
 		},
-		// The server calls its own main at its top level; the fake only declares one.
-		References: []model.Reference{{Target: "src/server.ts:1", Module: "src/server", File: "src/server.ts", Access: "call"}},
+		// The server and the worker call their own main and start at their top level; the fake only declares one.
+		References: []model.Reference{
+			{Target: "src/server.ts:1", Module: "src/server", File: "src/server.ts", Access: "call"},
+			{Target: "src/worker.ts:1", Module: "src/worker", File: "src/worker.ts", Access: "call"},
+		},
 		Imports: []model.ImportEdge{
 			{From: "src/server.test", To: "src/server", File: "src/server.test.ts"},
 			{From: "src/server.test", To: "src/fake", File: "src/server.test.ts"},
+			{From: "src/server.test", To: "src/worker", File: "src/server.test.ts"},
 		},
 	}
 	f := buildFacts(m)
-	for module, want := range map[string]bool{"src/server": false, "src/fake": true} {
+	for module, want := range map[string]bool{"src/server": false, "src/fake": true, "src/worker": false} {
 		if got := f.isTestHelper(module); got != want {
 			t.Errorf("isTestHelper(%s) = %v, want %v", module, got, want)
 		}
