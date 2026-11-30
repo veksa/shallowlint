@@ -254,17 +254,22 @@ func boolean(target *bool) func(string, jsjson.Value) error {
 	}
 }
 
-func globs(target *[]string) func(string, jsjson.Value) error {
+func globs(target *[]string) func(string, jsjson.Value) error { return stringList(target, "globs") }
+
+func names(target *[]string) func(string, jsjson.Value) error { return stringList(target, "names") }
+
+// stringList reads a list of strings; what reads as an error names what the strings are.
+func stringList(target *[]string, what string) func(string, jsjson.Value) error {
 	return func(label string, value jsjson.Value) error {
 		list, ok := value.([]jsjson.Value)
 		if !ok {
-			return fail("%s must be a list of globs", label)
+			return fail("%s must be a list of %s", label, what)
 		}
 		patterns := make([]string, 0, len(list))
 		for _, entry := range list {
 			pattern, ok := entry.(string)
 			if !ok {
-				return fail("%s must be a list of globs", label)
+				return fail("%s must be a list of %s", label, what)
 			}
 			patterns = append(patterns, pattern)
 		}
@@ -299,8 +304,8 @@ func readTop(value jsjson.Value, config *Config) error {
 			{"dead-export", section([]field{
 				{"mode", oneOf(&rules.DeadExport.Mode, "app", "library", "auto")},
 				{"entry", globs(&rules.DeadExport.Entry)},
-				{"annotations", globs(&rules.DeadExport.Annotations)},
-				{"baseTypes", globs(&rules.DeadExport.BaseTypes)},
+				{"annotations", names(&rules.DeadExport.Annotations)},
+				{"baseTypes", names(&rules.DeadExport.BaseTypes)},
 			})},
 			{"duplicate-code", section([]field{{"minTokens", positive(&rules.DuplicateCode.MinTokens)}})},
 		})},
