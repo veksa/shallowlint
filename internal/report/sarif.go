@@ -19,6 +19,7 @@ var ruleDescriptions = map[rules.RuleID]string{
 	rules.SharedMutableState: "A global changed at runtime is shared by several modules.",
 	rules.Layers:             "A layer uses a layer above it.",
 	rules.DeadExport:         "An exported item nothing alive reaches.",
+	rules.DeadMember:         "A method of a live class that nothing but tests calls.",
 	rules.DuplicateCode:      "A function body is copied into other files.",
 }
 

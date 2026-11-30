@@ -13,4 +13,5 @@ export function codeOf(error: unknown): number {
 
 export function watch(connection: Connection): void {
   connection.connect$.subscribe(() => undefined);
+  connection.open();
 }

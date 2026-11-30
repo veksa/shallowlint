@@ -28,6 +28,7 @@ const agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
 	"    behind a narrow interface? Fix the leaks of one type together, not one at a time.\n" +
 	"  - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?\n" +
 	"  - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.\n" +
+	"  - `dead-member`: delete the methods nothing calls, with their tests; if a framework calls one by name, say so in the code.\n" +
 	"  - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.\n"
 
 func ruleList() string {

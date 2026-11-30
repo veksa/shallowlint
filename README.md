@@ -31,6 +31,7 @@ of hiding the symptom.
 | [`shared-mutable-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shared-mutable-state.md) | A global (top-level variable or static member) changed at runtime and touched from more than one module. An error when another module writes it, a warning when only its own module does. |
 | [`layers`](https://github.com/veksa/shallowlint/blob/main/docs/rules/layers.md) | A use of a layer above, with the layers set in the config (off until they are). Uses count with or without an import line. |
 | [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, or used only by tests. Dead code that only other dead code uses is listed on the root that keeps it. One finding for a file when all of it is dead. A warning. |
+| [`dead-member`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-member.md) | A method of a live class that no code calls, or only tests call (TypeScript, Kotlin, Go). Members reached another way — overrides, implementations, a type the class is handed to, decorators, names a framework calls — are left alone. One finding per class. A warning. |
 | [`duplicate-code`](https://github.com/veksa/shallowlint/blob/main/docs/rules/duplicate-code.md) | A function body copied into another file: the same tokens once names are renamed and literals made one, 60 tokens or more. Tests are left out; the copies between the same files are one finding. A warning. |
 
 ```text
@@ -428,6 +429,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
     behind a narrow interface? Fix the leaks of one type together, not one at a time.
   - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?
   - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.
+  - `dead-member`: delete the methods nothing calls, with their tests; if a framework calls one by name, say so in the code.
   - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.
 ```
 

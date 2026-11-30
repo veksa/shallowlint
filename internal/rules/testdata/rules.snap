@@ -3,7 +3,7 @@
 exports[`field-leak > fires where it should, with a stable message 1`] = `
 "error[field-leak]: MailChannel.name is read by src/jobs/digest, outside src/mail/channel: 1 place
   --> src/mail/channel.ts:2:12
-   = note: digestChannel reads it at src/jobs/digest.ts:4:18
+   = note: digestChannel reads it at src/jobs/digest.ts:5:18
    = note: also read by src/mail/label
    = note: still kept inside: sent
    = help: ask MailChannel for what src/jobs/digest needs instead of handing out name
@@ -956,5 +956,23 @@ exports[`python duplicate-code > fires where it should, with a stable message 1`
    = key: duplicate-code:app/price.py+web/price.py
 
 shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`dead-member > fires where it should, with a stable message 1`] = `
+"warning[dead-member]: 2 members of Store are never called: compact, dump
+  --> src/cache/store.ts:12:3
+   = help: delete them
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:src/cache/store.ts#Store
+
+warning[dead-member]: Backlog.peek is called only by tests
+  --> src/queue/backlog.ts:8:3
+   = note: peek is used only by tests: backlog.test.ts
+   = help: a test does not keep code alive: test the public path that should call it, or delete it with its tests
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:src/queue/backlog.ts#Backlog
+
+shallowlint: 0 errors, 2 warnings
 "
 `;

@@ -1,0 +1,74 @@
+# `dead-member`
+
+A method or accessor of a live class that no code calls but tests.
+
+A warning per class, at its first dead member, listing all of them: `2 members of Store are never called: compact,
+dump`, or `Backlog.peek is called only by tests`. `dead-export` reports whole top-level items that nothing reaches;
+this rule looks inside the classes that stay alive.
+
+## What counts
+
+- **Languages**: TypeScript and JavaScript, Kotlin and Go. Their compilers resolve a call on a value to the member it
+  goes to. Swift, Rust and Python calls on a value are matched by name in the model, so a member the frontend could not
+  place would read as dead: their members are not read.
+- **Members**: methods and getters and setters of a class (a Kotlin `class` or `object`, a Go struct or other named
+  type). Fields are not: `field-leak` and `shallow-module` look at them. A Kotlin property, computed or not, is not
+  reported unless it is `private`: a JSON mapper reads every public property of what it writes.
+- **The class is alive**: the rule reports members only of a class `dead-export` keeps. A dead class is one
+  `dead-export` finding, not one per member.
+- **Calls**: any reference to the member from code other than tests: a call, a read of a getter, a method passed by
+  name (`items.map(this.format)`), a callable reference (`::format`). A member only tests call is reported as called
+  only by tests: the test goes with the code it tests.
+- **Platform variants**: the same member of the same class in another source set or build variant (`src/debug` and
+  `src/release`) keeps it alive.
+
+## What is left alone
+
+A member is not reported when something other than a direct call may reach it:
+
+- **It overrides or implements** a member of a type its class extends, implements or conforms to — inside the
+  repository or outside it (`render` of a React component, a Kotlin `override`, a Go method an interface in the
+  repository has, named or written in place).
+- **TypeScript checks types by shape**: a class whose instance goes where another type is expected — an argument, an
+  initializer, a returned value, a property or an array element, an assigned value — meets that type without naming
+  it, and the members the type has are called through it. A constructor handed where `Type<T>` is expected meets what
+  it builds; one handed where it builds an untyped value (a dependency container's `useExisting`) may have any member
+  called.
+- **It is abstract**, or **carries an annotation or a decorator**: a framework finds it by itself.
+- **A language or a framework calls it by its name**: Kotlin operators and conventions (`invoke`, `getValue`,
+  `iterator`, `compareTo`, `close`, `toString`), JavaScript `toJSON`, `valueOf` and `then`, React's static
+  `getDerivedStateFromError` and `getDerivedStateFromProps`, Nest lifecycle hooks (`onModuleInit`, …), Go `String`,
+  `Error`, `Format`, `Unwrap`, `Is`, `As`, Expo module `component*` functions.
+- **A name the frontend could not resolve may be it**: a Kotlin call on a value whose type comes from a library off the
+  classpath, or a TypeScript read off a value of type `any` (`error.toError` in a `catch`). Any member of that name in
+  the same language is left alone.
+- **It is public in a library**: the library's users call it. Libraries are the ones `rules.dead-export.mode` finds.
+
+## Why
+
+A class that stays alive keeps every method in it compiling, read and migrated, though nothing calls some of them. A
+method only its tests call is the same, with the tests as extra weight: it suggests a way of using the class that the
+code has moved away from.
+
+## The message
+
+```text
+warning[dead-member]: 2 members of Store are never called: compact, dump
+  --> src/cache/store.ts:12:3
+   = help: delete them
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:src/cache/store.ts#Store
+```
+
+A member only tests call adds a note naming the tests: `peek is used only by tests: backlog.test.ts`. The key is the
+class; the metric is the number of dead members.
+
+## How to fix
+
+- Delete it, and the tests that test only it.
+- Called only by tests: test the public path that should call it, or delete it with its tests.
+- When a framework calls it by its name, mark it with the framework's annotation, or implement the interface the
+  framework calls it through, so the code says why it is there.
+
+The rule shares `rules.dead-export` (`mode`, `entry`, `annotations`, `baseTypes`): they decide which classes are alive
+and which projects are libraries.

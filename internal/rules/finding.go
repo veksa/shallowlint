@@ -1,5 +1,5 @@
 // Package rules runs the rules over a model: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state,
-// layers, dead-export and duplicate-code.
+// layers, dead-export, dead-member and duplicate-code.
 package rules
 
 import (
@@ -20,6 +20,7 @@ const (
 	Layers             RuleID = "layers"
 	DeadExport         RuleID = "dead-export"
 	DuplicateCode      RuleID = "duplicate-code"
+	DeadMember         RuleID = "dead-member"
 )
 
 // Note is a line under a finding: a `note` or a `help`.
@@ -50,6 +51,17 @@ type context struct {
 	config config.Config
 	// cyclic: two modules sit in one import cycle, so the cycle finding already covers them.
 	cyclic func(a, b string) bool
+	// liveness is what dead-export and dead-member find alive, worked out once.
+	liveness *liveness
+}
+
+// live works out once what the entry points reach.
+func (c *context) live() *liveness {
+	if c.liveness == nil {
+		c.liveness = newLiveness(c)
+		c.liveness.run()
+	}
+	return c.liveness
 }
 
 // Show is a module id for people: the root module is `.`.

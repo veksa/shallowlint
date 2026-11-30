@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -18,9 +19,7 @@ import (
 // platform variant keeps the same name in the others alive. A test never keeps code alive. An item is reported as
 // never used, used only by tests, or used only by other dead code; a file whose every item is dead is one finding.
 func deadExport(c *context) []Finding {
-	d := newLiveness(c)
-	d.run()
-	return d.findings()
+	return c.live().findings()
 }
 
 // Framework annotations that make the framework build or call an item by itself, by their last name segment.
@@ -122,6 +121,8 @@ type liveness struct {
 	tops         []*model.Item
 	entryFiles   map[string]bool
 	surface      map[string]bool
+	// libs are the project configs read as libraries.
+	libs map[string]bool
 }
 
 func newLiveness(c *context) *liveness {
@@ -249,6 +250,16 @@ func (d *liveness) run() {
 		baseTypes[lastSegment(name)] = true
 	}
 	libraries := d.libraries(entries)
+	// A project that hands out a surface is a library for its members: its users call the public members of what it
+	// exports.
+	d.libs = maps.Clone(libraries)
+	for module, files := range d.moduleFiles {
+		for _, file := range files {
+			if d.surface[file] {
+				d.libs[d.projectOf[module]] = true
+			}
+		}
+	}
 
 	// A Swift file with code at its top level is a program's start: main.swift, or a script compiled alone.
 	for module, references := range d.moduleLevel {
