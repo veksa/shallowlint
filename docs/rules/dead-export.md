@@ -40,7 +40,9 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
 - **A module's code runs when the module loads.** In TypeScript, JavaScript and Python, a live module loads what it
   imports (value imports only, not type imports), and the module-level code of a loaded module uses what it refers to.
 - **Re-exports from a package's surface are alive**: `export * from './greet'` in the published entry of a library
-  keeps all of `greet` alive, types included.
+  keeps all of `greet` alive, types included. A named one, `export {configure} from './config'`, keeps only the
+  names it lists: a test hook beside them (`resetConfigForTests`) is still reported. A name the rule cannot follow (a
+  renamed or default export handed on again) keeps the whole module.
 - **Implementations of a live interface are alive**: a class or struct that implements, extends or conforms to a live
   type, in the same language. A Go type implements every repository interface whose methods it has.
 - **Platform variants keep each other alive**: the same name in `src/debug` and `src/release`, `src/main` and

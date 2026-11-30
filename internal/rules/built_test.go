@@ -149,3 +149,15 @@ func TestPublicMembersOfAnEntryClassAreAPI(t *testing.T) {
 		t.Errorf("got %v, want %v", keys, want)
 	}
 }
+
+// TestANamedReexportKeepsOnlyTheNamesItLists: a library's index that re-exports two names of a module keeps those
+// two, so a test hook beside them is reported; `export *` keeps all.
+func TestANamedReexportKeepsOnlyTheNamesItLists(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/named-reexport") {
+		keys = append(keys, finding.Key)
+	}
+	if want := []string{"dead-export:src/config.ts#resetConfigForTests"}; !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}

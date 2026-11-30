@@ -76,6 +76,31 @@ func TestImportKinds(t *testing.T) {
 	equal(t, "names", facts.Imports[1].Names, []string{"b"})
 }
 
+// A re-export says which of its module's exports it hands on, by the names that module exports them as.
+func TestReexportedNames(t *testing.T) {
+	facts := ReadFacts("a.ts", lines(
+		"export * from './all';",
+		"export { a, b as c } from './named';",
+		"export * as space from './space';",
+		"import { d as e } from './imported';",
+		"import f from './default';",
+		"export { e, f };",
+	))
+	var got []string
+	for _, fact := range facts.Imports {
+		if fact.Reexport {
+			got = append(got, fmt.Sprintf("%s %v %v", fact.Specifier, fact.ReexportsAll, fact.Reexports))
+		}
+	}
+	equal(t, "re-exports", got, []string{
+		"./all true []",
+		"./named false [a b]",
+		"./space true []",
+		"./imported false [d]",
+		"./default false [default]",
+	})
+}
+
 func TestItemsMembersAndParameterProperties(t *testing.T) {
 	facts := ReadFacts("a.ts", lines(
 		"@Injectable()",

@@ -18,6 +18,10 @@ type ImportFact struct {
 	Kind      string `json:"kind"`
 	// Reexport marks `export … from`.
 	Reexport bool `json:"reexport"`
+	// Reexports are the names, as the source module exports them, a re-export hands on (`a` of `export {a as b}`);
+	// ReexportsAll marks `export *` and a re-exported namespace, which hand on all of them.
+	Reexports    []string `json:"reexports,omitempty"`
+	ReexportsAll bool     `json:"reexportsAll,omitempty"`
 	// Names are the local names of value bindings: used only as types, the import is erased.
 	Names []string `json:"names"`
 	// Bindings are all local names the import binds.

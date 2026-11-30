@@ -121,9 +121,12 @@ type Reference struct {
 type ImportEdge struct {
 	From string `json:"from"`
 	// To is a module id, or `package:<name>` for a package outside the repository.
-	To        string     `json:"to"`
-	Kind      string     `json:"kind"`
-	Reexport  bool       `json:"reexport"`
+	To       string `json:"to"`
+	Kind     string `json:"kind"`
+	Reexport bool   `json:"reexport"`
+	// Reexports are the names of To's exports a TypeScript re-export hands on, as To exports them; none with Reexport
+	// set is all of them (`export *`, a namespace, or a language that does not say).
+	Reexports []string   `json:"reexports,omitempty"`
 	Specifier string     `json:"specifier"`
 	File      string     `json:"file"`
 	Line      int        `json:"line"`

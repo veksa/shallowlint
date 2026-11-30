@@ -2,6 +2,7 @@ package syntax
 
 import (
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"unicode/utf8"
@@ -224,6 +225,8 @@ type importedBinding struct {
 	position  int
 	specifier string
 	isType    bool
+	// source is the name the module exports it by (`default` for a default import), or "" for a namespace import.
+	source string
 }
 
 // reexportEntry is one name the module re-exports: from `export … from`, or an imported name exported again, which
@@ -233,6 +236,8 @@ type reexportEntry struct {
 	position  int
 	specifier string
 	isType    bool
+	// name is the name the source module exports it by, or "" for all of its exports (`export *`, a namespace).
+	name string
 }
 
 // moduleRecord reads the static imports and re-exports of the top-level statements, and the local names the module
@@ -251,7 +256,7 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 		bindings := []string{}
 		entries := 0
 		types := 0
-		add := func(name *ast.Node, isType bool) {
+		add := func(name *ast.Node, source string, isType bool) {
 			entries++
 			bindings = append(bindings, name.Text())
 			if isType {
@@ -262,6 +267,7 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 			if _, seen := imported[name.Text()]; !seen {
 				imported[name.Text()] = importedBinding{
 					start: start(statement), position: start(specifier), specifier: specifier.Text(), isType: isType,
+					source: source,
 				}
 			}
 		}
@@ -269,15 +275,20 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 			clause := declaration.ImportClause.AsImportClause()
 			clauseType := clause.IsTypeOnly()
 			if clause.Name() != nil {
-				add(clause.Name(), clauseType)
+				add(clause.Name(), "default", clauseType)
 			}
 			if bindingsNode := clause.NamedBindings; bindingsNode != nil {
 				switch bindingsNode.Kind {
 				case ast.KindNamespaceImport:
-					add(bindingsNode.Name(), clauseType)
+					add(bindingsNode.Name(), "", clauseType)
 				case ast.KindNamedImports:
 					for _, element := range bindingsNode.Elements() {
-						add(element.Name(), clauseType || element.AsImportSpecifier().IsTypeOnly)
+						specifier := element.AsImportSpecifier()
+						source := element.Name()
+						if specifier.PropertyName != nil {
+							source = specifier.PropertyName
+						}
+						add(element.Name(), source.Text(), clauseType || specifier.IsTypeOnly)
 					}
 				}
 			}
@@ -323,6 +334,10 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 				}
 				for _, element := range clause.Elements() {
 					entry.isType = declaration.IsTypeOnly || element.AsExportSpecifier().IsTypeOnly
+					entry.name = element.Name().Text()
+					if property := element.AsExportSpecifier().PropertyName; property != nil {
+						entry.name = property.Text()
+					}
 					reexports = append(reexports, entry)
 				}
 				continue
@@ -342,6 +357,7 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 					reexports = append(reexports, reexportEntry{
 						start: binding.start, position: binding.position, specifier: binding.specifier,
 						isType: binding.isType || declaration.IsTypeOnly || element.AsExportSpecifier().IsTypeOnly,
+						name:   binding.source,
 					})
 					continue
 				}
@@ -392,6 +408,14 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 		}
 		if !entry.isType {
 			allTypes[entry.position] = false
+		}
+		// One name for all of them is all of them.
+		switch {
+		case facts[index].ReexportsAll:
+		case entry.name == "":
+			facts[index].ReexportsAll, facts[index].Reexports = true, nil
+		case !slices.Contains(facts[index].Reexports, entry.name):
+			facts[index].Reexports = append(facts[index].Reexports, entry.name)
 		}
 		if allTypes[entry.position] {
 			facts[index].Kind = ImportType

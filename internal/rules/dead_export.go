@@ -448,7 +448,7 @@ func (d *liveness) drain() {
 				}
 				// What an entry or a published package re-exports, types too, is part of what it hands out.
 				if edge.Reexport && surface {
-					d.markSurface(edge.To, map[string]bool{})
+					d.markSurface(edge.To, edge.Reexports, map[string]bool{})
 				}
 				if edge.Kind != "type" {
 					d.load(edge.To)
@@ -467,22 +467,52 @@ func (d *liveness) isSurface(module string) bool {
 	return false
 }
 
-// markSurface keeps alive every export of a module an entry re-exports, and of what it re-exports in turn.
-func (d *liveness) markSurface(module string, seen map[string]bool) {
-	if seen[module] {
+// markSurface keeps alive the exports of a module an entry re-exports, and of what it re-exports in turn: the names a
+// re-export hands on (`export {a} from`), or all of them (`export *`). A name found nowhere keeps the whole module: a
+// renamed or default export the model cannot follow.
+func (d *liveness) markSurface(module string, names []string, seen map[string]bool) {
+	if len(names) == 0 {
+		d.markExports(module, "", seen)
 		return
 	}
-	seen[module] = true
+	for _, name := range names {
+		if !d.markExports(module, name, seen) {
+			d.markExports(module, "", seen)
+		}
+	}
+}
+
+// markExports keeps alive a module's export of a name, or all of them for "", and tells whether it found any.
+func (d *liveness) markExports(module, name string, seen map[string]bool) bool {
+	key := module + "#" + name
+	if found, ok := seen[key]; ok {
+		return found
+	}
+	seen[key] = false
+	found := false
 	for _, item := range d.byModule[module] {
-		if item.Exported {
+		if item.Exported && (name == "" || item.Name == name) {
 			d.mark(item)
+			found = true
 		}
 	}
 	for _, edge := range d.importsFrom[module] {
-		if edge.Reexport && !strings.HasPrefix(edge.To, "package:") {
-			d.markSurface(edge.To, seen)
+		if !edge.Reexport || strings.HasPrefix(edge.To, "package:") {
+			continue
+		}
+		switch {
+		case name == "":
+			d.markSurface(edge.To, edge.Reexports, seen)
+		case len(edge.Reexports) == 0:
+			// `export *` hands the name on when its module has it.
+			found = d.markExports(edge.To, name, seen) || found
+		case slices.Contains(edge.Reexports, name):
+			d.markSurface(edge.To, []string{name}, seen)
+			found = true
 		}
 	}
+	seen[key] = found || name == ""
+	return seen[key]
 }
 
 // deadItem is a dead candidate and why it is dead.

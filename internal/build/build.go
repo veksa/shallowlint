@@ -124,7 +124,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 3
+const stateSchema = 4
 
 // State is what a build hands the next one.
 type State struct {
@@ -681,6 +681,10 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					if existing, ok := imports[id]; ok {
 						// `import {a} from './a'; export {a}` is one edge that re-exports what it imports.
 						if fact.Reexport {
+							// An edge that hands on all of its module's exports stays so.
+							if !existing.Reexport || existing.Reexports != nil {
+								existing.Reexports = reexported(existing.Reexports, fact)
+							}
 							existing.Reexport = true
 							if kind == syntax.ImportValue {
 								existing.Kind = kind
@@ -695,6 +699,9 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					imports[id] = &model.ImportEdge{
 						From: module, To: to, Kind: kind, Reexport: fact.Reexport, Specifier: fact.Specifier,
 						File: file, Line: line, Platforms: []model.Platform{mp},
+					}
+					if fact.Reexport {
+						imports[id].Reexports = reexported(nil, fact)
 					}
 					importOrder = append(importOrder, id)
 				}
@@ -823,4 +830,17 @@ func (s *State) file(file string) (FileRecord, bool) {
 	}
 	record, ok := s.Files[file]
 	return record, ok
+}
+
+// reexported adds the names a re-export fact hands on to an edge's: all of them is no names.
+func reexported(names []string, fact syntax.ImportFact) []string {
+	if fact.ReexportsAll || len(fact.Reexports) == 0 {
+		return nil
+	}
+	for _, name := range fact.Reexports {
+		if !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
 }
