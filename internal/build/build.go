@@ -433,8 +433,13 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 	}
 
 	itemNames := map[string]bool{}
+	// memberNames: the names a read off `any` may be a member of.
+	memberNames := map[string]bool{}
 	for _, item := range items {
 		itemNames[item.Name] = true
+		if item.Parent != nil {
+			memberNames[item.Name] = true
+		}
 	}
 	references := map[string]*referenceDraft{}
 	var referenceOrder []string
@@ -517,7 +522,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					for i, fact := range facts.Imports {
 						importList[i] = semantic.Import{Specifier: fact.Specifier, Position: fact.Position}
 					}
-					implemented, untyped := semanticProject.Implemented(file)
+					implemented, untyped := semanticProject.Implemented(file, memberNames)
 					setPass(file, platformID, Pass{
 						Targets:      targets,
 						Imports:      semanticProject.ResolveImports(file, importList),

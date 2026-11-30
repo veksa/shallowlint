@@ -14,8 +14,8 @@ import (
 // interface has are then called through it.
 //
 // It also gives the names the file reads off a value of type `any` — `error.toError` in a `catch` — which may be any
-// member's.
-func (p *Project) Implemented(file string) (keys []DeclKey, untyped []string) {
+// member's; only names in `names`, the names of the repository's members, are looked at.
+func (p *Project) Implemented(file string, names map[string]bool) (keys []DeclKey, untyped []string) {
 	defer func() {
 		if recover() != nil {
 			keys, untyped = nil, nil
@@ -38,14 +38,16 @@ func (p *Project) Implemented(file string) (keys []DeclKey, untyped []string) {
 		if ast.IsClassLike(node) {
 			p.inherited(node, add)
 		}
-		if handed(node) {
+		if handed(node) && mayBeInstance(node) {
 			p.matched(node, add)
 		}
 		if ast.IsPropertyAccessExpression(node) {
 			access := node.AsPropertyAccessExpression()
-			if receiver := p.checker.GetTypeAtLocation(access.Expression); receiver != nil &&
-				receiver.Flags()&checker.TypeFlagsAny != 0 {
-				if name := access.Name().Text(); !named[name] {
+			// The checker's types cost: a name no member has, or one already found, needs none.
+			if name := access.Name().Text(); names[name] && !named[name] &&
+				access.Expression.Kind != ast.KindThisKeyword && access.Expression.Kind != ast.KindSuperKeyword {
+				if receiver := p.checker.GetTypeAtLocation(access.Expression); receiver != nil &&
+					receiver.Flags()&checker.TypeFlagsAny != 0 {
 					named[name] = true
 					untyped = append(untyped, name)
 				}
@@ -111,17 +113,28 @@ func handed(node *ast.Node) bool {
 	return false
 }
 
+// mayBeInstance: an expression whose value may be a class's instance or constructor, by its syntax alone — not a
+// literal, a function, a unary operator's result or JSX.
+func mayBeInstance(node *ast.Node) bool {
+	switch node.Kind {
+	case ast.KindStringLiteral, ast.KindNumericLiteral, ast.KindBigIntLiteral, ast.KindNoSubstitutionTemplateLiteral,
+		ast.KindTemplateExpression, ast.KindTrueKeyword, ast.KindFalseKeyword, ast.KindNullKeyword,
+		ast.KindRegularExpressionLiteral, ast.KindObjectLiteralExpression, ast.KindArrayLiteralExpression,
+		ast.KindArrowFunction, ast.KindFunctionExpression, ast.KindPrefixUnaryExpression,
+		ast.KindPostfixUnaryExpression, ast.KindTypeOfExpression, ast.KindVoidExpression, ast.KindDeleteExpression,
+		ast.KindJsxElement, ast.KindJsxSelfClosingElement, ast.KindJsxFragment, ast.KindTaggedTemplateExpression:
+		return false
+	}
+	return true
+}
+
 // matched marks the members of the class an expression's value is an instance or the constructor of, that the type
 // the place expects also has: the expected type itself for an instance, what its construct signatures build for a
 // constructor (`metrics: BillingMetricsService` where `Type<BillingMetrics>` is expected), and every member of a
 // class whose constructor goes where what it builds is untyped.
 func (p *Project) matched(expression *ast.Node, add func(*ast.Symbol)) {
-	// `cache: Store | null` takes a `RedisStore | null`: the class meets the interface either way.
-	expected := p.checker.GetContextualType(expression, checker.ContextFlagsNone)
-	if expected == nil {
-		return
-	}
-	expected = p.checker.GetNonNullableType(expected)
+	// `cache: Store | null` takes a `RedisStore | null`: the class meets the interface either way. The value's own
+	// type first: most values are no class of the repository and need no expected type.
 	actual := p.checker.GetTypeAtLocation(expression)
 	if actual == nil {
 		return
@@ -131,6 +144,11 @@ func (p *Project) matched(expression *ast.Node, add func(*ast.Symbol)) {
 	if class == nil || class.Flags&ast.SymbolFlagsClass == 0 || p.keyOf(class) == "" {
 		return
 	}
+	expected := p.checker.GetContextualType(expression, checker.ContextFlagsNone)
+	if expected == nil {
+		return
+	}
+	expected = p.checker.GetNonNullableType(expected)
 	instance := actual
 	targets := []*checker.Type{expected}
 	if actual == p.checker.GetTypeOfSymbol(class) {
