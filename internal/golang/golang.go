@@ -332,6 +332,13 @@ func (l *loader) addImplemented(items []model.Item) {
 	if len(interfaces) == 0 {
 		return
 	}
+	// A type can implement only an interface whose first method it has: index them by it, so a type is checked
+	// against a few interfaces, not all.
+	byFirst := map[string][]int{}
+	for index, candidate := range interfaces {
+		first := candidate.t.Method(0).Name()
+		byFirst[first] = append(byFirst[first], index)
+	}
 	for i := range items {
 		item := &items[i]
 		obj := l.named[item.Key]
@@ -343,7 +350,14 @@ func (l *loader) addImplemented(items []model.Item) {
 			continue
 		}
 		pointer := types.NewPointer(named)
-		for _, candidate := range interfaces {
+		var indexes []int
+		methods := types.NewMethodSet(pointer)
+		for selection := range methods.Methods() {
+			indexes = append(indexes, byFirst[selection.Obj().Name()]...)
+		}
+		slices.Sort(indexes)
+		for _, index := range indexes {
+			candidate := interfaces[index]
 			if (types.Implements(named, candidate.t) || types.Implements(pointer, candidate.t)) &&
 				!slices.Contains(item.Supertypes, candidate.name) {
 				item.Supertypes = append(item.Supertypes, candidate.name)

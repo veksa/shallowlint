@@ -50,14 +50,16 @@ func duplicateCode(c *context) []Finding {
 		return cmp.Or(b[0].Tokens-a[0].Tokens, textorder.Compare(a[0].File, b[0].File), a[0].Line-b[0].Line)
 	})
 	// Copies between the same files are one finding: a file copied whole is one thing to fix.
-	var reported []model.Body
+	reported := map[string][]model.Body{}
 	groups := map[string][][]model.Body{}
 	var order []string
 	for _, bodies := range sets {
 		if !slices.ContainsFunc(bodies, func(body model.Body) bool { return !covered(body, reported) }) {
 			continue
 		}
-		reported = append(reported, bodies...)
+		for _, body := range bodies {
+			reported[body.File] = append(reported[body.File], body)
+		}
 		key := strings.Join(filesOf(bodies), "+")
 		if groups[key] == nil {
 			order = append(order, key)
@@ -82,10 +84,10 @@ func filesOf(bodies []model.Body) []string {
 	return files
 }
 
-// covered: a reported body holds this one.
-func covered(body model.Body, reported []model.Body) bool {
-	return slices.ContainsFunc(reported, func(outer model.Body) bool {
-		return outer.File == body.File && outer.Line <= body.Line && body.EndLine <= outer.EndLine
+// covered: a body reported in the same file holds this one.
+func covered(body model.Body, reported map[string][]model.Body) bool {
+	return slices.ContainsFunc(reported[body.File], func(outer model.Body) bool {
+		return outer.Line <= body.Line && body.EndLine <= outer.EndLine
 	})
 }
 

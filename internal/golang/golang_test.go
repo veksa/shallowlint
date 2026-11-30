@@ -138,3 +138,34 @@ func TestToolchainIsFoundWithoutRunningGo(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// A type gets every repository interface it implements by its own or a promoted method, through a pointer too, and
+// none it implements only in part.
+func TestATypeGetsTheInterfacesItsMethodSetImplements(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"go.mod": "module example.com/app\n\ngo 1.22\n",
+		"app.go": "package app\n\n" +
+			"type Reader interface{ Read() string }\n" +
+			"type Closer interface{ Close() error }\n" +
+			"type ReadCloser interface {\n\tReader\n\tCloser\n}\n" +
+			"type Sizer interface{ Read() string; Size() int }\n" +
+			"type base struct{}\n\nfunc (base) Read() string { return \"\" }\n\n" +
+			"type File struct{ base }\n\nfunc (*File) Close() error { return nil }\n\n" +
+			"type Plain struct{}\n\nfunc (Plain) Read() string { return \"\" }\n",
+	})
+	result, err := Read(Input{Root: root, Projects: []Project{{Dir: "", Files: []string{"app.go"}}}, Toolchain: FindToolchain()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string][]string{}
+	for _, item := range result.Items {
+		if item.Name == "File" || item.Name == "Plain" {
+			got[item.Name] = item.Supertypes
+		}
+	}
+	want := map[string][]string{"File": {"base", "Reader", "Closer", "ReadCloser"}, "Plain": {"Reader"}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("supertypes %v, want %v", got, want)
+	}
+}
