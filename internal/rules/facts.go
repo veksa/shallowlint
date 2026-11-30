@@ -129,6 +129,7 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 			}
 		}
 	}
+	f.claimEvalSuites()
 	for _, reference := range m.ReferenceList() {
 		// A TypeScript helper only tests import is test code too. Other languages reach their package's code with no
 		// import (Kotlin, Swift), so an import graph cannot tell their helpers.
@@ -140,6 +141,30 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 		f.into[reference.Target] = append(f.into[reference.Target], reference)
 	}
 	return f
+}
+
+// evalSuite is an eval suite's name: run by an eval runner, which may be a test runner or the code's own program.
+var evalSuite = regexp.MustCompile(`\.eval\.[cm]?[jt]sx?$`)
+
+// claimEvalSuites: an eval suite (`*.eval.ts`) that code other than tests imports is that code's: a runner a script
+// starts loads its suites, and what they use is alive. One that only tests import, or none, is run by an eval runner
+// the way tests are.
+func (f *facts) claimEvalSuites() {
+	for changed := true; changed; {
+		changed = false
+		for i := range f.imports {
+			edge := &f.imports[i]
+			if edge.From == edge.To || f.isTest(edge.File) {
+				continue
+			}
+			for _, file := range f.files[edge.To] {
+				if evalSuite.MatchString(file) && f.isTest(file) {
+					f.tests[file] = false
+					changed = true
+				}
+			}
+		}
+	}
 }
 
 // topOf is the top-level item an item belongs to: itself for a top-level one.

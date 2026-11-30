@@ -57,6 +57,9 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
 - **An entry glob wins over a test name**: a file an `entry` glob names (`src/quality/**/suites/*.eval.ts`) is an
   entry and not a test, even with a test's name, so what it uses is alive. Only a glob whose last segment names files
   does this; a glob of a folder (`src/quality/**`, `src/quality/`) makes its files entries and keeps its tests tests.
+- **An eval suite a program imports is not a test**: `*.eval.ts` is a test when an eval runner finds it by its name,
+  but one that code other than tests imports — a runner a package.json script starts — is that code's, and what it
+  uses is alive with no config.
 
 ## Entry points
 

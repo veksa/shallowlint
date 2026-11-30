@@ -128,3 +128,11 @@ func TestAnEntryGlobWinsOverATestName(t *testing.T) {
 		t.Errorf("finding %s: %s", finding.Key, finding.Message)
 	}
 }
+
+// TestAnEvalSuiteAProgramImportsIsNotATest: an eval suite a runner imports, the runner started by a package.json
+// script, is the runner's code: what the suite uses is alive.
+func TestAnEvalSuiteAProgramImportsIsNotATest(t *testing.T) {
+	for _, finding := range checkBuilt(t, "dead-export/eval-runner") {
+		t.Errorf("finding %s: %s", finding.Key, finding.Message)
+	}
+}
