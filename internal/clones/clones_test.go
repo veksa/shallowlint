@@ -62,6 +62,7 @@ const ruleFn: Rules = props => {
 `, "@A:02-02 load:03-06"},
 		{"go", "func (s *Store) Load(id string) (Item, error) {\n\tfor _, x := range s.items {\n\t\tif x.ID == id {\n\t\t\treturn x, nil\n\t\t}\n\t}\n\treturn Item{}, nil\n}\n", "Load:01-08"},
 		{"rust", "impl Store {\n    pub fn load(&self, id: &str) -> Option<&Item> {\n        let s = r#\"{\"#;\n        match parse(s) { Ok(v) => { keep(v) } Err(e) => { drop(e) } }\n        self.items.iter().find(|x| x.id == id)\n    }\n}\n", "load:02-06"},
+		{"rust", "fn keep() {\n    a();\n}\n#[cfg(test)]\nmod tests {\n    fn helper() {\n        b();\n    }\n    #[test]\n    fn keeps() {\n        keep();\n    }\n}\n#[cfg(not(test))]\nfn real() {\n    c();\n}\n#[tokio::test]\nasync fn waits() {\n    d();\n}\n", "keep:01-03 real:15-17"},
 		{"python", "class Store:\n    def load(self, id):\n        if id:\n            return self.items[id]\n        return None\n\n    async def save(self, item):\n        self.items[item.id] = item\nx = 1\n", "load:02-05 save:07-08"},
 	}
 	for _, c := range cases {

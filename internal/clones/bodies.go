@@ -34,9 +34,10 @@ func bodiesOf(tokens []token, language string) []span {
 		return pythonBodies(tokens)
 	}
 	closing := match(tokens)
+	tests := testBlocks(tokens, closing, language)
 	var spans []span
 	for i, t := range tokens {
-		if t.kind != punct || t.value != "{" || closing[i] < 0 {
+		if t.kind != punct || t.value != "{" || closing[i] < 0 || inBlocks(tests, i) {
 			continue
 		}
 		start, ok := header(tokens, i, language)
@@ -52,6 +53,59 @@ func bodiesOf(tokens []token, language string) []span {
 		spans = append(spans, body)
 	}
 	return spans
+}
+
+// testBlocks are the braces of Rust's test code inside a file that is not a test: an item under an attribute that
+// names `test` (`#[cfg(test)] mod tests`, `#[test] fn`, `#[tokio::test]`), not `#[cfg(not(test))]`. Each is the pair
+// of indexes of its opening and closing brace.
+func testBlocks(tokens []token, closing []int, language string) [][2]int {
+	if language != "rust" {
+		return nil
+	}
+	var blocks [][2]int
+	for i := 0; i+1 < len(tokens); i++ {
+		if tokens[i].value != "#" || tokens[i+1].value != "[" {
+			continue
+		}
+		test, negated, end := false, false, i+2
+		for depth := 1; end < len(tokens) && depth > 0; end++ {
+			switch tokens[end].value {
+			case "[":
+				depth++
+			case "]":
+				depth--
+			case "test":
+				test = true
+			case "not":
+				negated = true
+			}
+		}
+		if !test || negated {
+			continue
+		}
+		// The item's body: the first brace after the attribute, unless the item ends with `;` first.
+		for j := end; j < len(tokens); j++ {
+			if tokens[j].value == ";" {
+				break
+			}
+			if tokens[j].value == "{" {
+				if closing[j] > 0 {
+					blocks = append(blocks, [2]int{j, closing[j]})
+				}
+				break
+			}
+		}
+	}
+	return blocks
+}
+
+func inBlocks(blocks [][2]int, index int) bool {
+	for _, block := range blocks {
+		if block[0] <= index && index <= block[1] {
+			return true
+		}
+	}
+	return false
 }
 
 // declaredAt is the name of the top-level declaration the token at index is in: the first name past its keywords on

@@ -40,7 +40,8 @@ path, its tests and generated files left out. What a function body is:
 - **Kotlin**: the braces of a `fun` and of `init`. Lambdas are not bodies: they are a part of the function they are in.
 - **Swift**: the braces of a `func`, an `init` and a `deinit`. Closures and computed properties are not bodies.
 - **Go**: the braces of a `func`, a method or a function literal.
-- **Rust**: the braces of an `fn`. Closures are not bodies.
+- **Rust**: the braces of an `fn`. Closures are not bodies, and neither is test code in a file that is not a test: an
+  item under an attribute that names `test` (`#[cfg(test)] mod tests`, `#[test]`, `#[tokio::test]`).
 - **Python**: the indented block of a `def` or an `async def`.
 
 A function with no name of its own is shown by the declaration it is in: `a function in replyEpic`.
