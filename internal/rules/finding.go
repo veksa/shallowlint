@@ -1,5 +1,5 @@
 // Package rules runs the rules over a model: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state,
-// layers, dead-export, dead-member, duplicate-code and cloned-module.
+// layers, dead-export, dead-member, duplicate-code, cloned-module and twin-constant.
 package rules
 
 import (
@@ -22,6 +22,7 @@ const (
 	DuplicateCode      RuleID = "duplicate-code"
 	DeadMember         RuleID = "dead-member"
 	ClonedModule       RuleID = "cloned-module"
+	TwinConstant       RuleID = "twin-constant"
 )
 
 // Note is a line under a finding: a `note` or a `help`.

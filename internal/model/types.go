@@ -175,6 +175,9 @@ type Model struct {
 	// Twins are the same-named functions of two modules that share several names, with how alike their bodies are,
 	// read by the clone scan; nil when not read.
 	Twins []Twin `json:"twins,omitempty"`
+	// Strings are the string literals whose value a constant declares and another file writes too, read by the clone
+	// scan; nil when not read.
+	Strings []StringUse `json:"strings,omitempty"`
 	// PackageRoots are the repository's package.json folders and the ones each depends on; nil when not read.
 	PackageRoots []PackageRoot `json:"packageRoots,omitempty"`
 }
@@ -222,6 +225,19 @@ type TwinSide struct {
 	File   string `json:"file"`
 	Line   int    `json:"line"`
 	Tokens int    `json:"tokens"`
+}
+
+// StringUse is a string literal that names something — an event, a key, a file — as a constant's value or written
+// inline.
+type StringUse struct {
+	// Value is the text between the quotes, as written.
+	Value  string `json:"value"`
+	Module string `json:"module"`
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"`
+	// Constant is the name of the constant the literal is the value of; "" for a literal written inline.
+	Constant string `json:"constant,omitempty"`
 }
 
 // Entries are the ways into the code that no reference in it shows: files a tool or the platform starts, class names

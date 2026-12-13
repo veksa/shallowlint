@@ -2,7 +2,8 @@
 // model's source files itself, with one small lexer for the six languages: a body is cut into tokens, its names are
 // renamed in order of first use, its literals made one token each, and the result hashed. Names after a dot stay as
 // written: two bodies that call the same members on differently named things are copies; two that only share a shape
-// are not. Same-named functions of modules that share several names are compared token by token.
+// are not. Same-named functions of modules that share several names are compared token by token, and the string
+// literals that name something are listed where a constant declares their value and another file writes it too.
 package clones
 
 import (
@@ -53,21 +54,46 @@ func Scan(root string, m *model.Model, unread ...string) {
 	found := read(root, files)
 	var bodies []model.Body
 	var functions []function
+	var uses []model.StringUse
 	for i, result := range found {
 		bodies = append(bodies, result.bodies...)
 		for _, f := range result.functions {
 			f.unit = units[files[i]]
 			functions = append(functions, f)
 		}
+		for _, use := range result.strings {
+			uses = append(uses, model.StringUse{Value: use.value, Module: units[files[i]], File: files[i],
+				Line: use.line, Column: use.column, Constant: use.name})
+		}
 	}
 	m.Bodies = shared(bodies)
 	m.Twins = twins(functions)
+	m.Strings = twinStrings(uses)
+}
+
+// twinStrings keeps the literals of the values a constant declares that more than one file writes, in file order.
+func twinStrings(uses []model.StringUse) []model.StringUse {
+	declared := map[string]bool{}
+	files := map[string]map[string]bool{}
+	for _, use := range uses {
+		if use.Constant != "" {
+			declared[use.Value] = true
+		}
+		if files[use.Value] == nil {
+			files[use.Value] = map[string]bool{}
+		}
+		files[use.Value][use.File] = true
+	}
+	return slices.DeleteFunc(uses, func(use model.StringUse) bool {
+		return !declared[use.Value] || len(files[use.Value]) < 2
+	})
 }
 
 // scanned is what one file gives: its fingerprinted bodies and its named functions.
 type scanned struct {
 	bodies    []model.Body
 	functions []function
+	strings   []stringUse
 }
 
 // read cuts the files in parallel; each worker fills the slots of its files, so the order stays the files'.
@@ -123,7 +149,9 @@ func scanFile(root, file string) scanned {
 		return scanned{}
 	}
 	var result scanned
-	for _, span := range bodiesOf(lex(string(data), language), language) {
+	tokens := lex(string(data), language)
+	result.strings = stringUses(tokens, language)
+	for _, span := range bodiesOf(tokens, language) {
 		hash := ""
 		if len(span.tokens) >= Floor || len(span.tokens) >= twinFloor && span.name != "" {
 			hash = fingerprint(span.tokens)
@@ -139,6 +167,10 @@ func scanFile(root, file string) scanned {
 	}
 	return result
 }
+
+// Language is the language the scan reads a file as: "ts" for TypeScript and JavaScript, "kotlin", "swift", "go",
+// "rust", "python"; "" for a file it does not read.
+func Language(file string) string { return languageOf(file) }
 
 func languageOf(file string) string {
 	switch path.Ext(file) {

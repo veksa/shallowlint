@@ -22,6 +22,7 @@ var ruleDescriptions = map[rules.RuleID]string{
 	rules.DeadMember:         "A method of a live class that nothing but tests calls.",
 	rules.DuplicateCode:      "A function body is copied into other files.",
 	rules.ClonedModule:       "Modules are near copies of each other.",
+	rules.TwinConstant:       "A constant's value is written again in another module.",
 }
 
 const docs = "https://github.com/veksa/shallowlint/blob/main/docs/rules"

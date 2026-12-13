@@ -152,7 +152,7 @@ func matches(t *testing.T, expected map[string]string, name, got string) {
 }
 
 // scannedRules read the source files with the clone scan, not what a frontend makes of them.
-var scannedRules = []rules.RuleID{rules.DuplicateCode, rules.ClonedModule}
+var scannedRules = []rules.RuleID{rules.DuplicateCode, rules.ClonedModule, rules.TwinConstant}
 
 // TestFrontendScannedRules checks the rules of the clone scan on each language's case. The scan reads the files and
 // not what a frontend makes of them, so the case needs no golden model: each folder is a module of its files.
@@ -177,6 +177,31 @@ func TestFrontendScannedRules(t *testing.T) {
 func scannedOf(t *testing.T, language string, rule rules.RuleID, side string) []rules.Finding {
 	t.Helper()
 	root := filepath.Join("..", "..", "test", "fixtures", language, string(rule), side)
+	var findings []rules.Finding
+	for _, finding := range rules.Run(scannedModel(t, language, root), fixtureConfig(t, root)) {
+		if finding.Rule == rule {
+			findings = append(findings, finding)
+		}
+	}
+	return findings
+}
+
+// TestTwinConstantAcrossLanguagesCanBeTurnedOff: the Rust case's TypeScript client writes the Rust constant's value;
+// with crossLanguage off that is not reported.
+func TestTwinConstantAcrossLanguagesCanBeTurnedOff(t *testing.T) {
+	root := filepath.Join("..", "..", "test", "fixtures", "rust", "twin-constant", "fires")
+	cfg := fixtureConfig(t, root)
+	cfg.Rules.TwinConstant.CrossLanguage = false
+	for _, finding := range rules.Run(scannedModel(t, "rust", root), cfg) {
+		if finding.Rule == rules.TwinConstant {
+			t.Errorf("finding %s: %s", finding.Key, finding.Message)
+		}
+	}
+}
+
+// scannedModel is the model of a case of a scanned rule: each folder a module of its files, read by the clone scan.
+func scannedModel(t *testing.T, language, root string) *model.Model {
+	t.Helper()
 	m := model.Empty("0.0.0", "/demo", nil)
 	m.Projects = []model.ProjectSummary{{Config: language, Language: language}}
 	folders := map[string]int{}
@@ -200,11 +225,5 @@ func scannedOf(t *testing.T, language string, rule rules.RuleID, side string) []
 		t.Fatal(err)
 	}
 	clones.Scan(root, m)
-	var findings []rules.Finding
-	for _, finding := range rules.Run(m, fixtureConfig(t, root)) {
-		if finding.Rule == rule {
-			findings = append(findings, finding)
-		}
-	}
-	return findings
+	return m
 }

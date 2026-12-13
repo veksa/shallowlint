@@ -38,6 +38,14 @@ type Rules struct {
 	DeadExport    DeadExport    `json:"dead-export"`
 	DuplicateCode DuplicateCode `json:"duplicate-code"`
 	ClonedModule  ClonedModule  `json:"cloned-module"`
+	TwinConstant  TwinConstant  `json:"twin-constant"`
+}
+
+// TwinConstant tunes the twin-constant rule.
+type TwinConstant struct {
+	// CrossLanguage: a value a constant of one language declares and a module of another language writes again counts
+	// too, as between a server and a client of one repository.
+	CrossLanguage bool `json:"crossLanguage"`
 }
 
 // ClonedModule tunes the cloned-module rule.
@@ -124,6 +132,7 @@ func Default() Config {
 			DeadExport:    DeadExport{Mode: "auto", Entry: []string{}, Annotations: []string{}, BaseTypes: []string{}},
 			DuplicateCode: DuplicateCode{MinTokens: 60},
 			ClonedModule:  ClonedModule{MinFunctions: 4},
+			TwinConstant:  TwinConstant{CrossLanguage: true},
 		},
 	}
 }
@@ -317,6 +326,7 @@ func readTop(value jsjson.Value, config *Config) error {
 			})},
 			{"duplicate-code", section([]field{{"minTokens", positive(&rules.DuplicateCode.MinTokens)}})},
 			{"cloned-module", section([]field{{"minFunctions", positive(&rules.ClonedModule.MinFunctions)}})},
+			{"twin-constant", section([]field{{"crossLanguage", boolean(&rules.TwinConstant.CrossLanguage)}})},
 		})},
 	}); err != nil {
 		return err

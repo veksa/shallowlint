@@ -30,7 +30,8 @@ const agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
 	"  - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.\n" +
 	"  - `dead-member`: delete the methods nothing calls, with their tests; if a framework calls one by name, say so in the code.\n" +
 	"  - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.\n" +
-	"  - `cloned-module`: what do these modules have in common? Write it once and let each pass in what is its own.\n"
+	"  - `cloned-module`: what do these modules have in common? Write it once and let each pass in what is its own.\n" +
+	"  - `twin-constant`: which module owns this name? Import its constant everywhere; across languages, share one file or generate one side.\n"
 
 func ruleList() string {
 	names := make([]string, len(rules.RULES))
