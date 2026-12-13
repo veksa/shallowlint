@@ -151,27 +151,32 @@ func matches(t *testing.T, expected map[string]string, name, got string) {
 	}
 }
 
-// TestFrontendDuplicateCode checks duplicate-code on each language's case. The clone scan reads the files and not
-// what a frontend makes of them, so the case needs no golden model: each folder is a module of its files.
-func TestFrontendDuplicateCode(t *testing.T) {
+// scannedRules read the source files with the clone scan, not what a frontend makes of them.
+var scannedRules = []rules.RuleID{rules.DuplicateCode, rules.ClonedModule}
+
+// TestFrontendScannedRules checks the rules of the clone scan on each language's case. The scan reads the files and
+// not what a frontend makes of them, so the case needs no golden model: each folder is a module of its files.
+func TestFrontendScannedRules(t *testing.T) {
 	expected := snapshots(t)
-	for _, d := range frontend.All {
-		t.Run(d.Language, func(t *testing.T) {
-			findings := duplicateCodeOf(t, d.Language, "fires")
-			if len(findings) == 0 {
-				t.Fatal("no findings")
-			}
-			matches(t, expected, d.Language+" duplicate-code > fires where it should, with a stable message", formatted(findings))
-			if clean := duplicateCodeOf(t, d.Language, "clean"); len(clean) != 0 {
-				t.Errorf("clean fixture has findings: %+v", clean)
-			}
-		})
+	for _, rule := range scannedRules {
+		for _, d := range frontend.All {
+			t.Run(d.Language+" "+string(rule), func(t *testing.T) {
+				findings := scannedOf(t, d.Language, rule, "fires")
+				if len(findings) == 0 {
+					t.Fatal("no findings")
+				}
+				matches(t, expected, d.Language+" "+string(rule)+" > fires where it should, with a stable message", formatted(findings))
+				if clean := scannedOf(t, d.Language, rule, "clean"); len(clean) != 0 {
+					t.Errorf("clean fixture has findings: %+v", clean)
+				}
+			})
+		}
 	}
 }
 
-func duplicateCodeOf(t *testing.T, language, side string) []rules.Finding {
+func scannedOf(t *testing.T, language string, rule rules.RuleID, side string) []rules.Finding {
 	t.Helper()
-	root := filepath.Join("..", "..", "test", "fixtures", language, "duplicate-code", side)
+	root := filepath.Join("..", "..", "test", "fixtures", language, string(rule), side)
 	m := model.Empty("0.0.0", "/demo", nil)
 	m.Projects = []model.ProjectSummary{{Config: language, Language: language}}
 	folders := map[string]int{}
@@ -194,10 +199,10 @@ func duplicateCodeOf(t *testing.T, language, side string) []rules.Finding {
 	if err != nil {
 		t.Fatal(err)
 	}
-	m.Bodies = clones.Scan(root, m)
+	clones.Scan(root, m)
 	var findings []rules.Finding
 	for _, finding := range rules.Run(m, fixtureConfig(t, root)) {
-		if finding.Rule == rules.DuplicateCode {
+		if finding.Rule == rule {
 			findings = append(findings, finding)
 		}
 	}

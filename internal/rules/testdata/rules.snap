@@ -995,3 +995,76 @@ warning[dead-member]: Backlog.peek is called only by tests
 shallowlint: 0 errors, 2 warnings
 "
 `;
+
+exports[`rust cloned-module > fires where it should, with a stable message 1`] = `
+"warning[cloned-module]: 2 modules are near copies of each other: 5 functions alike, 426 tokens
+  --> indexer/manager.rs:18:1
+   = note: the modules: indexer, mailer
+   = note: alike: kill_orphans (97%), start_service (97%), tail_log (96%), wait_ready (91%), stop_service (82%)
+   = help: keep what they have in common once, in a module each can use, and pass in what differs
+   = key: cloned-module:indexer+mailer
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`go cloned-module > fires where it should, with a stable message 1`] = `
+"warning[cloned-module]: 2 modules are near copies of each other: 5 functions alike, 375 tokens
+  --> indexer/manager.go:20:1
+   = note: the modules: indexer, mailer
+   = note: alike: KillOrphans (95%), StartService (94%), WaitReady (94%), TailLog (92%), StopService (81%)
+   = help: keep what they have in common once, in a module each can use, and pass in what differs
+   = key: cloned-module:indexer+mailer
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`python cloned-module > fires where it should, with a stable message 1`] = `
+"warning[cloned-module]: 2 modules are near copies of each other: 6 functions alike, 405 tokens
+  --> indexer/manager.py:8:1
+   = note: the modules: indexer, mailer
+   = note: alike: install_service (97%), kill_orphans (95%), tail_log (93%), start_service (92%), wait_ready (92%), stop_service (82%)
+   = help: keep what they have in common once, in a module each can use, and pass in what differs
+   = key: cloned-module:indexer+mailer
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`kotlin cloned-module > fires where it should, with a stable message 1`] = `
+"warning[cloned-module]: 2 modules are near copies of each other: 6 functions alike, 370 tokens
+  --> indexer/Manager.kt:12:1
+   = note: the modules: indexer, mailer
+   = note: alike: installService (96%), killOrphans (95%), startService (94%), tailLog (93%), waitReady (90%), stopService (81%)
+   = help: keep what they have in common once, in a module each can use, and pass in what differs
+   = key: cloned-module:indexer+mailer
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`swift cloned-module > fires where it should, with a stable message 1`] = `
+"warning[cloned-module]: 2 modules are near copies of each other: 6 functions alike, 404 tokens
+  --> Indexer/Manager.swift:13:1
+   = note: the modules: Indexer, Mailer
+   = note: alike: installService (96%), killOrphans (95%), startService (94%), tailLog (93%), waitReady (92%), stopService (83%)
+   = help: keep what they have in common once, in a module each can use, and pass in what differs
+   = key: cloned-module:Indexer+Mailer
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`cloned-module > fires where it should, with a stable message 1`] = `
+"warning[cloned-module]: 3 modules are near copies of each other: 5 functions alike, 344 tokens
+  --> src/daemons/indexer.ts:22:1
+   = note: the modules: src/daemons/indexer, src/daemons/mailer, src/daemons/thumbnailer
+   = note: alike: startService (100%), tailLog (96%), waitReady (96%), installService (92%), stopService (75%)
+   = note: copied exactly, as duplicate-code reports: killOrphans, statusLine
+   = help: keep what they have in common once, in a module each can use, and pass in what differs
+   = key: cloned-module:src/daemons/indexer+src/daemons/mailer+src/daemons/thumbnailer
+
+shallowlint: 0 errors, 1 warning
+"
+`;

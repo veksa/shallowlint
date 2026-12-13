@@ -33,6 +33,7 @@ of hiding the symptom.
 | [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, or used only by tests. Dead code that only other dead code uses is listed on the root that keeps it. One finding for a file when all of it is dead. A warning. |
 | [`dead-member`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-member.md) | A method of a live class that no code calls, or only tests call (TypeScript, Kotlin, Go). Members reached another way — overrides, implementations, a type the class is handed to, decorators, names a framework calls, public members of a class an entry file declares or an entry annotation starts — are left alone. One finding per class. A warning. |
 | [`duplicate-code`](https://github.com/veksa/shallowlint/blob/main/docs/rules/duplicate-code.md) | A function body copied into another file: the same tokens once names are renamed and literals made one, 60 tokens or more. Tests are left out, and so are copies between package roots that cannot share code (two apps with their own package.json and lockfile); the copies between the same files are one finding. A warning. |
+| [`cloned-module`](https://github.com/veksa/shallowlint/blob/main/docs/rules/cloned-module.md) | A module written again as a near copy of another: 4 or more functions of the same names whose bodies are mostly alike once names and literals are made one, but not the same. Modules that copy each other are one family and one finding; exact copies stay with `duplicate-code`. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -226,7 +227,8 @@ off.
       "ignoreTypeImports": false
     },
     "dead-export": { "mode": "auto", "entry": [], "annotations": [], "baseTypes": [] },
-    "duplicate-code": { "minTokens": 60 }
+    "duplicate-code": { "minTokens": 60 },
+    "cloned-module": { "minFunctions": 4 }
   }
 }
 ```
@@ -249,6 +251,7 @@ off.
 | `rules.dead-export.annotations` | `[]` | More annotations or decorators that make an item an entry point. |
 | `rules.dead-export.baseTypes` | `[]` | More base types whose subclasses are entry points. |
 | `rules.duplicate-code.minTokens` | `60` | The fewest tokens a copied function body needs to be reported. It can only be raised: below 60 counts as 60. |
+| `rules.cloned-module.minFunctions` | `4` | The fewest alike functions two modules need to be reported as near copies. It can only be raised: below 4 counts as 4. |
 
 Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth.
 
@@ -432,6 +435,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
   - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.
   - `dead-member`: delete the methods nothing calls, with their tests; if a framework calls one by name, say so in the code.
   - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.
+  - `cloned-module`: what do these modules have in common? Write it once and let each pass in what is its own.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

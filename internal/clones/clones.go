@@ -1,7 +1,8 @@
-// Package clones finds function bodies that are copies of each other. It reads the model's source files itself, with
-// one small lexer for the six languages: a body is cut into tokens, its names are renamed in order of first use, its
-// literals made one token each, and the result hashed. Names after a dot stay as written: two bodies that call the
-// same members on differently named things are copies; two that only share a shape are not.
+// Package clones finds function bodies that are copies of each other, and modules that are near copies. It reads the
+// model's source files itself, with one small lexer for the six languages: a body is cut into tokens, its names are
+// renamed in order of first use, its literals made one token each, and the result hashed. Names after a dot stay as
+// written: two bodies that call the same members on differently named things are copies; two that only share a shape
+// are not. Same-named functions of modules that share several names are compared token by token.
 package clones
 
 import (
@@ -22,30 +23,56 @@ import (
 // Floor is the fewest tokens a body may have to be fingerprinted at all; the rule's minimum can only be higher.
 const Floor = 60
 
-// Scan fingerprints the function bodies of the model's source files under root, tests of other languages left out,
-// and of the unread files — those of a language whose frontend could not run — and returns those with at least Floor
-// tokens whose fingerprint a body in another file shares, in file and line order.
-func Scan(root string, m *model.Model, unread ...string) []model.Body {
+// Scan reads the source files of the model under root, tests of other languages left out, and the unread files —
+// those of a language whose frontend could not run — and fills the model's Bodies and Twins: the function bodies with
+// at least Floor tokens whose fingerprint a body in another file shares, in file and line order, and the same-named
+// functions of modules that share several names.
+func Scan(root string, m *model.Model, unread ...string) {
 	tests := map[string]bool{}
 	for _, file := range m.Tests {
 		tests[file] = true
 	}
+	units := map[string]string{}
 	var files []string
 	for _, module := range m.Modules {
 		for _, file := range module.Files {
 			if !tests[file] {
 				files = append(files, file)
+				units[file] = module.ID
 			}
 		}
 	}
-	files = append(files, unread...)
+	for _, file := range unread {
+		files = append(files, file)
+		if _, ok := units[file]; !ok {
+			units[file] = file
+		}
+	}
 	slices.Sort(files)
-	return scan(root, slices.Compact(files))
+	files = slices.Compact(files)
+	found := read(root, files)
+	var bodies []model.Body
+	var functions []function
+	for i, result := range found {
+		bodies = append(bodies, result.bodies...)
+		for _, f := range result.functions {
+			f.unit = units[files[i]]
+			functions = append(functions, f)
+		}
+	}
+	m.Bodies = shared(bodies)
+	m.Twins = twins(functions)
 }
 
-func scan(root string, files []string) []model.Body {
-	// Files are read and cut in parallel; each worker fills the slots of its files, so the order stays the files'.
-	found := make([][]model.Body, len(files))
+// scanned is what one file gives: its fingerprinted bodies and its named functions.
+type scanned struct {
+	bodies    []model.Body
+	functions []function
+}
+
+// read cuts the files in parallel; each worker fills the slots of its files, so the order stays the files'.
+func read(root string, files []string) []scanned {
+	found := make([]scanned, len(files))
 	next := make(chan int)
 	var wait sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
@@ -53,7 +80,7 @@ func scan(root string, files []string) []model.Body {
 		go func() {
 			defer wait.Done()
 			for index := range next {
-				found[index] = bodiesIn(root, files[index])
+				found[index] = scanFile(root, files[index])
 			}
 		}()
 	}
@@ -62,7 +89,11 @@ func scan(root string, files []string) []model.Body {
 	}
 	close(next)
 	wait.Wait()
-	bodies := slices.Concat(found...)
+	return found
+}
+
+// shared keeps the bodies whose fingerprint a body in another file has, in file and line order.
+func shared(bodies []model.Body) []model.Body {
 	owners := map[string]map[string]bool{}
 	for _, body := range bodies {
 		if owners[body.Hash] == nil {
@@ -70,34 +101,43 @@ func scan(root string, files []string) []model.Body {
 		}
 		owners[body.Hash][body.File] = true
 	}
-	shared := slices.DeleteFunc(bodies, func(body model.Body) bool { return len(owners[body.Hash]) < 2 })
-	slices.SortFunc(shared, func(a, b model.Body) int {
+	kept := slices.DeleteFunc(bodies, func(body model.Body) bool { return len(owners[body.Hash]) < 2 })
+	slices.SortFunc(kept, func(a, b model.Body) int {
 		if c := strings.Compare(a.File, b.File); c != 0 {
 			return c
 		}
 		return a.Line - b.Line
 	})
-	return shared
+	return kept
 }
 
-// bodiesIn fingerprints the bodies of one file with at least Floor tokens.
-func bodiesIn(root, file string) []model.Body {
+// scanFile fingerprints the bodies of one file with at least Floor tokens and keeps its named functions with at least
+// twinFloor tokens.
+func scanFile(root, file string) scanned {
 	language := languageOf(file)
 	if language == "" {
-		return nil
+		return scanned{}
 	}
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
 	if err != nil || len(data) > 1<<20 {
-		return nil
+		return scanned{}
 	}
-	var bodies []model.Body
+	var result scanned
 	for _, span := range bodiesOf(lex(string(data), language), language) {
+		hash := ""
+		if len(span.tokens) >= Floor || len(span.tokens) >= twinFloor && span.name != "" {
+			hash = fingerprint(span.tokens)
+		}
 		if len(span.tokens) >= Floor {
-			bodies = append(bodies, model.Body{File: file, Name: span.name, Within: span.within, Line: span.line,
-				EndLine: span.endLine, Tokens: len(span.tokens), Hash: fingerprint(span.tokens)})
+			result.bodies = append(result.bodies, model.Body{File: file, Name: span.name, Within: span.within,
+				Line: span.line, EndLine: span.endLine, Tokens: len(span.tokens), Hash: hash})
+		}
+		if len(span.tokens) >= twinFloor && span.name != "" {
+			result.functions = append(result.functions, function{file: file, language: language, name: span.name,
+				line: span.line, hash: hash, shape: shapeOf(span.tokens)})
 		}
 	}
-	return bodies
+	return result
 }
 
 func languageOf(file string) string {

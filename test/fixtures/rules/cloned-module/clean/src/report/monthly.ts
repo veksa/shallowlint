@@ -1,0 +1,32 @@
+import type { Sale } from './weekly';
+
+export function totalsByRegion(sales: Sale[]): Map<string, number> {
+  const totals = new Map<string, number>();
+  for (const sale of sales) {
+    if (sale.amount > 0) {
+      totals.set(sale.region, (totals.get(sale.region) ?? 0) + sale.amount);
+    }
+  }
+  return totals;
+}
+
+export function bestRegion(sales: Sale[]): string | undefined {
+  let best: string | undefined;
+  let top = -1;
+  for (const [region, total] of totalsByRegion(sales)) {
+    if (total > top) {
+      best = region;
+      top = total;
+    }
+  }
+  return best;
+}
+
+export function formatAmount(amount: number): string {
+  const rounded = Math.round(amount * 100) / 100;
+  return rounded.toLocaleString('en', { minimumFractionDigits: 2 }) + ' per month';
+}
+
+export function monthOf(day: number): number {
+  return Math.floor(day / 30.4) + 1;
+}

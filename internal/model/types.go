@@ -172,6 +172,9 @@ type Model struct {
 	// Bodies are the function bodies whose fingerprint a body in another file shares, read from the source files by
 	// the clone scan; nil when not read.
 	Bodies []Body `json:"bodies,omitempty"`
+	// Twins are the same-named functions of two modules that share several names, with how alike their bodies are,
+	// read by the clone scan; nil when not read.
+	Twins []Twin `json:"twins,omitempty"`
 	// PackageRoots are the repository's package.json folders and the ones each depends on; nil when not read.
 	PackageRoots []PackageRoot `json:"packageRoots,omitempty"`
 }
@@ -197,6 +200,28 @@ type Body struct {
 	EndLine int    `json:"endLine"`
 	Tokens  int    `json:"tokens"`
 	Hash    string `json:"hash"`
+}
+
+// Twin is a function name two modules of one language both declare, among several names they share, and how alike
+// the two bodies are once names are made one and literals made one.
+type Twin struct {
+	Name string   `json:"name"`
+	A    TwinSide `json:"a"`
+	B    TwinSide `json:"b"`
+	// Similarity is in percent: twice the longest run of tokens the bodies have in common, in order, over the tokens
+	// of both.
+	Similarity int `json:"similarity"`
+	// Exact: the bodies have one fingerprint, as duplicate-code reads them.
+	Exact bool `json:"exact,omitempty"`
+}
+
+// TwinSide is one function of a Twin.
+type TwinSide struct {
+	// Module is the module of the file, or the file itself when no frontend read it.
+	Module string `json:"module"`
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Tokens int    `json:"tokens"`
 }
 
 // Entries are the ways into the code that no reference in it shows: files a tool or the platform starts, class names

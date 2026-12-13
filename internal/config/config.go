@@ -37,6 +37,13 @@ type Rules struct {
 	Layers        Layers        `json:"layers"`
 	DeadExport    DeadExport    `json:"dead-export"`
 	DuplicateCode DuplicateCode `json:"duplicate-code"`
+	ClonedModule  ClonedModule  `json:"cloned-module"`
+}
+
+// ClonedModule tunes the cloned-module rule.
+type ClonedModule struct {
+	// MinFunctions is the fewest alike functions two modules need to be reported as near copies; below 4 it is 4.
+	MinFunctions int `json:"minFunctions"`
 }
 
 // DuplicateCode tunes the duplicate-code rule.
@@ -116,6 +123,7 @@ func Default() Config {
 			Layers:        Layers{Order: []Layer{}, Allow: []string{}},
 			DeadExport:    DeadExport{Mode: "auto", Entry: []string{}, Annotations: []string{}, BaseTypes: []string{}},
 			DuplicateCode: DuplicateCode{MinTokens: 60},
+			ClonedModule:  ClonedModule{MinFunctions: 4},
 		},
 	}
 }
@@ -308,6 +316,7 @@ func readTop(value jsjson.Value, config *Config) error {
 				{"baseTypes", names(&rules.DeadExport.BaseTypes)},
 			})},
 			{"duplicate-code", section([]field{{"minTokens", positive(&rules.DuplicateCode.MinTokens)}})},
+			{"cloned-module", section([]field{{"minFunctions", positive(&rules.ClonedModule.MinFunctions)}})},
 		})},
 	}); err != nil {
 		return err

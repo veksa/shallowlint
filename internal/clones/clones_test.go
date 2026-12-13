@@ -97,7 +97,9 @@ func TestScanKeepsOnlyBodiesAnotherFileShares(t *testing.T) {
 	write("b.ts", "export function sumB(rows) {\n  let total = 0\n"+strings.ReplaceAll(body, "item", "row")+"}\n")
 	write("d.ts", "export function sumD(items) {\n  let total = 0\n"+body+"}\n")
 	write("c.ts", "export function short(items) {\n  return items.length\n}\n")
-	bodies := Scan(root, &model.Model{Modules: []model.Module{{Files: []string{"a.ts", "b.ts", "c.ts", "notes.md", "d.ts"}}}, Tests: []string{"d.ts"}})
+	m := &model.Model{Modules: []model.Module{{Files: []string{"a.ts", "b.ts", "c.ts", "notes.md", "d.ts"}}}, Tests: []string{"d.ts"}}
+	Scan(root, m)
+	bodies := m.Bodies
 	if len(bodies) != 2 || bodies[0].Name != "sumA" || bodies[1].Name != "sumB" || bodies[0].Hash != bodies[1].Hash {
 		t.Fatalf("got %+v", bodies)
 	}
@@ -116,10 +118,49 @@ func TestScanReadsTheUnreadFilesItIsGiven(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if bodies := Scan(root, &model.Model{}); len(bodies) != 0 {
-		t.Fatalf("no module, nothing handed in: got %+v", bodies)
+	empty := &model.Model{}
+	if Scan(root, empty); len(empty.Bodies) != 0 {
+		t.Fatalf("no module, nothing handed in: got %+v", empty.Bodies)
 	}
-	if bodies := Scan(root, &model.Model{}, "a.rs", "b.rs"); len(bodies) != 2 {
-		t.Fatalf("got %+v", bodies)
+	handed := &model.Model{}
+	if Scan(root, handed, "a.rs", "b.rs"); len(handed.Bodies) != 2 {
+		t.Fatalf("got %+v", handed.Bodies)
+	}
+}
+
+// Two modules are compared only when they share at least minShared distinctive names: common names are never
+// compared, and generic ones are compared without making the pair.
+func TestTwinsPairModulesByTheDistinctiveNamesTheyShare(t *testing.T) {
+	root := t.TempDir()
+	body := func(n int) string {
+		return strings.Repeat("  total = total + item.price * item.count - discount(item, total)\n", n)
+	}
+	src := func(names ...string) string {
+		var b strings.Builder
+		for _, name := range names {
+			b.WriteString("export function " + name + "(items) {\n  let total = 0\n" + body(2) + "  return total\n}\n")
+		}
+		return b.String()
+	}
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.ts", src("render", "start", "fitRow", "splitRows", "packRows"))
+	write("b.ts", src("render", "start", "fitRow", "splitRows", "packRows"))
+	write("c.ts", src("render", "fitRow", "splitRows", "packRows", "trimRows"))
+	write("d.ts", src("fitRow", "splitRows", "packRows", "trimRows"))
+	m := &model.Model{Modules: []model.Module{{ID: "a", Files: []string{"a.ts"}}, {ID: "b", Files: []string{"b.ts"}},
+		{ID: "c", Files: []string{"c.ts"}}, {ID: "d", Files: []string{"d.ts"}}}}
+	Scan(root, m)
+	var got []string
+	for _, twin := range m.Twins {
+		got = append(got, fmt.Sprintf("%s+%s:%s:%d", twin.A.Module, twin.B.Module, twin.Name, twin.Similarity))
+	}
+	// a and b share three distinctive names and the generic start: not a pair. c and d share four.
+	want := "c+d:fitRow:100 c+d:splitRows:100 c+d:packRows:100 c+d:trimRows:100"
+	if strings.Join(got, " ") != want {
+		t.Errorf("got %v", got)
 	}
 }
