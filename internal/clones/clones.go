@@ -33,6 +33,8 @@ type Found struct {
 	Twins []model.Twin
 	// Strings are the literals of the values a constant declares that more than one file writes.
 	Strings []model.StringUse
+	// Envs are the reads and writes of environment variables with a literal key.
+	Envs []model.EnvRead
 }
 
 // Scan reads the source files of the model under root, tests of other languages left out, and the unread files —
@@ -64,6 +66,7 @@ func Scan(root string, m *model.Model, unread ...string) Found {
 	var bodies []model.Body
 	var functions []function
 	var uses []model.StringUse
+	var envs []model.EnvRead
 	for i, result := range found {
 		bodies = append(bodies, result.bodies...)
 		for _, f := range result.functions {
@@ -74,8 +77,13 @@ func Scan(root string, m *model.Model, unread ...string) Found {
 			uses = append(uses, model.StringUse{Value: use.value, Module: units[files[i]], File: files[i],
 				Line: use.line, Column: use.column, Constant: use.name})
 		}
+		for _, read := range result.envs {
+			envs = append(envs, model.EnvRead{Key: read.key, Module: units[files[i]], File: files[i], Line: read.line,
+				Column: read.column, Fallback: read.fallback, HasFallback: read.hasFallback, Compare: read.compare,
+				Write: read.write})
+		}
 	}
-	return Found{Bodies: shared(bodies), Twins: twins(functions), Strings: twinStrings(uses)}
+	return Found{Bodies: shared(bodies), Twins: twins(functions), Strings: twinStrings(uses), Envs: envs}
 }
 
 // twinStrings keeps the literals of the values a constant declares that more than one file writes, in file order.
@@ -101,6 +109,7 @@ type scanned struct {
 	bodies    []model.Body
 	functions []function
 	strings   []stringUse
+	envs      []envRead
 }
 
 // read cuts the files in parallel; each worker fills the slots of its files, so the order stays the files'.
@@ -158,6 +167,7 @@ func scanFile(root, file string) scanned {
 	var result scanned
 	tokens := lex(string(data), language)
 	result.strings = stringUses(tokens, language)
+	result.envs = envReads(tokens, language)
 	for _, span := range bodiesOf(tokens, language) {
 		hash := ""
 		if len(span.tokens) >= Floor || len(span.tokens) >= twinFloor && span.name != "" {

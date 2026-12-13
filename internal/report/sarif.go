@@ -23,6 +23,7 @@ var ruleDescriptions = map[rules.RuleID]string{
 	rules.DuplicateCode:      "A function body is copied into other files.",
 	rules.ClonedModule:       "Modules are near copies of each other.",
 	rules.TwinConstant:       "A constant's value is written again in another module.",
+	rules.ScatteredEnv:       "An environment variable is read in several modules.",
 }
 
 const docs = "https://github.com/veksa/shallowlint/blob/main/docs/rules"

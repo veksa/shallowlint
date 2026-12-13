@@ -92,5 +92,5 @@ func TailLog(lines int) []string {
 }
 
 func spawn(command string, args []string) (*child, error) { return &child{}, nil }
-func signal(pid int, name string)                           {}
-func status(url string) int                                 { return 200 }
+func signal(pid int, name string)                         {}
+func status(url string) int                               { return 200 }

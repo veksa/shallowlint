@@ -39,6 +39,14 @@ type Rules struct {
 	DuplicateCode DuplicateCode `json:"duplicate-code"`
 	ClonedModule  ClonedModule  `json:"cloned-module"`
 	TwinConstant  TwinConstant  `json:"twin-constant"`
+	ScatteredEnv  ScatteredEnv  `json:"scattered-env"`
+}
+
+// ScatteredEnv tunes the scattered-env rule.
+type ScatteredEnv struct {
+	// MinModules is how many modules must read a variable with one default, or none, to be reported; reads with
+	// different defaults are reported from two.
+	MinModules int `json:"minModules"`
 }
 
 // TwinConstant tunes the twin-constant rule.
@@ -133,6 +141,7 @@ func Default() Config {
 			DuplicateCode: DuplicateCode{MinTokens: 60},
 			ClonedModule:  ClonedModule{MinFunctions: 4},
 			TwinConstant:  TwinConstant{CrossLanguage: true},
+			ScatteredEnv:  ScatteredEnv{MinModules: 3},
 		},
 	}
 }
@@ -327,6 +336,7 @@ func readTop(value jsjson.Value, config *Config) error {
 			{"duplicate-code", section([]field{{"minTokens", positive(&rules.DuplicateCode.MinTokens)}})},
 			{"cloned-module", section([]field{{"minFunctions", positive(&rules.ClonedModule.MinFunctions)}})},
 			{"twin-constant", section([]field{{"crossLanguage", boolean(&rules.TwinConstant.CrossLanguage)}})},
+			{"scattered-env", section([]field{{"minModules", positive(&rules.ScatteredEnv.MinModules)}})},
 		})},
 	}); err != nil {
 		return err

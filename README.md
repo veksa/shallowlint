@@ -35,6 +35,7 @@ of hiding the symptom.
 | [`duplicate-code`](https://github.com/veksa/shallowlint/blob/main/docs/rules/duplicate-code.md) | A function body copied into another file: the same tokens once names are renamed and literals made one, 60 tokens or more. Tests are left out, and so are copies between package roots that cannot share code (two apps with their own package.json and lockfile); the copies between the same files are one finding. A warning. |
 | [`cloned-module`](https://github.com/veksa/shallowlint/blob/main/docs/rules/cloned-module.md) | A module written again as a near copy of another: 4 or more functions of the same names whose bodies are mostly alike once names and literals are made one, but not the same. Modules that copy each other are one family and one finding; exact copies stay with `duplicate-code`. A warning. |
 | [`twin-constant`](https://github.com/veksa/shallowlint/blob/main/docs/rules/twin-constant.md) | A value that names something (an event, a key, an error code, a file) declared as a constant and written again in another module, inline or as a constant of its own: two sources of truth. Across languages too: a Rust event a TypeScript window listens for, an environment variable a launcher sets and a Python server reads. A warning. |
+| [`scattered-env`](https://github.com/veksa/shallowlint/blob/main/docs/rules/scattered-env.md) | An environment variable read in several modules of one package: from two modules when they fall back to different defaults (one says `local`, another `dev`), from three otherwise. Tests, scripts and build configs, mode checks (`NODE_ENV`) and the operating system's variables are left out. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -230,7 +231,8 @@ off.
     "dead-export": { "mode": "auto", "entry": [], "annotations": [], "baseTypes": [] },
     "duplicate-code": { "minTokens": 60 },
     "cloned-module": { "minFunctions": 4 },
-    "twin-constant": { "crossLanguage": true }
+    "twin-constant": { "crossLanguage": true },
+    "scattered-env": { "minModules": 3 }
   }
 }
 ```
@@ -255,6 +257,7 @@ off.
 | `rules.duplicate-code.minTokens` | `60` | The fewest tokens a copied function body needs to be reported. It can only be raised: below 60 counts as 60. |
 | `rules.cloned-module.minFunctions` | `4` | The fewest alike functions two modules need to be reported as near copies. It can only be raised: below 4 counts as 4. |
 | `rules.twin-constant.crossLanguage` | `true` | Report a value one language's constant declares and another language's module writes again. |
+| `rules.scattered-env.minModules` | `3` | Modules that must read a variable with one default, or none, before it is reported; reads with different defaults are reported from 2. |
 
 Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth.
 
@@ -440,6 +443,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
   - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.
   - `cloned-module`: what do these modules have in common? Write it once and let each pass in what is its own.
   - `twin-constant`: which module owns this name? Import its constant everywhere; across languages, share one file or generate one side.
+  - `scattered-env`: read the variable once, in one config module with one default, and pass the value on.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

@@ -178,6 +178,9 @@ type Model struct {
 	// Strings are the string literals whose value a constant declares and another file writes too, read by the clone
 	// scan; nil when not read.
 	Strings []StringUse `json:"strings,omitempty"`
+	// Envs are the reads and writes of environment variables with a literal key, read by the clone scan; nil when
+	// not read.
+	Envs []EnvRead `json:"envs,omitempty"`
 	// PackageRoots are the repository's package.json folders and the ones each depends on; nil when not read.
 	PackageRoots []PackageRoot `json:"packageRoots,omitempty"`
 }
@@ -238,6 +241,24 @@ type StringUse struct {
 	Column int    `json:"column"`
 	// Constant is the name of the constant the literal is the value of; "" for a literal written inline.
 	Constant string `json:"constant,omitempty"`
+}
+
+// EnvRead is a read or a write of an environment variable, with what the code falls back to or compares it with right
+// where it reads it.
+type EnvRead struct {
+	Key    string `json:"key"`
+	Module string `json:"module"`
+	File   string `json:"file"`
+	Line   int    `json:"line"`
+	Column int    `json:"column"`
+	// Fallback is the value used when the variable is not set (`?? 'local'`, `.get(k, 'dev')`), as written; a
+	// fallback that is not a literal is its first token in parentheses.
+	Fallback    string `json:"fallback,omitempty"`
+	HasFallback bool   `json:"hasFallback,omitempty"`
+	// Compare is the literal the value is compared with (`=== 'production'`).
+	Compare string `json:"compare,omitempty"`
+	// Write: the code sets the variable.
+	Write bool `json:"write,omitempty"`
 }
 
 // Entries are the ways into the code that no reference in it shows: files a tool or the platform starts, class names

@@ -152,7 +152,7 @@ func matches(t *testing.T, expected map[string]string, name, got string) {
 }
 
 // scannedRules read the source files with the clone scan, not what a frontend makes of them.
-var scannedRules = []rules.RuleID{rules.DuplicateCode, rules.ClonedModule, rules.TwinConstant}
+var scannedRules = []rules.RuleID{rules.DuplicateCode, rules.ClonedModule, rules.TwinConstant, rules.ScatteredEnv}
 
 // TestFrontendScannedRules checks the rules of the clone scan on each language's case. The scan reads the files and
 // not what a frontend makes of them, so the case needs no golden model: each folder is a module of its files.
@@ -225,6 +225,6 @@ func scannedModel(t *testing.T, language, root string) *model.Model {
 		t.Fatal(err)
 	}
 	found := clones.Scan(root, m)
-	m.Bodies, m.Twins, m.Strings = found.Bodies, found.Twins, found.Strings
+	m.Bodies, m.Twins, m.Strings, m.Envs = found.Bodies, found.Twins, found.Strings, found.Envs
 	return m
 }

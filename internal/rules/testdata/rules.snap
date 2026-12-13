@@ -1171,3 +1171,77 @@ warning[twin-constant]: the value of READY_EVENT, "app:ready", is written again 
 shallowlint: 0 errors, 2 warnings
 "
 `;
+
+exports[`scattered-env > fires where it should, with a stable message 1`] = `
+"warning[scattered-env]: API_URL is read in 2 modules of the package with different defaults: "http://localhost:8080", "http://localhost:9000"
+  --> src/api.ts:2:31
+   = note: src/upload.ts:2:19 reads it, falling back to "http://localhost:9000"
+   = help: read it once, in one config module that gives it one default, and pass the value on
+   = key: scattered-env:.#API_URL
+
+warning[scattered-env]: APP_REGION is read in 3 modules of the package
+  --> src/api.ts:4:31
+   = note: src/report.ts:2:18 compares it with "us"
+   = note: src/upload.ts:5:37 reads it, falling back to "eu"
+   = help: read it once, in one config module, and pass the value on; renaming it then is one change
+   = key: scattered-env:.#APP_REGION
+
+shallowlint: 0 errors, 2 warnings
+"
+`;
+
+exports[`swift scattered-env > fires where it should, with a stable message 1`] = `
+"warning[scattered-env]: APP_STAGE is read in 2 modules of the package with different defaults: "dev", "local"
+  --> Api/Config.swift:3:37
+   = note: Jobs/Runner.swift:4:29 reads it, falling back to "dev"
+   = help: read it once, in one config module that gives it one default, and pass the value on
+   = key: scattered-env:.#APP_STAGE
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`rust scattered-env > fires where it should, with a stable message 1`] = `
+"warning[scattered-env]: APP_STAGE is read in 2 modules of the package with different defaults: "dev", "local"
+  --> core/config.rs:2:15
+   = note: jobs/run.rs:4:10 reads it, falling back to "dev"
+   = help: read it once, in one config module that gives it one default, and pass the value on
+   = key: scattered-env:.#APP_STAGE
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`go scattered-env > fires where it should, with a stable message 1`] = `
+"warning[scattered-env]: APP_STAGE is read in 3 modules of the package
+  --> api/api.go:6:36
+   = note: jobs/jobs.go:5:30 compares it with "dev"
+   = note: mail/mail.go:5:33 compares it with "staging"
+   = help: read it once, in one config module, and pass the value on; renaming it then is one change
+   = key: scattered-env:.#APP_STAGE
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`python scattered-env > fires where it should, with a stable message 1`] = `
+"warning[scattered-env]: APP_STAGE is read in 2 modules of the package with different defaults: "dev", "local"
+  --> api/settings.py:3:20
+   = note: jobs/runner.py:5:15 reads it, falling back to "dev"
+   = help: read it once, in one config module that gives it one default, and pass the value on
+   = key: scattered-env:.#APP_STAGE
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`kotlin scattered-env > fires where it should, with a stable message 1`] = `
+"warning[scattered-env]: APP_STAGE is read in 2 modules of the package with different defaults: "dev", "local"
+  --> api/Config.kt:3:20
+   = note: jobs/Runner.kt:3:30 reads it, falling back to "dev"
+   = help: read it once, in one config module that gives it one default, and pass the value on
+   = key: scattered-env:.#APP_STAGE
+
+shallowlint: 0 errors, 1 warning
+"
+`;
