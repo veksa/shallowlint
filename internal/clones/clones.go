@@ -24,11 +24,20 @@ import (
 // Floor is the fewest tokens a body may have to be fingerprinted at all; the rule's minimum can only be higher.
 const Floor = 60
 
+// Found is what the scan finds, for the model's lists of the same names.
+type Found struct {
+	// Bodies are the function bodies with at least Floor tokens whose fingerprint a body in another file shares, in
+	// file and line order.
+	Bodies []model.Body
+	// Twins are the same-named functions of modules that share several names.
+	Twins []model.Twin
+	// Strings are the literals of the values a constant declares that more than one file writes.
+	Strings []model.StringUse
+}
+
 // Scan reads the source files of the model under root, tests of other languages left out, and the unread files —
-// those of a language whose frontend could not run — and fills the model's Bodies and Twins: the function bodies with
-// at least Floor tokens whose fingerprint a body in another file shares, in file and line order, and the same-named
-// functions of modules that share several names.
-func Scan(root string, m *model.Model, unread ...string) {
+// those of a language whose frontend could not run.
+func Scan(root string, m *model.Model, unread ...string) Found {
 	tests := map[string]bool{}
 	for _, file := range m.Tests {
 		tests[file] = true
@@ -66,9 +75,7 @@ func Scan(root string, m *model.Model, unread ...string) {
 				Line: use.line, Column: use.column, Constant: use.name})
 		}
 	}
-	m.Bodies = shared(bodies)
-	m.Twins = twins(functions)
-	m.Strings = twinStrings(uses)
+	return Found{Bodies: shared(bodies), Twins: twins(functions), Strings: twinStrings(uses)}
 }
 
 // twinStrings keeps the literals of the values a constant declares that more than one file writes, in file order.

@@ -98,8 +98,7 @@ func TestScanKeepsOnlyBodiesAnotherFileShares(t *testing.T) {
 	write("d.ts", "export function sumD(items) {\n  let total = 0\n"+body+"}\n")
 	write("c.ts", "export function short(items) {\n  return items.length\n}\n")
 	m := &model.Model{Modules: []model.Module{{Files: []string{"a.ts", "b.ts", "c.ts", "notes.md", "d.ts"}}}, Tests: []string{"d.ts"}}
-	Scan(root, m)
-	bodies := m.Bodies
+	bodies := Scan(root, m).Bodies
 	if len(bodies) != 2 || bodies[0].Name != "sumA" || bodies[1].Name != "sumB" || bodies[0].Hash != bodies[1].Hash {
 		t.Fatalf("got %+v", bodies)
 	}
@@ -118,13 +117,11 @@ func TestScanReadsTheUnreadFilesItIsGiven(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	empty := &model.Model{}
-	if Scan(root, empty); len(empty.Bodies) != 0 {
-		t.Fatalf("no module, nothing handed in: got %+v", empty.Bodies)
+	if bodies := Scan(root, &model.Model{}).Bodies; len(bodies) != 0 {
+		t.Fatalf("no module, nothing handed in: got %+v", bodies)
 	}
-	handed := &model.Model{}
-	if Scan(root, handed, "a.rs", "b.rs"); len(handed.Bodies) != 2 {
-		t.Fatalf("got %+v", handed.Bodies)
+	if bodies := Scan(root, &model.Model{}, "a.rs", "b.rs").Bodies; len(bodies) != 2 {
+		t.Fatalf("got %+v", bodies)
 	}
 }
 
@@ -153,9 +150,8 @@ func TestTwinsPairModulesByTheDistinctiveNamesTheyShare(t *testing.T) {
 	write("d.ts", src("fitRow", "splitRows", "packRows", "trimRows"))
 	m := &model.Model{Modules: []model.Module{{ID: "a", Files: []string{"a.ts"}}, {ID: "b", Files: []string{"b.ts"}},
 		{ID: "c", Files: []string{"c.ts"}}, {ID: "d", Files: []string{"d.ts"}}}}
-	Scan(root, m)
 	var got []string
-	for _, twin := range m.Twins {
+	for _, twin := range Scan(root, m).Twins {
 		got = append(got, fmt.Sprintf("%s+%s:%s:%d", twin.A.Module, twin.B.Module, twin.Name, twin.Similarity))
 	}
 	// a and b share three distinctive names and the generic start: not a pair. c and d share four.

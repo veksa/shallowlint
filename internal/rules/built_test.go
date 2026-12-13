@@ -27,7 +27,8 @@ func built(t *testing.T, path string) *model.Model {
 	}
 	m := build.Build(workspace, "0.0.0-test", nil).Model
 	m.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, m.Projects)
-	clones.Scan(workspace.Files.Root, m)
+	found := clones.Scan(workspace.Files.Root, m)
+	m.Bodies, m.Twins, m.Strings = found.Bodies, found.Twins, found.Strings
 	m.PackageRoots = workspace.PackageRoots
 	return m
 }

@@ -224,6 +224,7 @@ func scannedModel(t *testing.T, language, root string) *model.Model {
 	if err != nil {
 		t.Fatal(err)
 	}
-	clones.Scan(root, m)
+	found := clones.Scan(root, m)
+	m.Bodies, m.Twins, m.Strings = found.Bodies, found.Twins, found.Strings
 	return m
 }
