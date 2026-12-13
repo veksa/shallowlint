@@ -40,6 +40,14 @@ type Rules struct {
 	ClonedModule  ClonedModule  `json:"cloned-module"`
 	TwinConstant  TwinConstant  `json:"twin-constant"`
 	ScatteredEnv  ScatteredEnv  `json:"scattered-env"`
+	DeadHandler   DeadHandler   `json:"dead-handler"`
+}
+
+// DeadHandler tunes the dead-handler rule.
+type DeadHandler struct {
+	// Matchers lists more functions that take a message factory to recognise its messages, as libraries' `ofType`
+	// and `isTypeOf` do: handing a factory to one receives it.
+	Matchers []string `json:"matchers"`
 }
 
 // ScatteredEnv tunes the scattered-env rule.
@@ -142,6 +150,7 @@ func Default() Config {
 			ClonedModule:  ClonedModule{MinFunctions: 4},
 			TwinConstant:  TwinConstant{CrossLanguage: true},
 			ScatteredEnv:  ScatteredEnv{MinModules: 3},
+			DeadHandler:   DeadHandler{Matchers: []string{}},
 		},
 	}
 }
@@ -337,6 +346,7 @@ func readTop(value jsjson.Value, config *Config) error {
 			{"cloned-module", section([]field{{"minFunctions", positive(&rules.ClonedModule.MinFunctions)}})},
 			{"twin-constant", section([]field{{"crossLanguage", boolean(&rules.TwinConstant.CrossLanguage)}})},
 			{"scattered-env", section([]field{{"minModules", positive(&rules.ScatteredEnv.MinModules)}})},
+			{"dead-handler", section([]field{{"matchers", names(&rules.DeadHandler.Matchers)}})},
 		})},
 	}); err != nil {
 		return err

@@ -1245,3 +1245,26 @@ exports[`kotlin scattered-env > fires where it should, with a stable message 1`]
 shallowlint: 0 errors, 1 warning
 "
 `;
+
+exports[`dead-handler > fires where it should, with a stable message 1`] = `
+"warning[dead-handler]: CartAction.checkout is handled in 1 place, but no code sends it
+  --> src/cart/cart.action.ts:9:16
+   = note: onCheckout handles it at src/cart/cart.epic.ts:7:21, with match
+   = help: dispatch it where the event happens, or delete it with the handlers that wait for it
+   = key: dead-handler:src/cart/cart.action.ts#CartAction.checkout
+
+warning[dead-handler]: CartAction.clear is handled in 1 place, but no code sends it
+  --> src/cart/cart.action.ts:7:16
+   = note: cartReducer handles it at src/cart/cart.reducer.ts:7:20, through case
+   = help: dispatch it where the event happens, or delete it with the handlers that wait for it
+   = key: dead-handler:src/cart/cart.action.ts#CartAction.clear
+
+warning[dead-handler]: CartAction.restore is handled in 1 place, but only tests send it
+  --> src/cart/cart.action.ts:8:16
+   = note: isRestore handles it at src/cart/cart.epic.ts:4:46, through isTypeOf
+   = help: dispatch it where the event happens, or delete it with the handlers that wait for it
+   = key: dead-handler:src/cart/cart.action.ts#CartAction.restore
+
+shallowlint: 0 errors, 3 warnings
+"
+`;
