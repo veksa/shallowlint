@@ -170,3 +170,21 @@ func TestCacheFindsAReadOffAnyOfANameAMemberGetsLater(t *testing.T) {
 		t.Errorf("the cached build has %v, a fresh one %v", cached.Model.UnresolvedNames, fresh.UnresolvedNames)
 	}
 }
+
+// TestFactsOfAnotherSchemaAreReadAgain: a state written under another schema — what a file's facts hold changed with
+// the same package version — gives no facts to reuse, even for files whose text is the same.
+func TestFactsOfAnotherSchemaAreReadAgain(t *testing.T) {
+	workspace := discoverAt(t, fixture(t, "basic"))
+	first := build.Build(workspace, version, nil)
+	stale := *first.State
+	stale.Schema--
+	stale.Files = map[string]build.FileRecord{}
+	for file, record := range first.State.Files {
+		record.Facts.Items = nil
+		stale.Files[file] = record
+	}
+	again := build.Build(workspace, version, &stale)
+	if len(again.Model.Items) != len(first.Model.Items) {
+		t.Errorf("items: %d, want %d", len(again.Model.Items), len(first.Model.Items))
+	}
+}

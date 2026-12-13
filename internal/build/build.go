@@ -129,8 +129,11 @@ const stateSchema = 5
 // State is what a build hands the next one.
 type State struct {
 	Version string
-	Key     string
-	Files   map[string]FileRecord
+	// Schema is the stateSchema the state was written with: a file's facts are reused only under the same schema and
+	// version, as the passes are.
+	Schema int
+	Key    string
+	Files  map[string]FileRecord
 	// Outside holds hashes of files outside the projects that a pass depends on.
 	Outside map[string]string
 	Listing string
@@ -819,13 +822,13 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 			Items: itemList, References: referenceList, Imports: importList, Generated: generatedPairs,
 			UnresolvedImports: unresolvedList, UnresolvedNames: untypedList, Diagnostics: diagnostics,
 		},
-		State:    &State{Version: version, Key: stateKey, Files: records, Outside: outside, Listing: workspace.Listing},
+		State:    &State{Version: version, Schema: stateSchema, Key: stateKey, Files: records, Outside: outside, Listing: workspace.Listing},
 		Resolved: resolved,
 	}
 }
 
 func (s *State) file(file string) (FileRecord, bool) {
-	if s == nil {
+	if s == nil || s.Schema != stateSchema {
 		return FileRecord{}, false
 	}
 	record, ok := s.Files[file]
