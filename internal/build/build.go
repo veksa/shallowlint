@@ -110,6 +110,8 @@ type Pass struct {
 	Implemented []string
 	// Untyped are the names the file reads off a value of type `any`: a member of that name may be the one read.
 	Untyped []string
+	// Messages are the message factories the file declares.
+	Messages []string
 }
 
 // FileRecord is a file as the next build can reuse it.
@@ -124,7 +126,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 5
+const stateSchema = 7
 
 // State is what a build hands the next one.
 type State struct {
@@ -532,12 +534,14 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						importList[i] = semantic.Import{Specifier: fact.Specifier, Position: fact.Position}
 					}
 					implemented, untyped := semanticProject.Implemented(file)
+					messages := semanticProject.Messages(file)
 					setPass(file, platformID, Pass{
 						Targets:      targets,
 						Imports:      semanticProject.ResolveImports(file, importList),
 						Dependencies: semanticProject.Dependencies(file),
 						Implemented:  implemented,
 						Untyped:      untyped,
+						Messages:     messages,
 					})
 				}
 				semanticProject.Close()
@@ -564,6 +568,11 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 				for _, key := range pass.Implemented {
 					if item := items[key]; item != nil {
 						item.Implements = true
+					}
+				}
+				for _, key := range pass.Messages {
+					if item := items[key]; item != nil {
+						item.Message = true
 					}
 				}
 				for _, name := range pass.Untyped {
@@ -605,6 +614,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						Target: target.Key, From: from, Module: module, File: file, Line: line, Column: column,
 						Access: reference.Access, InFunction: reference.InFunction, InDecorator: reference.InDecorator,
 						OnLocal: reference.OnLocal, JSX: reference.JSX, HandedOver: reference.HandedOver,
+						Argument: reference.Argument, Member: reference.Member, Passed: reference.Passed,
 						Platforms: []model.Platform{mp},
 					}}
 					if reference.Via >= 0 {

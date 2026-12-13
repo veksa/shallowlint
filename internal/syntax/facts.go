@@ -41,13 +41,21 @@ const (
 
 type ReferenceFact struct {
 	// Via is, for a mutate, the position of the mutating method's name (`set` in `x.store.set(k, v)`), or -1.
-	Via        int    `json:"via"`
-	OnLocal    bool   `json:"onLocal"`
-	JSX        bool   `json:"jsx"`
-	HandedOver bool   `json:"handedOver"`
-	Position   int    `json:"position"`
-	Name       string `json:"name"`
-	Access     string `json:"access"`
+	Via        int  `json:"via"`
+	OnLocal    bool `json:"onLocal"`
+	JSX        bool `json:"jsx"`
+	HandedOver bool `json:"handedOver"`
+	// Argument is the name of the function the named expression is passed to (`ofType` in `ofType(add)`), "" when it
+	// is not an argument.
+	Argument string `json:"argument,omitempty"`
+	// Member is the member read off the named expression (`match` in `add.match(a)`), "" when none.
+	Member string `json:"member,omitempty"`
+	// Passed: the named expression is handed on — an argument, an array element, an object value, a spread —
+	// whether it is a name or a member access.
+	Passed   bool   `json:"passed,omitempty"`
+	Position int    `json:"position"`
+	Name     string `json:"name"`
+	Access   string `json:"access"`
 	// From is the position of the enclosing item, or -1 at module level.
 	From        int  `json:"from"`
 	InFunction  bool `json:"inFunction"`

@@ -175,3 +175,56 @@ func (p *Project) matched(expression *ast.Node, add func(*ast.Symbol)) {
 		}
 	}
 }
+
+// Messages gives the message factories the file declares: a variable, at the top level or exported from a namespace,
+// whose initializer is a call and whose type can be called and has a `type` or a `match` property — what an action
+// creator of typescript-fsa, Redux Toolkit or NgRx is.
+func (p *Project) Messages(file string) (keys []DeclKey) {
+	defer func() {
+		if recover() != nil {
+			keys = nil
+		}
+	}()
+	sourceFile := p.sourceFile(file)
+	if sourceFile == nil {
+		return nil
+	}
+	var statements func(list []*ast.Node)
+	statements = func(list []*ast.Node) {
+		for _, statement := range list {
+			switch statement.Kind {
+			case ast.KindVariableStatement:
+				for _, declarator := range statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList().Declarations.Nodes {
+					if p.isMessage(declarator) {
+						if key := p.keyOf(declarator.Symbol()); key != "" {
+							keys = append(keys, key)
+						}
+					}
+				}
+			case ast.KindModuleDeclaration:
+				if body := statement.Body(); body != nil && body.Kind == ast.KindModuleBlock {
+					statements(body.Statements())
+				}
+			}
+		}
+	}
+	statements(sourceFile.Statements.Nodes)
+	return keys
+}
+
+func (p *Project) isMessage(declarator *ast.Node) bool {
+	init := declarator.Initializer()
+	for init != nil && (init.Kind == ast.KindParenthesizedExpression || init.Kind == ast.KindAsExpression ||
+		init.Kind == ast.KindSatisfiesExpression) {
+		init = init.Expression()
+	}
+	if init == nil || init.Kind != ast.KindCallExpression || declarator.Name().Kind != ast.KindIdentifier ||
+		declarator.Symbol() == nil {
+		return false
+	}
+	factory := p.checker.GetTypeAtLocation(declarator.Name())
+	if factory == nil || len(p.checker.GetSignaturesOfType(factory, checker.SignatureKindCall)) == 0 {
+		return false
+	}
+	return p.checker.GetPropertyOfType(factory, "type") != nil || p.checker.GetPropertyOfType(factory, "match") != nil
+}

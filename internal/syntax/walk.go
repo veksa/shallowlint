@@ -251,12 +251,62 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 			return
 		}
 		position := w.start(id)
-		w.addItem(newItem(position, id.Text(), "namespace", w.exportedName(id.Text(), exported)), -1)
+		isExported := w.exportedName(id.Text(), exported)
+		w.addItem(newItem(position, id.Text(), "namespace", isExported), -1)
 		if body := node.Body(); body != nil {
-			w.within(position, func() { w.visit(body) })
+			w.within(position, func() { w.namespaceBody(body, position, isExported) })
 		}
 	default:
 		w.visit(node)
+	}
+}
+
+// namespaceBody reads a namespace's body: the variables and functions it exports are its members, items of their own
+// (`export namespace Actions { export const add = … }` declares `Actions.add`); the rest is what the namespace uses.
+func (w *walker) namespaceBody(body *ast.Node, namespace int, exported bool) {
+	if body.Kind != ast.KindModuleBlock {
+		w.visit(body)
+		return
+	}
+	for _, statement := range body.Statements() {
+		if modifierFlags(statement)&ast.ModifierFlagsExport == 0 || isReparsed(statement) {
+			w.visit(statement)
+			continue
+		}
+		switch statement.Kind {
+		case ast.KindVariableStatement:
+			list := statement.AsVariableStatement().DeclarationList
+			isConst := list.Flags&(ast.NodeFlagsLet|ast.NodeFlagsConst|ast.NodeFlagsUsing) == ast.NodeFlagsConst
+			for _, declarator := range list.AsVariableDeclarationList().Declarations.Nodes {
+				target, init := declarator.Name(), declarator.Initializer()
+				if target.Kind != ast.KindIdentifier {
+					w.visit(declarator)
+					continue
+				}
+				item := newItem(w.start(target), target.Text(), "variable", exported)
+				if init != nil {
+					item.Forward = w.forwardOf(init)
+					item.Constant = isConst && isConstantValue(init, 0, false)
+				}
+				owner := w.addItem(item, namespace)
+				w.within(owner, func() {
+					w.visitType(ownType(declarator))
+					w.visit(init)
+				})
+			}
+		case ast.KindFunctionDeclaration:
+			id := statement.Name()
+			if id == nil {
+				w.visit(statement)
+				continue
+			}
+			item := newItem(w.start(id), id.Text(), "function", exported)
+			item.Forward = w.forwardOf(statement)
+			owner := w.addItem(item, namespace)
+			w.within(owner, func() { w.visit(statement) })
+		default:
+			w.visit(statement)
+		}
 	}
 }
 
@@ -439,6 +489,8 @@ type refOptions struct {
 	local      bool
 	jsx        bool
 	handedOver bool
+	// use is the expression the reference names, for the call it is passed to and the member read off it.
+	use *ast.Node
 }
 
 func (w *walker) reference(position int, name, access string, options refOptions) {
@@ -454,7 +506,11 @@ func (w *walker) reference(position int, name, access string, options refOptions
 	if len(w.itemStack) > 0 {
 		from = w.itemStack[len(w.itemStack)-1]
 	}
+	argument, member, passed := usesOf(options.use)
 	w.references = append(w.references, ReferenceFact{
+		Argument:    argument,
+		Member:      member,
+		Passed:      passed && kind == AccessRead,
 		Via:         via,
 		OnLocal:     options.local && (kind == AccessWrite || kind == AccessMutate),
 		JSX:         options.jsx,
@@ -526,6 +582,36 @@ func accessOf(expression *ast.Node) string {
 		}
 	}
 	return AccessRead
+}
+
+// usesOf tells how the expression a reference names is used: the name of the function it is an argument of
+// (`ofType` in `ofType(add)`, `case` in `builder.case(add, …)`), the member read off it (`match` in `add.match(a)`),
+// and whether it is handed on at all (isHandedOver).
+func usesOf(expression *ast.Node) (argument, member string, passed bool) {
+	if expression == nil {
+		return "", "", false
+	}
+	node, parent := effective(expression)
+	if parent == nil {
+		return "", "", false
+	}
+	switch parent.Kind {
+	case ast.KindCallExpression, ast.KindNewExpression:
+		if parent.Expression() != node && !isImportCall(parent) {
+			switch callee := skipParens(parent.Expression()); {
+			case callee == nil:
+			case callee.Kind == ast.KindIdentifier:
+				argument = callee.Text()
+			case callee.Kind == ast.KindPropertyAccessExpression && callee.Name().Kind == ast.KindIdentifier:
+				argument = callee.Name().Text()
+			}
+		}
+	case ast.KindPropertyAccessExpression:
+		if parent.Expression() == node && parent.Name().Kind == ast.KindIdentifier {
+			member = parent.Name().Text()
+		}
+	}
+	return argument, member, isHandedOver(expression)
 }
 
 // isHandedOver: the name is only passed on — a call argument, an array element, an object value or a spread.
@@ -1032,12 +1118,12 @@ func (w *walker) visit(n *ast.Node) {
 			// `typeof this.items` names `this` with an identifier.
 			return
 		}
-		w.reference(w.start(n), n.Text(), accessOf(n), refOptions{via: w.mutatorOf(n), handedOver: isHandedOver(n)})
+		w.reference(w.start(n), n.Text(), accessOf(n), refOptions{via: w.mutatorOf(n), handedOver: isHandedOver(n), use: n})
 	case ast.KindPropertyAccessExpression:
 		object := n.Expression()
 		w.visit(object)
 		name := n.Name()
-		w.reference(w.start(name), name.Text(), accessOf(n), refOptions{via: w.mutatorOf(n), local: w.isLocal(object)})
+		w.reference(w.start(name), name.Text(), accessOf(n), refOptions{via: w.mutatorOf(n), local: w.isLocal(object), use: n})
 	case ast.KindElementAccessExpression:
 		w.visit(n.Expression())
 		w.visit(n.AsElementAccessExpression().ArgumentExpression)

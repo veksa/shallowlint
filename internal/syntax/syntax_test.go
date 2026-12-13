@@ -429,3 +429,26 @@ func TestSupertypesAreTheHeritageNamesAsWritten(t *testing.T) {
 	equal(t, "Wide", item(facts, "Wide").Supertypes, []string{"Port", "ns.Store"})
 	equal(t, "Plain", item(facts, "Plain").Supertypes, []string(nil))
 }
+
+// A namespace's exported variables and functions are its members; what it keeps to itself is what it uses.
+func TestANamespaceExportsItsMembers(t *testing.T) {
+	facts := ReadFacts("a.ts", "export namespace Cart {\n  const make = factory('Cart');\n  export const add = make('ADD');\n  export function clear() {}\n}")
+	var got []string
+	for _, item := range facts.Items {
+		got = append(got, fmt.Sprintf("%s:%s:%v", item.Name, item.Kind, item.Parent >= 0))
+	}
+	equal(t, "items", got, []string{"Cart:namespace:false", "add:variable:true", "clear:function:true"})
+}
+
+// A reference knows the function its expression is passed to and the member read off it, for a name and for a
+// member access alike.
+func TestAReferenceKnowsItsCallAndItsMember(t *testing.T) {
+	source := "ofType(Cart.add);\nbuilder.case(add, h);\nCart.add.match(action);\nconst m = { x: Cart.add };\nadd();"
+	var got []string
+	for _, reference := range ReadFacts("a.ts", source).References {
+		if reference.Name == "add" {
+			got = append(got, fmt.Sprintf("%s|%s|%v", reference.Argument, reference.Member, reference.Passed))
+		}
+	}
+	equal(t, "uses", got, []string{"ofType||true", "case||true", "|match|false", "||true", "||false"})
+}

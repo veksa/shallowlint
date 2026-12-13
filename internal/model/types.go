@@ -90,6 +90,9 @@ type Item struct {
 	// of the program or its dependencies has, TypeScript the checker's supertypes and the expected types of the
 	// places a class's values go; Python reads none.
 	Implements bool `json:"implements,omitempty"`
+	// Message is a message factory: a value built by a call that can be called and has a `type` or a `match` —
+	// an action creator of typescript-fsa, Redux Toolkit or NgRx. TypeScript only.
+	Message bool `json:"message,omitempty"`
 }
 
 type Reference struct {
@@ -113,6 +116,14 @@ type Reference struct {
 	// Subclass: the access comes from a subclass of the class that declares the field, as Kotlin's `protected`
 	// allows; a Python subclass reaching an inherited field.
 	Subclass bool `json:"subclass,omitempty"`
+	// Argument is the name of the function the referring expression is passed to (`ofType` in `ofType(add)`, `case` in
+	// `builder.case(add, …)`); TypeScript only, "" elsewhere.
+	Argument string `json:"argument,omitempty"`
+	// Member is the member read off the referring expression (`match` in `add.match(action)`); TypeScript only.
+	Member string `json:"member,omitempty"`
+	// Passed: the referring expression, a name or a member access, is handed on — an argument, an array element, an
+	// object value, a spread; TypeScript only.
+	Passed bool `json:"passed,omitempty"`
 	// Test: the access is test code inside a file that is not a test — a Rust `#[cfg(test)]` module. A test file's
 	// references need no mark: the file is in the model's Tests.
 	Test bool `json:"test,omitempty"`
