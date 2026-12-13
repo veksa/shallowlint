@@ -135,7 +135,8 @@ walk:
 	}
 	last := head[len(head)-1]
 	if last.kind == punct && last.value == "=>" {
-		return start, true
+		// A JavaScript arrow function; in Rust `=>` ends a match arm, a block of the function it is in.
+		return start, language == "ts"
 	}
 	for _, t := range head {
 		if t.kind == name && functionWords[t.value] {
