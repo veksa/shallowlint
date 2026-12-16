@@ -3,8 +3,10 @@ package golang
 import (
 	"go/token"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -198,5 +200,40 @@ func TestTestBuildsReadInParallelShareNoKeys(t *testing.T) {
 	}
 	if helpers != 8 {
 		t.Errorf("%d external tests resolve their package's test helper, want 8", helpers)
+	}
+}
+
+// A Go whose folder is a link — on Windows a junction, which filepath.EvalSymlinks refuses — is found all the same.
+func TestToolchainIsFoundBehindALinkedFolder(t *testing.T) {
+	dir := t.TempDir()
+	name := "go"
+	if runtime.GOOS == "windows" {
+		name = "go.exe"
+	}
+	write(t, dir, map[string]string{"real/bin/" + name: "", "real/src/fmt/print.go": "package fmt\n"})
+	real, link := filepath.Join(dir, "real"), filepath.Join(dir, "link")
+	if err := os.Chmod(filepath.Join(real, "bin", name), 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if runtime.GOOS == "windows" {
+		if out, err := exec.Command("cmd", "/c", "mklink", "/J", link, real).CombinedOutput(); err != nil {
+			t.Fatalf("mklink: %v: %s", err, out)
+		}
+	} else if err := os.Symlink(real, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GOROOT", "")
+	t.Setenv("GOENV", "off")
+	t.Setenv("PATH", filepath.Join(link, "bin"))
+	got, err := os.Stat(FindToolchain().GOROOT)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want, err := os.Stat(real)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !os.SameFile(got, want) {
+		t.Errorf("GOROOT is not %s", real)
 	}
 }

@@ -29,9 +29,12 @@ func FindToolchain() Toolchain {
 	t := Toolchain{GOROOT: setting("GOROOT"), GOMODCACHE: setting("GOMODCACHE")}
 	if t.GOROOT == "" {
 		if binary, err := exec.LookPath("go"); err == nil {
+			// A Windows junction on the way (a Go installed on another drive and linked) cannot be resolved here, but
+			// the path through it leads to the same folder.
 			if real, err := filepath.EvalSymlinks(binary); err == nil {
-				t.GOROOT = filepath.Dir(filepath.Dir(real))
+				binary = real
 			}
+			t.GOROOT = filepath.Dir(filepath.Dir(binary))
 		}
 	}
 	if t.GOMODCACHE == "" {
