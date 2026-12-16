@@ -25,6 +25,7 @@ var ruleDescriptions = map[rules.RuleID]string{
 	rules.TwinConstant:       "A constant's value is written again in another module.",
 	rules.ScatteredEnv:       "An environment variable is read in several modules.",
 	rules.DeadHandler:        "A message is handled but never sent.",
+	rules.WriteOnlyState:     "State is written and never read.",
 }
 
 const docs = "https://github.com/veksa/shallowlint/blob/main/docs/rules"

@@ -1268,3 +1268,28 @@ warning[dead-handler]: CartAction.restore is handled in 1 place, but only tests 
 shallowlint: 0 errors, 3 warnings
 "
 `;
+
+exports[`write-only-state > fires where it should, with a stable message 1`] = `
+"warning[write-only-state]: 2 fields of CartState are written, but nothing reads them: loading, errorCode
+  --> src/cart/cart.state.ts:3:5
+   = note: loading is written at src/cart/cart.reducer.ts:6:15 and 1 more place
+   = note: errorCode is written at src/cart/cart.reducer.ts:13:15
+   = help: show or use the value where it was meant to be, or delete the field with the code that writes it
+   = key: write-only-state:src/cart/cart.state.ts#CartState
+
+warning[write-only-state]: Meter.peak is written, but only tests read it
+  --> src/meter.ts:2:5
+   = note: peak is written at src/meter.ts:6:14; only tests read it
+   = help: show or use the value where it was meant to be, or delete the field with the code that writes it
+   = key: write-only-state:src/meter.ts#Meter
+
+warning[write-only-state]: 2 fields of Poller are written, but nothing reads them: runs, lastRun
+  --> src/poller.ts:2:13
+   = note: runs is written at src/poller.ts:7:14
+   = note: lastRun is written at src/poller.ts:6:14
+   = help: show or use the value where it was meant to be, or delete the field with the code that writes it
+   = key: write-only-state:src/poller.ts#Poller
+
+shallowlint: 0 errors, 3 warnings
+"
+`;

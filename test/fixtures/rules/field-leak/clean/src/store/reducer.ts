@@ -12,3 +12,7 @@ export function leave(state: State): State {
     if (draft.media !== null) draft.media.startMs = draft.positionMs;
   });
 }
+
+export function startOf(media: Media): number {
+  return media.startMs;
+}
