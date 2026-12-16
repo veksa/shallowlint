@@ -1316,3 +1316,21 @@ warning[unused-option]: shorten takes 2 optional parameters that no call passes:
 shallowlint: 0 errors, 3 warnings
 "
 `;
+
+exports[`undeclared-dependency > fires where it should, with a stable message 1`] = `
+"warning[undeclared-dependency]: @acme/slot is imported in 2 files, but package.json does not declare it
+  --> src/panel.ts:1:1
+   = note: imported at src/panel.ts:1
+   = note: imported at src/view.ts:2
+   = help: add it to package.json with the version the code is written for, or stop importing it
+   = key: undeclared-dependency:.#@acme/slot
+
+warning[undeclared-dependency]: tree-types is imported for its types in 1 file, but package.json does not declare it
+  --> src/view.ts:3:1
+   = note: imported at src/view.ts:3
+   = help: add it to package.json with the version the code is written for, or stop importing it
+   = key: undeclared-dependency:.#tree-types
+
+shallowlint: 0 errors, 2 warnings
+"
+`;

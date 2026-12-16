@@ -31,16 +31,23 @@ type Config struct {
 }
 
 type Rules struct {
-	FieldLeak     FieldLeak     `json:"field-leak"`
-	Tangle        Tangle        `json:"tangle"`
-	ShallowModule ShallowModule `json:"shallow-module"`
-	Layers        Layers        `json:"layers"`
-	DeadExport    DeadExport    `json:"dead-export"`
-	DuplicateCode DuplicateCode `json:"duplicate-code"`
-	ClonedModule  ClonedModule  `json:"cloned-module"`
-	TwinConstant  TwinConstant  `json:"twin-constant"`
-	ScatteredEnv  ScatteredEnv  `json:"scattered-env"`
-	DeadHandler   DeadHandler   `json:"dead-handler"`
+	FieldLeak            FieldLeak            `json:"field-leak"`
+	Tangle               Tangle               `json:"tangle"`
+	ShallowModule        ShallowModule        `json:"shallow-module"`
+	Layers               Layers               `json:"layers"`
+	DeadExport           DeadExport           `json:"dead-export"`
+	DuplicateCode        DuplicateCode        `json:"duplicate-code"`
+	ClonedModule         ClonedModule         `json:"cloned-module"`
+	TwinConstant         TwinConstant         `json:"twin-constant"`
+	ScatteredEnv         ScatteredEnv         `json:"scattered-env"`
+	DeadHandler          DeadHandler          `json:"dead-handler"`
+	UndeclaredDependency UndeclaredDependency `json:"undeclared-dependency"`
+}
+
+// UndeclaredDependency tunes the undeclared-dependency rule.
+type UndeclaredDependency struct {
+	// Ignore lists packages the place the code runs in provides, so no package.json declares them.
+	Ignore []string `json:"ignore"`
 }
 
 // DeadHandler tunes the dead-handler rule.
@@ -141,16 +148,17 @@ func Default() Config {
 		Exclude:    []string{},
 		Generated:  []string{},
 		Rules: Rules{
-			FieldLeak:     FieldLeak{Reads: true, MinPlaces: 2, MinModules: 2},
-			Tangle:        Tangle{MinItems: 2},
-			ShallowModule: ShallowModule{Types: false},
-			Layers:        Layers{Order: []Layer{}, Allow: []string{}},
-			DeadExport:    DeadExport{Mode: "auto", Entry: []string{}, Annotations: []string{}, BaseTypes: []string{}},
-			DuplicateCode: DuplicateCode{MinTokens: 60},
-			ClonedModule:  ClonedModule{MinFunctions: 4},
-			TwinConstant:  TwinConstant{CrossLanguage: true},
-			ScatteredEnv:  ScatteredEnv{MinModules: 3},
-			DeadHandler:   DeadHandler{Matchers: []string{}},
+			FieldLeak:            FieldLeak{Reads: true, MinPlaces: 2, MinModules: 2},
+			Tangle:               Tangle{MinItems: 2},
+			ShallowModule:        ShallowModule{Types: false},
+			Layers:               Layers{Order: []Layer{}, Allow: []string{}},
+			DeadExport:           DeadExport{Mode: "auto", Entry: []string{}, Annotations: []string{}, BaseTypes: []string{}},
+			DuplicateCode:        DuplicateCode{MinTokens: 60},
+			ClonedModule:         ClonedModule{MinFunctions: 4},
+			TwinConstant:         TwinConstant{CrossLanguage: true},
+			ScatteredEnv:         ScatteredEnv{MinModules: 3},
+			DeadHandler:          DeadHandler{Matchers: []string{}},
+			UndeclaredDependency: UndeclaredDependency{Ignore: []string{}},
 		},
 	}
 }
@@ -347,6 +355,7 @@ func readTop(value jsjson.Value, config *Config) error {
 			{"twin-constant", section([]field{{"crossLanguage", boolean(&rules.TwinConstant.CrossLanguage)}})},
 			{"scattered-env", section([]field{{"minModules", positive(&rules.ScatteredEnv.MinModules)}})},
 			{"dead-handler", section([]field{{"matchers", names(&rules.DeadHandler.Matchers)}})},
+			{"undeclared-dependency", section([]field{{"ignore", names(&rules.UndeclaredDependency.Ignore)}})},
 		})},
 	}); err != nil {
 		return err

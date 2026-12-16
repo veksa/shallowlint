@@ -39,6 +39,7 @@ of hiding the symptom.
 | [`dead-handler`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-handler.md) | A message factory (an action creator of typescript-fsa, Redux Toolkit or NgRx) that reducers or effects handle and no production code sends: the handlers wait for a message that never comes. Handing the factory to a function of the repository, an object or a JSX attribute counts as sending it. TypeScript. A warning. |
 | [`write-only-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/write-only-state.md) | State the code keeps up to date and nothing reads: a field of a class with behaviour, or a field of a store that reducers change, whose every use is a write. Names read off `any` or written as strings are left out. TypeScript. A warning. |
 | [`unused-option`](https://github.com/veksa/shallowlint/blob/main/docs/rules/unused-option.md) | An optional parameter that no call passes: the function offers a choice nobody makes. Functions handed on as values, platform variants, a library's exports and parameters only tests pass (a clock, a fake) are left out. TypeScript. A warning. |
+| [`undeclared-dependency`](https://github.com/veksa/shallowlint/blob/main/docs/rules/undeclared-dependency.md) | A package the code imports and no `package.json` at its folder or above declares: it is there only because another package brought it. Path aliases, ambient modules of the repository, Node.js modules and folders with a Deno config are left out. TypeScript and JavaScript. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -236,7 +237,8 @@ off.
     "cloned-module": { "minFunctions": 4 },
     "twin-constant": { "crossLanguage": true },
     "scattered-env": { "minModules": 3 },
-    "dead-handler": { "matchers": [] }
+    "dead-handler": { "matchers": [] },
+    "undeclared-dependency": { "ignore": [] }
   }
 }
 ```
@@ -263,6 +265,7 @@ off.
 | `rules.twin-constant.crossLanguage` | `true` | Report a value one language's constant declares and another language's module writes again. |
 | `rules.scattered-env.minModules` | `3` | Modules that must read a variable with one default, or none, before it is reported; reads with different defaults are reported from 2. |
 | `rules.dead-handler.matchers` | `[]` | More functions that take a message factory to recognise its messages, besides the libraries' `ofType`, `isTypeOf`, `case` and the like: handing a factory to one receives it. |
+| `rules.undeclared-dependency.ignore` | `[]` | Packages the place the code runs in provides (an editor's or a game's API), so no `package.json` declares them. |
 
 Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth.
 
@@ -452,6 +455,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
   - `dead-handler`: is this message still meant to happen? Dispatch it where it happens, or delete it with its handlers.
   - `write-only-state`: who was meant to read this? Use the value there, or delete the field with the code that writes it.
   - `unused-option`: does anyone need this choice? Delete the parameter and keep its default in the body.
+  - `undeclared-dependency`: add the package to the package.json of the code that imports it, or stop importing it.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

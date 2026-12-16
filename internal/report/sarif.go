@@ -12,21 +12,22 @@ import (
 // Findings as SARIF 2.1.0, for code scanning: one result per finding, its key as the fingerprint.
 
 var ruleDescriptions = map[rules.RuleID]string{
-	rules.ModuleCycle:        "Modules import each other in a cycle.",
-	rules.Tangle:             "A folder and a module inside it need each other.",
-	rules.FieldLeak:          "State of one module is changed, or read, from others.",
-	rules.ShallowModule:      "A caller has to know more of a module than the module hides.",
-	rules.SharedMutableState: "A global changed at runtime is shared by several modules.",
-	rules.Layers:             "A layer uses a layer above it.",
-	rules.DeadExport:         "An exported item nothing alive reaches.",
-	rules.DeadMember:         "A method of a live class that nothing but tests calls.",
-	rules.DuplicateCode:      "A function body is copied into other files.",
-	rules.ClonedModule:       "Modules are near copies of each other.",
-	rules.TwinConstant:       "A constant's value is written again in another module.",
-	rules.ScatteredEnv:       "An environment variable is read in several modules.",
-	rules.DeadHandler:        "A message is handled but never sent.",
-	rules.WriteOnlyState:     "State is written and never read.",
-	rules.UnusedOption:       "An optional parameter that no call passes.",
+	rules.ModuleCycle:          "Modules import each other in a cycle.",
+	rules.Tangle:               "A folder and a module inside it need each other.",
+	rules.FieldLeak:            "State of one module is changed, or read, from others.",
+	rules.ShallowModule:        "A caller has to know more of a module than the module hides.",
+	rules.SharedMutableState:   "A global changed at runtime is shared by several modules.",
+	rules.Layers:               "A layer uses a layer above it.",
+	rules.DeadExport:           "An exported item nothing alive reaches.",
+	rules.DeadMember:           "A method of a live class that nothing but tests calls.",
+	rules.DuplicateCode:        "A function body is copied into other files.",
+	rules.ClonedModule:         "Modules are near copies of each other.",
+	rules.TwinConstant:         "A constant's value is written again in another module.",
+	rules.ScatteredEnv:         "An environment variable is read in several modules.",
+	rules.DeadHandler:          "A message is handled but never sent.",
+	rules.WriteOnlyState:       "State is written and never read.",
+	rules.UnusedOption:         "An optional parameter that no call passes.",
+	rules.UndeclaredDependency: "A package is imported that no package.json declares.",
 }
 
 const docs = "https://github.com/veksa/shallowlint/blob/main/docs/rules"

@@ -1,0 +1,13 @@
+{
+  "name": "app",
+  "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
+  "dependencies": {
+    "declared-lib": "1.0.0"
+  },
+  "devDependencies": {
+    "@types/tree-types": "1.0.0"
+  }
+}
