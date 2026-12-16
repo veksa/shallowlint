@@ -38,6 +38,7 @@ of hiding the symptom.
 | [`scattered-env`](https://github.com/veksa/shallowlint/blob/main/docs/rules/scattered-env.md) | An environment variable read in several modules of one package: from two modules when they fall back to different defaults (one says `local`, another `dev`), from three otherwise. Tests, scripts and build configs, mode checks (`NODE_ENV`) and the operating system's variables are left out. A warning. |
 | [`dead-handler`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-handler.md) | A message factory (an action creator of typescript-fsa, Redux Toolkit or NgRx) that reducers or effects handle and no production code sends: the handlers wait for a message that never comes. Handing the factory to a function of the repository, an object or a JSX attribute counts as sending it. TypeScript. A warning. |
 | [`write-only-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/write-only-state.md) | State the code keeps up to date and nothing reads: a field of a class with behaviour, or a field of a store that reducers change, whose every use is a write. Names read off `any` or written as strings are left out. TypeScript. A warning. |
+| [`unused-option`](https://github.com/veksa/shallowlint/blob/main/docs/rules/unused-option.md) | An optional parameter that no call passes: the function offers a choice nobody makes. Functions handed on as values, platform variants, a library's exports and parameters only tests pass (a clock, a fake) are left out. TypeScript. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -450,6 +451,7 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
   - `scattered-env`: read the variable once, in one config module with one default, and pass the value on.
   - `dead-handler`: is this message still meant to happen? Dispatch it where it happens, or delete it with its handlers.
   - `write-only-state`: who was meant to read this? Use the value there, or delete the field with the code that writes it.
+  - `unused-option`: does anyone need this choice? Delete the parameter and keep its default in the body.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

@@ -1293,3 +1293,26 @@ warning[write-only-state]: 2 fields of Poller are written, but nothing reads the
 shallowlint: 0 errors, 3 warnings
 "
 `;
+
+exports[`unused-option > fires where it should, with a stable message 1`] = `
+"warning[unused-option]: Queue.add takes an optional first that no call passes
+  --> src/queue.ts:4:5
+   = note: 1 call, with at most 1 argument
+   = help: delete the parameter and keep its default in the body
+   = key: unused-option:src/queue.ts#Queue.add
+
+warning[unused-option]: pad takes an optional fill that no call passes
+  --> src/text.ts:5:14
+   = note: 1 call, with at most 2 arguments
+   = help: delete the parameter and keep its default in the body
+   = key: unused-option:src/text.ts#pad
+
+warning[unused-option]: shorten takes 2 optional parameters that no call passes: limit, ending
+  --> src/text.ts:1:17
+   = note: 2 calls, with at most 1 argument
+   = help: delete the parameters and keep their defaults in the body
+   = key: unused-option:src/text.ts#shorten
+
+shallowlint: 0 errors, 3 warnings
+"
+`;

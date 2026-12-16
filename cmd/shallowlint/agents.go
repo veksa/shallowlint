@@ -34,7 +34,8 @@ const agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
 	"  - `twin-constant`: which module owns this name? Import its constant everywhere; across languages, share one file or generate one side.\n" +
 	"  - `scattered-env`: read the variable once, in one config module with one default, and pass the value on.\n" +
 	"  - `dead-handler`: is this message still meant to happen? Dispatch it where it happens, or delete it with its handlers.\n" +
-	"  - `write-only-state`: who was meant to read this? Use the value there, or delete the field with the code that writes it.\n"
+	"  - `write-only-state`: who was meant to read this? Use the value there, or delete the field with the code that writes it.\n" +
+	"  - `unused-option`: does anyone need this choice? Delete the parameter and keep its default in the body.\n"
 
 func ruleList() string {
 	names := make([]string, len(rules.RULES))

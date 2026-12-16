@@ -1,6 +1,6 @@
 // Package rules runs the rules over a model: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state,
-// layers, dead-export, dead-member, duplicate-code, cloned-module, twin-constant, scattered-env, dead-handler
-// and write-only-state.
+// layers, dead-export, dead-member, duplicate-code, cloned-module, twin-constant, scattered-env, dead-handler,
+// write-only-state and unused-option.
 package rules
 
 import (
@@ -27,6 +27,7 @@ const (
 	ScatteredEnv       RuleID = "scattered-env"
 	DeadHandler        RuleID = "dead-handler"
 	WriteOnlyState     RuleID = "write-only-state"
+	UnusedOption       RuleID = "unused-option"
 )
 
 // Note is a line under a finding: a `note` or a `help`.
