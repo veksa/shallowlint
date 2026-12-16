@@ -1,7 +1,10 @@
 package discover
 
 import (
+	"maps"
+	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -111,9 +114,50 @@ func packageRoots(packages map[string]*PackageInfo) []model.PackageRoot {
 			}
 		}
 		slices.SortFunc(uses, textorder.CodeUnits)
-		roots = append(roots, model.PackageRoot{Dir: dir, Uses: slices.Compact(uses)})
+		roots = append(roots, model.PackageRoot{Dir: dir, Uses: slices.Compact(uses), Declares: slices.SortedFunc(maps.Keys(info.Dependencies), textorder.CodeUnits)})
 	}
 	return roots
+}
+
+// manifests reads what names packages besides the repository's own package.json files.
+func manifests(repository RepositoryFiles) *model.Manifests {
+	found := &model.Manifests{}
+	for _, file := range repository.Files {
+		if base := path.Base(file); base == "deno.json" || base == "deno.jsonc" {
+			found.ImportMaps = append(found.ImportMaps, parentDir(file))
+		}
+	}
+	above := map[string]bool{}
+	for dir := repository.Root; !exists(filepath.Join(dir, ".git")); {
+		parent := filepath.Dir(dir)
+		if parent == dir {
+			// No git repository holds the folder: what lies above it is not the code's.
+			return found
+		}
+		dir = parent
+		data, err := os.ReadFile(filepath.Join(dir, "package.json"))
+		if err != nil {
+			continue
+		}
+		if value, err := jsjson.Parse(data); err == nil {
+			if object, ok := value.(*jsjson.Object); ok {
+				for _, field := range dependencyFields {
+					if entries, ok := get(object, field).(*jsjson.Object); ok {
+						for _, name := range entries.Keys() {
+							above[name] = true
+						}
+					}
+				}
+			}
+		}
+		found.Above = slices.SortedFunc(maps.Keys(above), textorder.CodeUnits)
+	}
+	return found
+}
+
+func exists(file string) bool {
+	_, err := os.Stat(file)
+	return err == nil
 }
 
 func parentDir(dir string) string {

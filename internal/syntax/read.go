@@ -127,6 +127,7 @@ func ReadFacts(fileName string, source string) FileFacts {
 		LocalExports:    localExports,
 		GeneratedHeader: hasGeneratedHeader(text, firstStatement, positions),
 		ParseErrors:     parseErrors,
+		Quoted:          w.quotedNames(),
 	}
 }
 

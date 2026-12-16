@@ -93,6 +93,14 @@ type Item struct {
 	// Message is a message factory: a value built by a call that can be called and has a `type` or a `match` —
 	// an action creator of typescript-fsa, Redux Toolkit or NgRx. TypeScript only.
 	Message bool `json:"message,omitempty"`
+	// Options are the parameters of a function or a method that a caller may leave out; TypeScript only.
+	Options []Option `json:"options,omitempty"`
+}
+
+// Option is an optional parameter: its name and its place among the parameters, from 0.
+type Option struct {
+	Name  string `json:"name"`
+	Index int    `json:"index"`
 }
 
 type Reference struct {
@@ -124,6 +132,12 @@ type Reference struct {
 	// Passed: the referring expression, a name or a member access, is handed on — an argument, an array element, an
 	// object value, a spread; TypeScript only.
 	Passed bool `json:"passed,omitempty"`
+	// Valued: a write whose value is read too (`next = this.count++`, `this.ready ??= open()`); TypeScript only.
+	Valued bool `json:"valued,omitempty"`
+	// Draft: a write that lies under an immer draft, as a reducer's change of its state does; TypeScript only.
+	Draft bool `json:"draft,omitempty"`
+	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; TypeScript only.
+	Arguments int `json:"arguments,omitempty"`
 	// Test: the access is test code inside a file that is not a test — a Rust `#[cfg(test)]` module. A test file's
 	// references need no mark: the file is in the model's Tests.
 	Test bool `json:"test,omitempty"`
@@ -137,8 +151,10 @@ type ImportEdge struct {
 	Reexport bool   `json:"reexport"`
 	// Reexports are the names of To's exports a TypeScript re-export hands on, as To exports them; none with Reexport
 	// set is all of them (`export *`, a namespace, or a language that does not say).
-	Reexports []string   `json:"reexports,omitempty"`
-	Specifier string     `json:"specifier"`
+	Reexports []string `json:"reexports,omitempty"`
+	Specifier string   `json:"specifier"`
+	// Own: the specifier is a name the repository gives itself — a path alias, an ambient module it declares.
+	Own       bool       `json:"own,omitempty"`
 	File      string     `json:"file"`
 	Line      int        `json:"line"`
 	Platforms []Platform `json:"platforms"`
@@ -177,7 +193,10 @@ type Model struct {
 	// on a value whose type is off the classpath, a TypeScript read off `any`. A member of that name may be the one
 	// called.
 	UnresolvedNames []string `json:"unresolvedNames,omitempty"`
-	Diagnostics     []string `json:"diagnostics"`
+	// QuotedNames are the members' names TypeScript code writes as strings where a property's name may stand
+	// (`state['total']`, `pick(state, 'total')`, a list of keys): a member of that name may be the one read.
+	QuotedNames []string `json:"quotedNames,omitempty"`
+	Diagnostics []string `json:"diagnostics"`
 	// Entries is what reaches the code from outside it, read from file names and manifests; nil when not read.
 	Entries *Entries `json:"entries,omitempty"`
 	// Bodies are the function bodies whose fingerprint a body in another file shares, read from the source files by
@@ -194,6 +213,8 @@ type Model struct {
 	Envs []EnvRead `json:"envs,omitempty"`
 	// PackageRoots are the repository's package.json folders and the ones each depends on; nil when not read.
 	PackageRoots []PackageRoot `json:"packageRoots,omitempty"`
+	// Manifests names more packages the code may import; nil when not read.
+	Manifests *Manifests `json:"manifests,omitempty"`
 }
 
 // PackageRoot is a folder with a package.json: an npm package or project of its own. Code in two of them can be
@@ -203,6 +224,17 @@ type PackageRoot struct {
 	Dir string `json:"dir"`
 	// Uses are the folders of the repository's own packages it depends on, as its package manager resolves them.
 	Uses []string `json:"uses,omitempty"`
+	// Declares are the packages its package.json names as a dependency of any kind.
+	Declares []string `json:"declares,omitempty"`
+}
+
+// Manifests is what names the packages the code may import besides the repository's package.json files.
+type Manifests struct {
+	// Above are the packages that package.json files in the folders above the checked one declare, up to the git
+	// repository's root: a check of one folder of a workspace still finds what the workspace's root installs.
+	Above []string `json:"above,omitempty"`
+	// ImportMaps are the folders with a Deno config: what is in them names its packages there.
+	ImportMaps []string `json:"importMaps,omitempty"`
 }
 
 // Body is a function body the clone scan fingerprinted: where it is, how many tokens it has and the hash of its

@@ -452,3 +452,41 @@ func TestAReferenceKnowsItsCallAndItsMember(t *testing.T) {
 	}
 	equal(t, "uses", got, []string{"ofType||true", "case||true", "|match|false", "||true", "||false"})
 }
+
+// A write whose value is used reads the field too; a call knows how many arguments it passes.
+func TestAWriteKnowsWhetherItsValueIsRead(t *testing.T) {
+	source := "s.a = 1;\ns.a++;\ns.a += 2;\ndelete s.a;\nf(s.a++);\ns.a ??= 1;\nx = s.a = 1;\nfor (; ; s.a++) {}\nproduce(s, d => { d.a = 1; });"
+	var got []string
+	for _, reference := range ReadFacts("a.ts", source).References {
+		if reference.Name == "a" {
+			got = append(got, fmt.Sprintf("%s|%v|%v", reference.Access, reference.Valued, reference.Draft))
+		}
+	}
+	equal(t, "writes", got, []string{"write|false|false", "write|false|false", "write|false|false", "write|false|false",
+		"write|true|false", "write|true|false", "write|true|false", "write|false|false", "write|false|true"})
+}
+
+func TestACallCountsItsArguments(t *testing.T) {
+	var got []int
+	for _, reference := range ReadFacts("a.ts", "f();\nf(1, 2);\nf(...list);\nf`x`;\nmap(f);").References {
+		if reference.Name == "f" {
+			got = append(got, reference.Arguments)
+		}
+	}
+	equal(t, "arguments", got, []int{0, 2, -1, -1, 0})
+}
+
+func TestAFunctionListsTheParametersACallerMayLeaveOut(t *testing.T) {
+	source := "export function f(this: X, a: string, b?: string, c = 1, ...rest: string[]) {}\n" +
+		"export const g = (a = 1) => a;\nexport const h: Handler = (a = 1) => a;\nclass K { m(a?: string) {} }"
+	facts := ReadFacts("a.ts", source)
+	equal(t, "f", item(facts, "f").Options, []OptionFact{{"b", 1}, {"c", 2}})
+	equal(t, "g", item(facts, "g").Options, []OptionFact{{"a", 0}})
+	equal(t, "h", item(facts, "h").Options, []OptionFact(nil))
+	equal(t, "m", item(facts, "m").Options, []OptionFact{{"a", 0}})
+}
+
+func TestQuotedNamesStandWhereAPropertysNameMay(t *testing.T) {
+	source := "s['index'];\npick(s, 'argument');\nconst l = ['entry'];\n'left' in s;\nconst c = { dataIndex: 'column', status: 'value' };\nif (x === 'compared') {}"
+	equal(t, "quoted", ReadFacts("a.ts", source).Quoted, []string{"argument", "column", "entry", "index", "left"})
+}

@@ -387,6 +387,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	result.Model.Bodies, result.Model.Twins, result.Model.Strings, result.Model.Envs = found.Bodies, found.Twins,
 		found.Strings, found.Envs
 	result.Model.PackageRoots = workspace.PackageRoots
+	result.Model.Manifests = workspace.Manifests
 	if len(workspace.Projects) == 0 {
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !fresh

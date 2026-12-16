@@ -82,6 +82,8 @@ type Workspace struct {
 	Files RepositoryFiles
 	// PackageRoots are the folders with a package.json and the repository's packages each depends on.
 	PackageRoots []model.PackageRoot
+	// Manifests names more packages the code may import.
+	Manifests *model.Manifests
 }
 
 var (
@@ -158,6 +160,9 @@ func DiagnosticText(diagnostic *ast.Diagnostic) string {
 	return b.String()
 }
 
+// dependencyFields are the fields of a package.json that name packages.
+var dependencyFields = []string{"dependencies", "devDependencies", "peerDependencies", "optionalDependencies"}
+
 func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string) {
 	packages := map[string]*PackageInfo{}
 	var order []string
@@ -186,7 +191,7 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 		var workspaces, scripts []string
 		var name *string
 		if object != nil {
-			for _, field := range []string{"dependencies", "devDependencies", "peerDependencies"} {
+			for _, field := range dependencyFields {
 				switch entries := get(object, field).(type) {
 				case *jsjson.Object:
 					for _, key := range entries.Keys() {
@@ -670,6 +675,7 @@ func Discover(root string, options Options) (*Workspace, error) {
 		Generated:    generated,
 		Packages:     packageFolders(packages, packageOrder),
 		PackageRoots: packageRoots(packages),
+		Manifests:    manifests(repository),
 		Listing:      hex.EncodeToString(sum[:]),
 		Diagnostics:  diagnostics,
 		Files:        repository,

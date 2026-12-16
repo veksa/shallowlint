@@ -1,6 +1,10 @@
 package syntax
 
 import (
+	"maps"
+	"regexp"
+	"slices"
+
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/scanner"
 )
@@ -26,6 +30,8 @@ type walker struct {
 	decoratorDepth int
 	typeDepth      int
 	seenMembers    map[int]map[string]bool
+	// quoted are the names written as strings where a property's name may stand.
+	quoted map[string]bool
 }
 
 func (w *walker) start(n *ast.Node) int {
@@ -150,6 +156,7 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 		position := w.start(id)
 		item := newItem(position, id.Text(), "function", w.exportedName(id.Text(), exported))
 		item.Forward = w.forwardOf(node)
+		item.Options = optionsOf(node)
 		owner := w.addItem(item, -1)
 		w.within(owner, func() { w.visit(node) })
 	case ast.KindClassDeclaration:
@@ -226,6 +233,9 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 				if init != nil {
 					item.Forward = w.forwardOf(init)
 					item.Constant = isConst && isConstantValue(init, 0, false)
+					if annotation == nil {
+						item.Options = optionsOf(init)
+					}
 				}
 				w.addItem(item, -1)
 				w.within(position, func() {
@@ -287,6 +297,9 @@ func (w *walker) namespaceBody(body *ast.Node, namespace int, exported bool) {
 				if init != nil {
 					item.Forward = w.forwardOf(init)
 					item.Constant = isConst && isConstantValue(init, 0, false)
+					if ownType(declarator) == nil {
+						item.Options = optionsOf(init)
+					}
 				}
 				owner := w.addItem(item, namespace)
 				w.within(owner, func() {
@@ -302,6 +315,7 @@ func (w *walker) namespaceBody(body *ast.Node, namespace int, exported bool) {
 			}
 			item := newItem(w.start(id), id.Text(), "function", exported)
 			item.Forward = w.forwardOf(statement)
+			item.Options = optionsOf(statement)
 			owner := w.addItem(item, namespace)
 			w.within(owner, func() { w.visit(statement) })
 		default:
@@ -376,6 +390,7 @@ func (w *walker) classBody(class *ast.Node, classPosition int, exported bool) {
 				item := common(kind)
 				if kind == "method" {
 					item.Forward = w.forwardOf(member)
+					item.Options = optionsOf(member)
 				}
 				w.addItem(item, classPosition)
 			}
@@ -489,6 +504,7 @@ type refOptions struct {
 	local      bool
 	jsx        bool
 	handedOver bool
+	draft      bool
 	// use is the expression the reference names, for the call it is passed to and the member read off it.
 	use *ast.Node
 }
@@ -511,6 +527,9 @@ func (w *walker) reference(position int, name, access string, options refOptions
 		Argument:    argument,
 		Member:      member,
 		Passed:      passed && kind == AccessRead,
+		Valued:      kind == AccessWrite && isValued(options.use),
+		Draft:       kind == AccessWrite && options.draft,
+		Arguments:   argumentsOf(options.use, kind),
 		Via:         via,
 		OnLocal:     options.local && (kind == AccessWrite || kind == AccessMutate),
 		JSX:         options.jsx,
@@ -725,12 +744,138 @@ func (w *walker) isLocal(object *ast.Node) bool {
 		return false
 	}
 	root := receiver.Text()
+	if w.isDraft(object) {
+		return true
+	}
+	return !computed && len(w.built) > 0 && w.built[len(w.built)-1][root]
+}
+
+// isDraft: object is an immer draft or lies under one.
+func (w *walker) isDraft(object *ast.Node) bool {
+	receiver := unwrap(object)
+	for guard := 0; isMember(receiver) && guard < 64; guard++ {
+		receiver = unwrap(receiver.Expression())
+	}
+	if receiver == nil || receiver.Kind != ast.KindIdentifier {
+		return false
+	}
 	for _, scope := range w.drafts {
-		if scope[root] {
+		if scope[receiver.Text()] {
 			return true
 		}
 	}
-	return !computed && len(w.built) > 0 && w.built[len(w.built)-1][root]
+	return false
+}
+
+// isValued: the write's value is read where it stands. An assignment that keeps a value already there (`??=`, `||=`,
+// `&&=`) reads it to decide; any other reads it when the expression is more than a statement of its own.
+func isValued(expression *ast.Node) bool {
+	if expression == nil {
+		return false
+	}
+	_, write := effective(expression)
+	if write == nil || write.Kind == ast.KindDeleteExpression {
+		return false
+	}
+	if write.Kind == ast.KindBinaryExpression {
+		switch write.AsBinaryExpression().OperatorToken.Kind {
+		case ast.KindQuestionQuestionEqualsToken, ast.KindBarBarEqualsToken, ast.KindAmpersandAmpersandEqualsToken:
+			return true
+		}
+	}
+	node, user := effective(write)
+	if user == nil {
+		return false
+	}
+	switch user.Kind {
+	case ast.KindExpressionStatement, ast.KindVoidExpression:
+		return false
+	case ast.KindForStatement:
+		return user.AsForStatement().Condition == node
+	}
+	return true
+}
+
+// argumentsOf is how many arguments a call of the expression passes, or -1 when they cannot be counted.
+func argumentsOf(expression *ast.Node, access string) int {
+	if expression == nil || access != AccessCall {
+		return 0
+	}
+	_, call := effective(expression)
+	if call == nil || call.Kind != ast.KindCallExpression {
+		return -1
+	}
+	for _, argument := range call.Arguments() {
+		if argument.Kind == ast.KindSpreadElement {
+			return -1
+		}
+	}
+	return len(call.Arguments())
+}
+
+// optionsOf are the parameters of a function with a body that a caller may leave out.
+func optionsOf(fn *ast.Node) []OptionFact {
+	fn = skipParens(fn)
+	if fn == nil || !isFunction(fn) || fn.Body() == nil {
+		return nil
+	}
+	var options []OptionFact
+	index := 0
+	for _, parameter := range parametersOf(fn) {
+		name := parameter.Name()
+		if name.Kind == ast.KindIdentifier && name.Text() == "this" {
+			continue
+		}
+		declaration := parameter.AsParameterDeclaration()
+		if name.Kind == ast.KindIdentifier && declaration.DotDotDotToken == nil &&
+			(declaration.QuestionToken != nil || declaration.Initializer != nil) {
+			options = append(options, OptionFact{Name: name.Text(), Index: index})
+		}
+		index++
+	}
+	return options
+}
+
+func isFunction(n *ast.Node) bool {
+	switch n.Kind {
+	case ast.KindFunctionDeclaration, ast.KindFunctionExpression, ast.KindArrowFunction, ast.KindMethodDeclaration:
+		return true
+	}
+	return false
+}
+
+// keyProperty names a property whose string value is the name of another object's property: `dataIndex: 'total'`.
+var keyProperty = regexp.MustCompile(`(?i)(?:key|field|index|prop|property|accessor)$`)
+
+// quote records a string that stands where a property's name may: an index, an argument, an entry of a list, the
+// left side of `in`.
+func (w *walker) quote(n *ast.Node) {
+	node, parent := effective(n)
+	if parent == nil || w.typeDepth > 0 {
+		return
+	}
+	switch parent.Kind {
+	case ast.KindElementAccessExpression, ast.KindArrayLiteralExpression, ast.KindCallExpression, ast.KindNewExpression:
+	case ast.KindBinaryExpression:
+		binary := parent.AsBinaryExpression()
+		if binary.OperatorToken.Kind != ast.KindInKeyword || binary.Left != node {
+			return
+		}
+	case ast.KindPropertyAssignment:
+		if name, ok := keyName(parent.Name()); !ok || !keyProperty.MatchString(name) {
+			return
+		}
+	default:
+		return
+	}
+	if w.quoted == nil {
+		w.quoted = map[string]bool{}
+	}
+	w.quoted[n.Text()] = true
+}
+
+func (w *walker) quotedNames() []string {
+	return slices.Sorted(maps.Keys(w.quoted))
 }
 
 // ── patterns ───────────────────────────────────────────────────────────────
@@ -1123,7 +1268,9 @@ func (w *walker) visit(n *ast.Node) {
 		object := n.Expression()
 		w.visit(object)
 		name := n.Name()
-		w.reference(w.start(name), name.Text(), accessOf(n), refOptions{via: w.mutatorOf(n), local: w.isLocal(object), use: n})
+		w.reference(w.start(name), name.Text(), accessOf(n), refOptions{via: w.mutatorOf(n), local: w.isLocal(object), draft: w.isDraft(object), use: n})
+	case ast.KindStringLiteral, ast.KindNoSubstitutionTemplateLiteral:
+		w.quote(n)
 	case ast.KindElementAccessExpression:
 		w.visit(n.Expression())
 		w.visit(n.AsElementAccessExpression().ArgumentExpression)

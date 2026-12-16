@@ -30,6 +30,7 @@ func built(t *testing.T, path string) *model.Model {
 	found := clones.Scan(workspace.Files.Root, m)
 	m.Bodies, m.Twins, m.Strings, m.Envs = found.Bodies, found.Twins, found.Strings, found.Envs
 	m.PackageRoots = workspace.PackageRoots
+	m.Manifests = workspace.Manifests
 	return m
 }
 

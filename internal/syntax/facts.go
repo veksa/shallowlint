@@ -52,10 +52,16 @@ type ReferenceFact struct {
 	Member string `json:"member,omitempty"`
 	// Passed: the named expression is handed on — an argument, an array element, an object value, a spread —
 	// whether it is a name or a member access.
-	Passed   bool   `json:"passed,omitempty"`
-	Position int    `json:"position"`
-	Name     string `json:"name"`
-	Access   string `json:"access"`
+	Passed bool `json:"passed,omitempty"`
+	// Valued: a write whose value is read too: `x++` inside an expression, `(x ??= y)`, `a = b.c = 1`.
+	Valued bool `json:"valued,omitempty"`
+	// Draft: a write that lies under an immer draft, as a reducer's change of its state does.
+	Draft bool `json:"draft,omitempty"`
+	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; 0 for other uses.
+	Arguments int    `json:"arguments,omitempty"`
+	Position  int    `json:"position"`
+	Name      string `json:"name"`
+	Access    string `json:"access"`
 	// From is the position of the enclosing item, or -1 at module level.
 	From        int  `json:"from"`
 	InFunction  bool `json:"inFunction"`
@@ -81,6 +87,14 @@ type ItemFact struct {
 	Abstract         bool    `json:"abstract,omitempty"`
 	// Supertypes are the types a class or interface extends or implements, as written.
 	Supertypes []string `json:"supertypes,omitempty"`
+	// Options are the optional parameters of a function or a method with a body.
+	Options []OptionFact `json:"options,omitempty"`
+}
+
+// OptionFact is a parameter a caller may leave out: its name and its place among the parameters, from 0.
+type OptionFact struct {
+	Name  string `json:"name"`
+	Index int    `json:"index"`
 }
 
 type FileFacts struct {
@@ -92,6 +106,9 @@ type FileFacts struct {
 	LocalExports    []string `json:"localExports"`
 	GeneratedHeader bool     `json:"generatedHeader"`
 	ParseErrors     []string `json:"parseErrors"`
+	// Quoted are the names written as strings where a property's name may stand: `state['total']`, `pick(state, 'total')`,
+	// a list of keys.
+	Quoted []string `json:"quoted,omitempty"`
 }
 
 // Locate turns a position into a 1-based line and column.

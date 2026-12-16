@@ -126,7 +126,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 7
+const stateSchema = 8
 
 // State is what a build hands the next one.
 type State struct {
@@ -434,6 +434,9 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 				Readonly: item.Readonly, Decorators: decorators, ConstructorLogic: item.ConstructorLogic,
 				Constant: item.Constant, Extends: item.Extends, Abstract: item.Abstract, Supertypes: item.Supertypes,
 			}
+			for _, option := range item.Options {
+				items[k].Options = append(items[k].Options, model.Option{Name: option.Name, Index: option.Index})
+			}
 			if item.Forward >= 0 {
 				if _, ok := forwards[k]; !ok {
 					forwardOrder = append(forwardOrder, k)
@@ -615,6 +618,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						Access: reference.Access, InFunction: reference.InFunction, InDecorator: reference.InDecorator,
 						OnLocal: reference.OnLocal, JSX: reference.JSX, HandedOver: reference.HandedOver,
 						Argument: reference.Argument, Member: reference.Member, Passed: reference.Passed,
+						Valued: reference.Valued, Draft: reference.Draft, Arguments: reference.Arguments,
 						Platforms: []model.Platform{mp},
 					}}
 					if reference.Via >= 0 {
@@ -711,7 +715,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					line, _ := syntax.Locate(facts.LineStarts, fact.Position)
 					imports[id] = &model.ImportEdge{
 						From: module, To: to, Kind: kind, Reexport: fact.Reexport, Specifier: fact.Specifier,
-						File: file, Line: line, Platforms: []model.Platform{mp},
+						File: file, Line: line, Platforms: []model.Platform{mp}, Own: target.Own,
 					}
 					if fact.Reexport {
 						imports[id].Reexports = reexported(nil, fact)
@@ -822,6 +826,18 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 	}
 	slices.SortFunc(unresolvedList, textorder.CodeUnits)
 	untypedList := slices.SortedFunc(maps.Keys(untypedNames), textorder.CodeUnits)
+	quoted := map[string]bool{}
+	for file, entry := range files {
+		// A test names a member in what it says, not to read it.
+		if discover.IsTestFile(file) {
+			continue
+		}
+		for _, name := range entry.facts.Quoted {
+			if memberNames[name] {
+				quoted[name] = true
+			}
+		}
+	}
 	if diagnostics == nil {
 		diagnostics = []string{}
 	}
@@ -830,7 +846,8 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 		Model: &model.Model{
 			Version: version, Backend: semantic.Name, Root: root, Projects: projects, Modules: moduleList,
 			Items: itemList, References: referenceList, Imports: importList, Generated: generatedPairs,
-			UnresolvedImports: unresolvedList, UnresolvedNames: untypedList, Diagnostics: diagnostics,
+			UnresolvedImports: unresolvedList, UnresolvedNames: untypedList,
+			QuotedNames: slices.SortedFunc(maps.Keys(quoted), textorder.CodeUnits), Diagnostics: diagnostics,
 		},
 		State:    &State{Version: version, Schema: stateSchema, Key: stateKey, Files: records, Outside: outside, Listing: workspace.Listing},
 		Resolved: resolved,

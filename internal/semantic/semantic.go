@@ -43,6 +43,8 @@ type ModuleTarget struct {
 	Kind string `json:"kind"`
 	File string `json:"file,omitempty"`
 	Name string `json:"name,omitempty"`
+	// Own marks a package's name the repository gives itself: a path alias, or an ambient module it declares.
+	Own bool `json:"own,omitempty"`
 }
 
 // Import is a specifier written in a file and the UTF-16 start of its string literal.
@@ -638,8 +640,42 @@ func (p *Project) ResolveImports(file string, imports []Import) []ModuleTarget {
 		default:
 			result[i] = ModuleTarget{Kind: "unresolved"}
 		}
+		if result[i].Kind == "package" {
+			result[i].Own = p.isAlias(fact.Specifier) || literal && p.isOwnAmbient(node) ||
+				resolved != "" && p.repositoryFile(resolved) != ""
+		}
 	}
 	return result
+}
+
+// isAlias: the config's `paths` name the specifier.
+func (p *Project) isAlias(specifier string) bool {
+	options := p.program.Options()
+	if options.Paths == nil {
+		return false
+	}
+	for pattern := range options.Paths.Keys() {
+		before, after, star := strings.Cut(pattern, "*")
+		if !star && specifier == pattern || star && before != "" && len(specifier) >= len(before)+len(after) &&
+			strings.HasPrefix(specifier, before) && strings.HasSuffix(specifier, after) {
+			return true
+		}
+	}
+	return false
+}
+
+// isOwnAmbient: the literal names a module a file of the repository declares (`declare module 'x'`).
+func (p *Project) isOwnAmbient(node *ast.Node) (own bool) {
+	defer func() {
+		if recover() != nil {
+			own = false
+		}
+	}()
+	symbol := p.checker.GetSymbolAtLocation(node)
+	if symbol == nil || symbol.ValueDeclaration == nil || symbol.ValueDeclaration.Kind != ast.KindModuleDeclaration {
+		return false
+	}
+	return p.repositoryFile(ast.GetSourceFileOfNode(symbol.ValueDeclaration).FileName()) != ""
 }
 
 func (p *Project) moduleFileOf(node *ast.Node) (fileName string) {
