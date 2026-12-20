@@ -17,6 +17,9 @@
 // (@veksa/shallowlint-rust-<platform>-<arch>) and dist/npm/rust/ (@veksa/shallowlint-rust, which lists them as
 // optional dependencies). A platform without a built binary is left out, so CI can package the one it built. Like
 // Swift's it is opt-in: only a repository with Rust installs it.
+//
+// `node scripts/npm-packages.mjs csharp` does the same for the C# frontend, a NativeAOT binary per platform built
+// into dist/csharp/<platform>-<arch>/: @veksa/shallowlint-csharp-<platform>-<arch> and @veksa/shallowlint-csharp.
 
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -27,7 +30,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const pkg = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8'));
 
 // What shallowlint is, for the description of every package that ships a part of it.
-const about = 'shallowlint, the architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python';
+const about = 'shallowlint, the architecture linter for TypeScript, Kotlin, Swift, Rust, C#, Go and Python';
 
 // npm platform-arch → Go GOOS-GOARCH.
 export const platforms = {
@@ -39,8 +42,9 @@ export const platforms = {
   'win32-x64': 'windows-amd64',
 };
 
-// The platforms the Rust frontend is built for (npm platform-arch), the targets the release workflow builds.
+// The platforms the Rust and C# frontends are built for (npm platform-arch), the targets the release workflow builds.
 export const rustPlatforms = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'];
+export const csharpPlatforms = rustPlatforms;
 
 const wanted = process.argv.slice(2);
 if (wanted.length === 1 && wanted[0] === 'kotlin') {
@@ -52,7 +56,13 @@ if (wanted.length === 1 && wanted[0] === 'swift') {
   process.exit(0);
 }
 if (wanted.length === 1 && wanted[0] === 'rust') {
-  rust();
+  const cargo = fs.readFileSync(path.join(root, 'rust', 'Cargo.toml'), 'utf8');
+  native('rust', 'Rust', rustPlatforms, /^version = "([^"]*)"/m.exec(cargo)?.[1], 'rust/Cargo.toml');
+  process.exit(0);
+}
+if (wanted.length === 1 && wanted[0] === 'csharp') {
+  const project = fs.readFileSync(path.join(root, 'csharp', 'shallowlint-csharp.csproj'), 'utf8');
+  native('csharp', 'C#', csharpPlatforms, /<Version>([^<]*)<\/Version>/.exec(project)?.[1], 'csharp/shallowlint-csharp.csproj');
   process.exit(0);
 }
 for (const name of wanted) {
@@ -91,7 +101,7 @@ for (const [platform, goTarget] of Object.entries(platforms)) {
   fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
   fs.writeFileSync(
     path.join(dir, 'README.md'),
-    `# ${name}\n\nThe ${platform} binary of [shallowlint](https://github.com/veksa/shallowlint), the architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python. Install \`shallowlint\` instead.\n`,
+    `# ${name}\n\nThe ${platform} binary of [shallowlint](https://github.com/veksa/shallowlint), the architecture linter for TypeScript, Kotlin, Swift, Rust, C#, Go and Python. Install \`shallowlint\` instead.\n`,
   );
   console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
 }
@@ -185,8 +195,9 @@ function swift() {
 }
 
 
-// The Rust frontend's packages: a binary per platform, and the package a repository installs.
-function rust() {
+// A native frontend's packages (Rust's, C#'s): a binary per platform, and the package a repository installs. Its
+// own version, read from its build file, must be package.json's.
+function native(id, language, nativePlatforms, ownVersion, versionFile) {
   const common = {
     version: pkg.version,
     license: pkg.license,
@@ -195,31 +206,29 @@ function rust() {
     repository: pkg.repository,
     keywords: pkg.keywords,
   };
-  const cargo = fs.readFileSync(path.join(root, 'rust', 'Cargo.toml'), 'utf8');
-  const cargoVersion = /^version = "([^"]*)"/m.exec(cargo)?.[1];
-  if (cargoVersion !== pkg.version) throw new Error(`rust/Cargo.toml is at ${cargoVersion}, package.json at ${pkg.version}`);
-  const meta = '@veksa/shallowlint-rust';
+  if (ownVersion !== pkg.version) throw new Error(`${versionFile} is at ${ownVersion}, package.json at ${pkg.version}`);
+  const meta = `@veksa/shallowlint-${id}`;
   const optionalDependencies = {};
-  for (const platform of rustPlatforms) {
+  for (const platform of nativePlatforms) {
     const [os, cpu] = platform.split('-');
     const exe = os === 'win32' ? '.exe' : '';
-    const built = path.join(root, 'dist', 'rust', platform, `shallowlint-rust${exe}`);
+    const built = path.join(root, 'dist', id, platform, `shallowlint-${id}${exe}`);
     if (!fs.existsSync(built)) {
       console.log(`${meta}-${platform}: no ${path.relative(root, built)}, left out`);
       continue;
     }
     const name = `${meta}-${platform}`;
-    const dir = path.join(root, 'dist', 'npm', `rust-${platform}`);
+    const dir = path.join(root, 'dist', 'npm', `${id}-${platform}`);
     fs.rmSync(dir, {recursive: true, force: true});
     fs.mkdirSync(path.join(dir, 'bin'), {recursive: true});
-    const target = path.join(dir, 'bin', `shallowlint-rust${exe}`);
+    const target = path.join(dir, 'bin', `shallowlint-${id}${exe}`);
     fs.copyFileSync(built, target);
     fs.chmodSync(target, 0o755);
     fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE'));
     const manifest = {
       name,
       ...common,
-      description: `The ${platform} binary of the Rust frontend of ${about}.`,
+      description: `The ${platform} binary of the ${language} frontend of ${about}.`,
       os: [os],
       cpu: [cpu],
       files: ['bin'],
@@ -228,21 +237,21 @@ function rust() {
     fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
     fs.writeFileSync(
       path.join(dir, 'README.md'),
-      `# ${name}\n\nThe ${platform} binary of the Rust frontend of [shallowlint](https://github.com/veksa/shallowlint). Install \`${meta}\` instead.\n`,
+      `# ${name}\n\nThe ${platform} binary of the ${language} frontend of [shallowlint](https://github.com/veksa/shallowlint). Install \`${meta}\` instead.\n`,
     );
     console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
   }
   // The meta package lists every platform, built here or not: the release builds them all.
-  for (const platform of rustPlatforms) optionalDependencies[`${meta}-${platform}`] = pkg.version;
-  const dir = path.join(root, 'dist', 'npm', 'rust');
+  for (const platform of nativePlatforms) optionalDependencies[`${meta}-${platform}`] = pkg.version;
+  const dir = path.join(root, 'dist', 'npm', id);
   fs.rmSync(dir, {recursive: true, force: true});
   fs.mkdirSync(dir, {recursive: true});
   fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE'));
-  fs.copyFileSync(path.join(root, 'npm', 'rust', 'README.md'), path.join(dir, 'README.md'));
+  fs.copyFileSync(path.join(root, 'npm', id, 'README.md'), path.join(dir, 'README.md'));
   const manifest = {
     name: meta,
     ...common,
-    description: `The Rust frontend of ${about}: installs the binary of this machine's platform.`,
+    description: `The ${language} frontend of ${about}: installs the binary of this machine's platform.`,
     files: [],
     optionalDependencies,
     peerDependencies: {shallowlint: pkg.version},

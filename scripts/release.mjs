@@ -1,7 +1,8 @@
 // Cuts a release: `npm run release 0.2.0`. Sets the version in package.json (the binary embeds it, and so does the
 // Kotlin frontend's jar, whose package @veksa/shallowlint-kotlin takes the same version), in the Swift frontend's
 // swift/Sources/ShallowlintSwift/Version.swift (its packages take it too), in the Rust frontend's rust/Cargo.toml (and
-// its Cargo.lock; its packages take it too) and in the optional dependencies on the
+// its Cargo.lock; its packages take it too), in the C# frontend's csharp/shallowlint-csharp.csproj (its packages take
+// it too) and in the optional dependencies on the
 // platform packages, commits it, tags it and pushes both; the tag's workflow stages the packages on npm (approved by
 // hand) and creates the GitHub release with the binaries. Runs from a clean, up-to-date main after the checks pass.
 
@@ -35,6 +36,7 @@ sh('go', ['test', './...'], {stdio: 'inherit'});
 sh(process.platform === 'win32' ? 'gradlew.bat' : './gradlew', ['--quiet', 'test'], {cwd: path.join(root, 'kotlin'), stdio: 'inherit'});
 if (process.platform === 'darwin') sh('swift', ['test', '--quiet'], {cwd: path.join(root, 'swift'), stdio: 'inherit'});
 sh('cargo', ['test', '--quiet', '--locked'], {cwd: path.join(root, 'rust'), stdio: 'inherit'});
+sh('dotnet', ['run', '--project', 'tests', '-c', 'Release'], {cwd: path.join(root, 'csharp'), stdio: 'inherit'});
 
 pkg.version = version;
 for (const name of Object.keys(pkg.optionalDependencies)) pkg.optionalDependencies[name] = version;
@@ -54,12 +56,22 @@ for (const name of ['Cargo.toml', 'Cargo.lock']) {
   fs.writeFileSync(rustFile, updated);
   rustFiles.push(path.relative(root, rustFile));
 }
-sh('git', ['commit', '--quiet', '-S', '-m', `chore(release): ${version}`, 'package.json', path.relative(root, swiftVersion), ...rustFiles], {stdio: 'inherit'});
+const csharpProject = path.join(root, 'csharp', 'shallowlint-csharp.csproj');
+const csharpSource = fs.readFileSync(csharpProject, 'utf8');
+const csharpUpdated = csharpSource.replace(/<Version>[^<]*<\/Version>/, `<Version>${version}</Version>`);
+if (csharpUpdated === csharpSource) fail(`no Version in ${path.relative(root, csharpProject)}`);
+fs.writeFileSync(csharpProject, csharpUpdated);
+sh(
+  'git',
+  ['commit', '--quiet', '-S', '-m', `chore(release): ${version}`, 'package.json', path.relative(root, swiftVersion), ...rustFiles, path.relative(root, csharpProject)],
+  {stdio: 'inherit'},
+);
 sh('git', ['tag', '-s', version, '-m', version], {stdio: 'inherit'});
 sh('git', ['push', '--quiet', '--atomic', 'origin', 'main', version], {stdio: 'inherit'});
 console.log(
   `release: ${version} tagged and pushed; once the workflow has staged it on npm: npm stage list shallowlint ` +
     '(and each @veksa/shallowlint-<platform>, @veksa/shallowlint-kotlin, @veksa/shallowlint-swift and its two ' +
     '@veksa/shallowlint-swift-darwin-<arch>, @veksa/shallowlint-rust and its five ' +
-    '@veksa/shallowlint-rust-<platform>-<arch>), then npm stage approve <id> for every one',
+    '@veksa/shallowlint-rust-<platform>-<arch>, @veksa/shallowlint-csharp and its five ' +
+    '@veksa/shallowlint-csharp-<platform>-<arch>), then npm stage approve <id> for every one',
 );
