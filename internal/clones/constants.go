@@ -53,6 +53,11 @@ func stringValue(t token, language string) (string, bool) {
 		if strings.Contains(v, `\(`) || strings.HasPrefix(v, "#") {
 			return "", false
 		}
+	case "csharp":
+		if strings.HasPrefix(v, "'") || strings.HasPrefix(v, "$") {
+			return "", false
+		}
+		v = strings.TrimPrefix(v, "@")
 	}
 	quote := v[:1]
 	if strings.HasPrefix(v, `"""`) {
@@ -269,6 +274,16 @@ func constants(tokens []token, language string) map[int]string {
 					found[j] = qualified(inside, tokens[i+1].value)
 				}
 			}
+		case "csharp":
+			// `const string Key = "…";` and `static readonly string Key = "…";`, a type between the word and the name.
+			if t.value == "const" || t.value == "readonly" && i > 0 && tokens[i-1].value == "static" {
+				for j := i + 1; j+2 < len(tokens) && j < i+8 && !tokens[j].first; j++ {
+					if tokens[j].kind == name && tokens[j+1].value == "=" && valueAt(j+2) {
+						found[j+2] = qualified(inside, tokens[j].value)
+						break
+					}
+				}
+			}
 		case "swift":
 			switch {
 			case t.value == "let" && i+1 < len(tokens) && tokens[i+1].kind == name &&
@@ -300,6 +315,13 @@ func opener(tokens []token, open int) string {
 	start := open
 	for start > 0 && !tokens[start].first {
 		start--
+	}
+	// A brace on a line of its own (C#'s and Allman's style) opens what the line above declares.
+	if start == open && start > 0 && tokens[open].value == "{" {
+		start--
+		for start > 0 && !tokens[start].first {
+			start--
+		}
 	}
 	head := tokens[start:open]
 	for k, t := range head {

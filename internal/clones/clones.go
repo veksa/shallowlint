@@ -186,7 +186,7 @@ func scanFile(root, file string) scanned {
 }
 
 // Language is the language the scan reads a file as: "ts" for TypeScript and JavaScript, "kotlin", "swift", "go",
-// "rust", "python"; "" for a file it does not read.
+// "rust", "python", "csharp"; "" for a file it does not read.
 func Language(file string) string { return languageOf(file) }
 
 func languageOf(file string) string {
@@ -204,6 +204,8 @@ func languageOf(file string) string {
 		return "go"
 	case ".rs":
 		return "rust"
+	case ".cs":
+		return "csharp"
 	case ".py":
 		return "python"
 	}
@@ -251,7 +253,8 @@ func init() {
 		null nil true false undefined guard where override private public internal protected static final open data
 		object companion init deinit extension protocol mut pub use mod go defer chan map range select package
 		typealias sealed suspend when inline typeof instanceof void delete get set loop unsafe ref move dyn trait
-		Self raise except global nonlocal assert del it`) {
+		Self raise except global nonlocal assert del it namespace foreach readonly virtual abstract delegate operator
+		implicit explicit params unchecked stackalloc nameof`) {
 		keywords[word] = true
 	}
 }

@@ -104,6 +104,10 @@ func shallowModule(c *context) []Finding {
 		if target == nil || top == nil || facts.isTest(top.File) {
 			continue
 		}
+		// `Tools.Parse()` names a C# static class only to reach its member: the member is what is used.
+		if target == top && csharpHolder(facts, top) {
+			continue
+		}
 		// Reading a field of an interface is knowing the data, not the module: only a type use, at most. The same
 		// for the other data-like types — enums, data classes, abstract contracts — down to a nested one.
 		if !countTypes && (facts.isDataLike(top) || facts.isDataLike(facts.ownerOf(reference.Target))) {
@@ -139,8 +143,15 @@ func shallowModule(c *context) []Finding {
 				callers.set(reference.Module, items)
 			}
 			end := endOf(top)
+			// A C# static class is a namespace of functions, as a file of top-level ones is elsewhere: each member
+			// the caller uses is one more thing to know.
+			if target != top && csharpHolder(facts, top) {
+				end = target
+			}
 			// Constants and plain data objects — limits, theme tokens, dictionaries — are one lookup table to the caller.
-			data := end.Constant || isDataObject(end, facts.children[end.Key])
+			data := end.Constant || isDataObject(end, facts.children[end.Key]) ||
+				// So are a static class's read-only values.
+				end != top && end.Kind == "field" && end.Static && end.Readonly
 			// Same-named exports of several files in the subtree are one shape the caller learns once: platform variants
 			// (`files.ts`, `files.native.ts`), a folder of documents or plugins that each export `doc` and `meta`.
 			id := end.Name
@@ -354,4 +365,10 @@ func isHiddenMember(item *model.Item, items map[string]*model.Item) bool {
 		return false
 	}
 	return item.Visibility == "private" || item.Visibility == "#private"
+}
+
+// csharpHolder: a C# static class with code, a namespace of functions as a file of top-level ones is elsewhere; one
+// of constants and read-only values (a table of texts) is one lookup table, as a data object is.
+func csharpHolder(facts *facts, item *model.Item) bool {
+	return item.Kind == "class" && item.Static && !item.DataShape && facts.languageOf(item.Module) == "csharp"
 }

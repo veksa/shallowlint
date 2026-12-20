@@ -321,6 +321,9 @@ type Entries struct {
 	// Loaded are the files a program loads by a name pattern it builds at run time: the suites an eval runner imports
 	// from a folder it reads (`await import(file)` over the names ending in `.eval.ts`).
 	Loaded []string `json:"loaded,omitempty"`
+	// Members are member names a serialized file calls by name: a Unity event's handler, an animation event, a method
+	// `-executeMethod` runs.
+	Members []string `json:"members,omitempty"`
 }
 
 // Empty is the model of a repository with no TypeScript, before the frontends add theirs: every list there and

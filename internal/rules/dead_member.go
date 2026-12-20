@@ -128,7 +128,7 @@ func deadMember(c *context) []Finding {
 }
 
 // memberLanguages are the languages whose calls on a value the frontend resolves by the value's type.
-var memberLanguages = map[string]bool{"": true, "kotlin": true, "go": true}
+var memberLanguages = map[string]bool{"": true, "kotlin": true, "go": true, "csharp": true}
 
 // calledByName are members a language or a framework calls by their name alone.
 var calledByName = map[string]bool{
@@ -149,6 +149,22 @@ var calledByName = map[string]bool{
 	"String": true, "Error": true, "GoString": true, "Format": true, "Unwrap": true, "Is": true, "As": true,
 }
 
+// csharpCalledByName are the C# members the compiler or the runtime bind by name: foreach, await, deconstruction,
+// collection initializers, using, fixed, and the object members.
+var csharpCalledByName = map[string]bool{
+	"GetEnumerator": true, "MoveNext": true, "Current": true, "GetAwaiter": true, "GetResult": true, "IsCompleted": true,
+	"OnCompleted": true, "UnsafeOnCompleted": true, "Deconstruct": true, "Add": true, "Dispose": true,
+	"DisposeAsync": true, "ToString": true, "Equals": true, "GetHashCode": true, "Main": true, "PrintMembers": true,
+	"GetPinnableReference": true,
+}
+
+// csharpBuilderMembers are the members the compiler calls on an async method builder, a class named `…MethodBuilder`
+// by convention, and the one the debugger reads.
+var csharpBuilderMembers = map[string]bool{
+	"Create": true, "Start": true, "Task": true, "SetStateMachine": true, "SetResult": true, "SetException": true,
+	"AwaitOnCompleted": true, "AwaitUnsafeOnCompleted": true, "ObjectIdForDebugger": true,
+}
+
 func (d *liveness) deadMemberCandidate(member *model.Item) bool {
 	f := d.f
 	if member == nil || member.Parent == nil || (member.Kind != "method" && member.Kind != "accessor") ||
@@ -160,13 +176,22 @@ func (d *liveness) deadMemberCandidate(member *model.Item) bool {
 	if !memberLanguages[language] || f.isTest(member.File) || f.isTestHelper(member.Module) {
 		return false
 	}
-	// A JSON mapper reads every public Kotlin property of what it writes, computed ones too.
-	if language == "kotlin" && member.Kind != "method" && member.Visibility != "private" {
+	// A JSON mapper reads every public Kotlin property of what it writes, computed ones too; so do C# serializers,
+	// inspectors and data bindings.
+	if (language == "kotlin" || language == "csharp") && member.Kind != "method" && member.Visibility != "private" {
+		return false
+	}
+	// The compiler binds some C# members by name; a Unity event or animation in a serialized file calls one by its
+	// name too.
+	if language == "csharp" && (csharpCalledByName[member.Name] || d.calledByAsset(member.Name)) {
 		return false
 	}
 	class := f.items[*member.Parent]
 	top := f.topOf(member.Key)
 	if class == nil || top == nil || class.Parent != nil && class.Kind != "class" || !d.alive[top.Key] {
+		return false
+	}
+	if language == "csharp" && csharpBuilderMembers[member.Name] && strings.HasSuffix(class.Name, "MethodBuilder") {
 		return false
 	}
 	// A TypeScript type alias is an interface's shape; a Go named type other than a struct has methods of its own.
@@ -177,8 +202,9 @@ func (d *liveness) deadMemberCandidate(member *model.Item) bool {
 		return false
 	}
 	// A library's users call its public members, and whatever starts an entry calls those of the classes it declares.
+	// A C# library's users also subclass its public classes and call their protected members.
 	public := member.Visibility != "private" && member.Visibility != "protected" &&
-		(language == "" || d.public(member, language))
+		(language == "" || d.public(member, language)) || language == "csharp" && member.Visibility == "protected"
 	if public && (d.libs[d.projectOf[top.Module]] && top.Exported || d.api[top.Key]) {
 		return false
 	}
@@ -193,4 +219,18 @@ func (d *liveness) variantGroup(item *model.Item) string {
 // shortFile is a file's name without its folder.
 func shortFile(file string) string {
 	return file[strings.LastIndex(file, "/")+1:]
+}
+
+// calledByAsset: a serialized file or a Unity command line calls the member by its name, or by a name it builds from
+// this one's start (`Run*`).
+func (d *liveness) calledByAsset(name string) bool {
+	if d.calledFromAssets[name] {
+		return true
+	}
+	for called := range d.calledFromAssets {
+		if prefix, ok := strings.CutSuffix(called, "*"); ok && strings.HasPrefix(name, prefix) {
+			return true
+		}
+	}
+	return false
 }

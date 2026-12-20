@@ -61,3 +61,34 @@ func TestDeadMemberTellsNestedClassesApart(t *testing.T) {
 		}
 	}
 }
+
+// A C# library's public class keeps its public and protected members: its users call and override them. Its
+// internal and private ones are its own.
+func TestDeadMemberKeepsTheAPIOfACSharpLibrary(t *testing.T) {
+	parent := func(key string) *string { return &key }
+	item := func(key, name, kind, visibility string, line int, up *string) model.Item {
+		return model.Item{Key: key, Name: name, Kind: kind, Module: "lib/Writer", File: "lib/Writer.cs", Line: line,
+			Exported: visibility == "public", Visibility: visibility, Parent: up}
+	}
+	m := &model.Model{
+		Projects: []model.ProjectSummary{{Config: "lib/Lib.csproj", Language: "csharp"}},
+		Modules:  []model.Module{{ID: "lib/Writer", Project: "lib/Lib.csproj", Files: []string{"lib/Writer.cs"}}},
+		Items: []model.Item{
+			item("w", "Writer", "class", "public", 1, nil),
+			item("w.write", "Write", "method", "public", 2, parent("w")),
+			item("w.flush", "Flush", "method", "protected", 3, parent("w")),
+			item("w.tally", "Tally", "method", "internal", 4, parent("w")),
+			item("w.reset", "Reset", "method", "private", 5, parent("w")),
+		},
+		Entries: &model.Entries{Libraries: []string{"lib/Lib.csproj"}},
+	}
+	var got []string
+	for _, finding := range Run(m, config.Default()) {
+		if finding.Rule == DeadMember {
+			got = append(got, finding.Message)
+		}
+	}
+	if want := "2 members of Writer are never called: Tally, Reset"; len(got) != 1 || got[0] != want {
+		t.Errorf("findings %q, want [%q]", got, want)
+	}
+}

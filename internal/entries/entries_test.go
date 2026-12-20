@@ -169,3 +169,81 @@ func TestFilesALoaderLoadsByAPatternAreLoaded(t *testing.T) {
 		t.Errorf("loaded = %v, want %v", got, want)
 	}
 }
+
+func writeAll(t *testing.T, files map[string]string) (string, []string) {
+	t.Helper()
+	root := t.TempDir()
+	var names []string
+	for name, text := range files {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		names = append(names, name)
+	}
+	slices.Sort(names)
+	return root, names
+}
+
+func TestUnityScenesNameTheScriptsAndHandlersTheyUse(t *testing.T) {
+	root, files := writeAll(t, map[string]string{
+		"game/Assets/Code/Spinner.cs.meta": "fileFormatVersion: 2\nguid: 0123456789abcdef0123456789abcdef\n",
+		"game/Assets/Code/Spinner.cs":      "class Spinner {}",
+		"game/Assets/Code/Unused.cs.meta":  "fileFormatVersion: 2\nguid: fedcba9876543210fedcba9876543210\n",
+		"game/Assets/Code/Unused.cs":       "class Unused {}",
+		"game/Assets/Main.unity": "MonoBehaviour:\n  m_Script: {fileID: 11500000, guid: 0123456789abcdef0123456789abcdef, type: 3}\n" +
+			"      - m_TargetAssemblyTypeName: Demo.Panel+Button, Code\n        m_MethodName: OnPressed\n",
+		"game/Assets/Walk.anim": "  m_Events:\n  - functionName: Step\n",
+	})
+	entries := Scan(root, files, nil)
+	if want := []string{"Button", "Spinner"}; !slices.Equal(entries.Names, want) {
+		t.Errorf("names = %v, want %v", entries.Names, want)
+	}
+	if want := []string{"OnPressed", "Step"}; !slices.Equal(entries.Members, want) {
+		t.Errorf("members = %v, want %v", entries.Members, want)
+	}
+}
+
+func TestUnityExecuteMethodNamesTheClassAndMethod(t *testing.T) {
+	root, files := writeAll(t, map[string]string{
+		"game/ProjectSettings/ProjectVersion.txt": "m_EditorVersion: 6000.0.0f1\n",
+		"build.sh":        "unity -batchmode -executeMethod Demo.Tools.Building.Run\n",
+		"tools/export.sh": "export_project() { unity -executeMethod \"Demo.Tools.$1\"; }\nexport_project Building.Export\n",
+		"tools/store.mjs": "run(['-executeMethod', `Demo.Tools.Store.Export${suffix}`]);\n",
+		"docs/notes.md":   "Run `Building.Other` by hand.\n",
+	})
+	entries := Scan(root, files, nil)
+	// `Demo.Tools.$1` adds a pair that names nothing: harmless.
+	if want := []string{"Building", "Demo", "Store"}; !slices.Equal(entries.Names, want) {
+		t.Errorf("names = %v, want %v", entries.Names, want)
+	}
+	if want := []string{"Export", "Export*", "Run", "Tools"}; !slices.Equal(entries.Members, want) {
+		t.Errorf("members = %v, want %v", entries.Members, want)
+	}
+}
+
+func TestPackedCSharpProjectsAndUnconsumedUnityPackagesAreLibraries(t *testing.T) {
+	root, files := writeAll(t, map[string]string{
+		"lib/Lib.csproj":                            "<Project><PropertyGroup><PackageId>Demo.Lib</PackageId></PropertyGroup></Project>",
+		"app/App.csproj":                            "<Project><PropertyGroup><OutputType>Exe</OutputType><IsPackable>true</IsPackable></PropertyGroup></Project>",
+		"tool/Tool.csproj":                          "<Project></Project>",
+		"pkg/package.json":                          `{"name": "com.demo.kit", "unity": "6000.0"}`,
+		"pkg/Runtime/Kit.cs":                        "class Kit {}",
+		"pkg/Samples~/A.cs":                         "class A {}",
+		"own/package.json":                          `{"name": "com.demo.own", "unity": "6000.0"}`,
+		"own/Own.cs":                                "class Own {}",
+		"game/Packages/manifest.json":               `{"dependencies": {"com.demo.own": "file:../../own"}}`,
+		"game/Packages/com.demo.inner/package.json": `{"name": "com.demo.inner", "unity": "6000.0"}`,
+		"game/Packages/com.demo.inner/Inner.cs":     "class Inner {}",
+	})
+	projects := []model.ProjectSummary{{Config: "lib/Lib.csproj"}, {Config: "app/App.csproj"}, {Config: "tool/Tool.csproj"}}
+	entries := Scan(root, files, projects)
+	if want := []string{"lib/Lib.csproj"}; !slices.Equal(entries.Libraries, want) {
+		t.Errorf("libraries = %v, want %v", entries.Libraries, want)
+	}
+	if want := []string{"pkg/Runtime/Kit.cs"}; !slices.Equal(entries.Surface, want) {
+		t.Errorf("surface = %v, want %v", entries.Surface, want)
+	}
+}

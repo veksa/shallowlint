@@ -5,6 +5,7 @@
 package entries
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"os"
@@ -24,6 +25,7 @@ func Scan(root string, files []string, projects []model.ProjectSummary) *model.E
 	s := &scanner{root: root, have: make(map[string]bool, len(files)), files: files}
 	for _, file := range files {
 		s.have[file] = true
+		s.unity = s.unity || strings.HasSuffix("/"+file, "/ProjectSettings/ProjectVersion.txt")
 	}
 	s.packages()
 	for _, file := range files {
@@ -32,9 +34,10 @@ func Scan(root string, files []string, projects []model.ProjectSummary) *model.E
 	}
 	s.mainGuards()
 	s.libraries(projects)
+	s.unityAssets()
 	return &model.Entries{
 		Files: sorted(s.entryFiles), Names: sorted(s.names), Surface: sorted(s.surface), Libraries: sorted(s.libraryConfigs),
-		Loaded: sorted(s.loaded),
+		Loaded: sorted(s.loaded), Members: sorted(s.members),
 	}
 }
 
@@ -43,7 +46,11 @@ type scanner struct {
 	files []string
 	have  map[string]bool
 	// What Scan returns, as model.Entries names them.
-	entryFiles, names, surface, libraryConfigs, loaded []string
+	entryFiles, names, surface, libraryConfigs, loaded, members []string
+	// unity: the repository holds a Unity project, so its scripts and docs may run the editor's `-executeMethod`.
+	unity bool
+	// scripts are the C# scripts a Unity scene, prefab or asset attaches, by the GUID of their .meta file.
+	scripts map[string]bool
 	// routed are the project folders whose app/ (and pages/) folders a file router reads.
 	routed []string
 	// guardable are the JavaScript and TypeScript files that are no entry by their name: a main guard may make one.
@@ -238,6 +245,8 @@ type packageJSON struct {
 	Dependencies    map[string]string `json:"dependencies"`
 	DevDependencies map[string]string `json:"devDependencies"`
 	PeerDeps        map[string]string `json:"peerDependencies"`
+	// Unity is the editor version a Unity package needs: a package.json with it is a Unity package.
+	Unity any `json:"unity"`
 }
 
 // shebang tells a file whose first line is `#!`, reading only its first two bytes.
@@ -271,6 +280,16 @@ func (s *scanner) packages() {
 	var all []found
 	used := map[string]bool{}
 	for _, file := range s.files {
+		if path.Base(file) == "manifest.json" && path.Base(path.Dir(file)) == "Packages" {
+			// A Unity project's packages: one of the repository it names is used there.
+			var manifest packageJSON
+			if json.Unmarshal(s.read(file), &manifest) == nil {
+				for name := range manifest.Dependencies {
+					used[name] = true
+				}
+			}
+			continue
+		}
 		if path.Base(file) != "package.json" || skipped(file) {
 			continue
 		}
@@ -307,6 +326,16 @@ func (s *scanner) packages() {
 		s.scriptFiles(pkg.dir, info.Scripts)
 		inRepo := info.Name != "" && used[info.Name]
 		published := !info.Private && info.Name != ""
+		// A package embedded in a Unity project (`<project>/Packages/<name>/`) is that project's own code.
+		embedded := path.Base(path.Dir(pkg.dir)) == "Packages"
+		if info.Unity != nil && published && !inRepo && !embedded {
+			// A Unity package no project of the repository takes is published: all of its code is its surface.
+			for _, file := range s.files {
+				if strings.HasSuffix(file, ".cs") && isUnder(file, pkg.dir) && !strings.Contains(file[len(pkg.dir):], "~/") {
+					s.surface = append(s.surface, file)
+				}
+			}
+		}
 		surface := []any{info.Main, info.Module, info.Types, info.Typings, info.Source, info.ReactNative, info.Browser, info.Exports}
 		for _, field := range surface {
 			for _, target := range stringsOf(field) {
@@ -472,6 +501,10 @@ var (
 // manifest reads the class names a platform file names.
 func (s *scanner) manifest(file string) {
 	base := path.Base(file)
+	if s.unity && (unityCommand[path.Ext(base)] || shellLike(base)) && !skipped(file) {
+		// A Unity batch run is started from a script, a CI file or the commands a doc lists.
+		s.executeMethods(file)
+	}
 	switch {
 	case shellLike(base) && !skipped(file):
 		s.runFiles(path.Dir(file), string(s.read(file)))
@@ -509,6 +542,8 @@ func (s *scanner) manifest(file string) {
 				s.name(strings.TrimSpace(line))
 			}
 		}
+	case unityAsset[path.Ext(base)] && !skipped(file):
+		s.unityAsset(file)
 	case base == "pyproject.toml":
 		s.pythonScripts(file)
 	case path.Ext(base) == ".java" && !skipped(file):
@@ -681,6 +716,8 @@ func joinDir(dir, inner string) string {
 var (
 	gradlePublishes = regexp.MustCompile(`maven-publish|java-library|java-gradle-plugin|\bpublishing\s*\{`)
 	cargoBin        = regexp.MustCompile(`(?m)^\[\[bin\]\]`)
+	csprojPacked    = regexp.MustCompile(`<PackageId>|<IsPackable>\s*true|<GeneratePackageOnBuild>\s*true`)
+	csprojProgram   = regexp.MustCompile(`<OutputType>\s*(?:Exe|WinExe)\s*<|<IsTestProject>\s*true|<IsPackable>\s*false`)
 )
 
 // libraries tells the projects that read as libraries by their build files.
@@ -695,6 +732,10 @@ func (s *scanner) libraries(projects []model.ProjectSummary) {
 			library = strings.Contains(string(s.read(config)), ".library(")
 		case strings.HasSuffix(config, ".gradle") || strings.HasSuffix(config, ".gradle.kts"):
 			library = gradlePublishes.Match(s.read(config))
+		case strings.HasSuffix(config, ".csproj"):
+			// A project packed for NuGet hands its public types to its users; a program or a test project is no library.
+			text := s.read(config)
+			library = csprojPacked.Match(text) && !csprojProgram.Match(text)
 		case path.Base(config) == "Cargo.toml":
 			dir := joinDir(path.Dir(config), "")
 			if dir == "." {
@@ -707,5 +748,79 @@ func (s *scanner) libraries(projects []model.ProjectSummary) {
 		if library {
 			s.libraryConfigs = append(s.libraryConfigs, config)
 		}
+	}
+}
+
+var (
+	// unityAsset are the serialized files of a Unity project: what they attach and call is code used by the engine.
+	unityAsset = map[string]bool{
+		".unity": true, ".prefab": true, ".asset": true, ".controller": true, ".overrideController": true, ".anim": true,
+		".playable": true, ".mat": true, ".preset": true, ".mixer": true, ".signal": true, ".lighting": true,
+	}
+	// unityScript is a serialized reference to a script: `m_Script: {fileID: 11500000, guid: 0123…, type: 3}`.
+	unityScript = regexp.MustCompile(`m_Script:\s*\{[^}]*guid:\s*([0-9a-f]{32})`)
+	// unityCall is a member a UnityEvent or an animation event calls by name, and the type a UnityEvent names.
+	unityCall    = regexp.MustCompile(`(?m)^[\s-]*(?:m_MethodName|functionName):\s*([A-Za-z_]\w*)\s*$`)
+	unityType    = regexp.MustCompile(`(?m)^[\s-]*m_TargetAssemblyTypeName:\s*([\w.+]+)`)
+	metaGUID     = regexp.MustCompile(`(?m)^guid:\s*([0-9a-f]{32})`)
+	unityCommand = map[string]bool{
+		".md": true, ".yml": true, ".yaml": true, ".json": true, ".ps1": true, ".cmd": true, ".bat": true, ".js": true,
+		".mjs": true, ".cjs": true, ".ts": true, ".mts": true, ".py": true,
+	}
+	// typeMember is `Type.Member` in a file that runs Unity's `-executeMethod`: the method it runs may be spelled
+	// whole (`-executeMethod Tools.Build.Run`), passed to a shell function (`export Build.Run`) or built from a
+	// template (`Build.Run${suffix}`, kept as the prefix `Run*`).
+	typeMember = regexp.MustCompile(`\b[A-Z]\w*(?:\.[A-Z]\w*)+(\$\{)?`)
+)
+
+// unityAsset keeps the scripts a serialized Unity file attaches, by their GUIDs, and the members its events call.
+func (s *scanner) unityAsset(file string) {
+	data := s.read(file)
+	if s.scripts == nil {
+		s.scripts = map[string]bool{}
+	}
+	for _, match := range unityScript.FindAllSubmatch(data, -1) {
+		s.scripts[string(match[1])] = true
+	}
+	for _, match := range unityCall.FindAllSubmatch(data, -1) {
+		s.members = append(s.members, string(match[1]))
+	}
+	for _, match := range unityType.FindAllSubmatch(data, -1) {
+		s.name(strings.ReplaceAll(string(match[1]), "+", "."))
+	}
+}
+
+// unityAssets names the scripts the serialized files attach: a script's class is named after its file, and its
+// GUID is in the .meta file beside it.
+func (s *scanner) unityAssets() {
+	if len(s.scripts) == 0 {
+		return
+	}
+	for _, file := range s.files {
+		if !strings.HasSuffix(file, ".cs.meta") {
+			continue
+		}
+		if match := metaGUID.FindSubmatch(s.read(file)); match != nil && s.scripts[string(match[1])] {
+			s.names = append(s.names, strings.TrimSuffix(path.Base(file), ".cs.meta"))
+		}
+	}
+}
+
+// executeMethods keeps the classes and methods a script or a doc may run through Unity's `-executeMethod`: every
+// `Type.Member` of a file that uses it.
+func (s *scanner) executeMethods(file string) {
+	data := s.read(file)
+	if !bytes.Contains(data, []byte("-executeMethod")) {
+		return
+	}
+	for _, match := range typeMember.FindAllSubmatch(data, -1) {
+		// The last two segments of `Namespace.Type.Method`.
+		chain := strings.Split(strings.TrimSuffix(string(match[0]), "${"), ".")
+		s.names = append(s.names, chain[len(chain)-2])
+		member := chain[len(chain)-1]
+		if len(match[1]) > 0 {
+			member += "*"
+		}
+		s.members = append(s.members, member)
 	}
 }

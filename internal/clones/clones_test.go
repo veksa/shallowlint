@@ -63,6 +63,24 @@ const ruleFn: Rules = props => {
 		{"go", "func (s *Store) Load(id string) (Item, error) {\n\tfor _, x := range s.items {\n\t\tif x.ID == id {\n\t\t\treturn x, nil\n\t\t}\n\t}\n\treturn Item{}, nil\n}\n", "Load:01-08"},
 		{"rust", "impl Store {\n    pub fn load(&self, id: &str) -> Option<&Item> {\n        let s = r#\"{\"#;\n        match parse(s) { Ok(v) => { keep(v) } Err(e) => { drop(e) } }\n        self.items.iter().find(|x| x.id == id)\n    }\n}\n", "load:02-06"},
 		{"rust", "fn keep() {\n    a();\n}\n#[cfg(test)]\nmod tests {\n    fn helper() {\n        b();\n    }\n    #[test]\n    fn keeps() {\n        keep();\n    }\n}\n#[cfg(not(test))]\nfn real() {\n    c();\n}\n#[tokio::test]\nasync fn waits() {\n    d();\n}\n", "keep:01-03 real:15-17"},
+		{"csharp", `#region Store
+public record Point(int X, int Y) {
+    public int Sum() => X + Y;
+}
+public class Store<T> where T : class, new() {
+    public T Make<TKey>(TKey key) where TKey : class {
+        if (key == null) { return new T(); }
+        var text = @"{" + $"{key}{{";
+        return new T();
+    }
+    public int Size { get { return 1; } }
+    void Each() {
+        foreach (var x in items) { Use(x); }
+        Action a = () => { Use(1); };
+    }
+}
+#endregion
+`, "Make:06-10 Each:12-15 Action:14-14"},
 		{"python", "class Store:\n    def load(self, id):\n        if id:\n            return self.items[id]\n        return None\n\n    async def save(self, item):\n        self.items[item.id] = item\nx = 1\n", "load:02-05 save:07-08"},
 	}
 	for _, c := range cases {

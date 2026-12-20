@@ -5,7 +5,8 @@
 // The protocol, version 1:
 //
 //   - shallowlint finds the language's projects: folders holding a marker file (a Gradle build or settings file
-//     for Kotlin; a Package.swift, an Xcode project or a podspec for Swift; a Cargo.toml for Rust) that own at least one source file, the
+//     for Kotlin; a Package.swift, an Xcode project or a podspec for Swift; a Cargo.toml for Rust; a .csproj or a Unity
+//     project's version file for C#) that own at least one source file, the
 //     nearest marker owning a file. Files come from the repository listing, so .gitignore and the config's exclude
 //     apply.
 //   - It finds the frontend: the descriptor's variable, then its npm package (one per platform for a native
@@ -45,7 +46,7 @@ const Protocol = 1
 
 // Descriptor tells shallowlint how to find and run the frontend of a language.
 type Descriptor struct {
-	// Language names the language in the model's projects: "kotlin", "swift", "python", "rust", "go".
+	// Language names the language in the model's projects: "kotlin", "swift", "python", "rust", "csharp", "go".
 	Language string
 	// Noun is what the projects are called in messages: "Gradle project".
 	Noun string
@@ -166,6 +167,33 @@ var Rust = Descriptor{
 	Windows:  true,
 }
 
+// CSharp is the frontend of C#, @veksa/shallowlint-csharp: a native binary with Roslyn inside for each platform .NET
+// compiles ahead of time to. A project is a .csproj or a Unity project (its ProjectSettings/ProjectVersion.txt); the
+// .csproj files in a Unity project's folder are its editor's output and make none. C# files neither owns are one more
+// project at the root, read the way Unity reads code under an assembly definition.
+var CSharp = Descriptor{
+	Language: "csharp",
+	Noun:     "C# project",
+	Markers:  []string{"*.csproj", "ProjectSettings/ProjectVersion.txt"},
+	Sources:  []string{".cs"},
+	// The build files that say which assembly a source is compiled in and what it sees. A .meta file of an assembly
+	// definition carries the GUID other definitions may name it by; it is left out, as it never changes.
+	Inputs: []string{".cs", ".csproj", ".props", ".asmdef", ".asmref"},
+	Skip:   []string{"obj", "bin"},
+	// Unity skips folders whose name ends in `~` (`Samples~`) or starts with a dot.
+	Ignore:       regexp.MustCompile(`(?:^|/)(?:[^/]*~|\.[^/]*)/`),
+	Package:      "@veksa/shallowlint-csharp-{platform}-{arch}",
+	Artifact:     "bin/shallowlint-csharp",
+	Meta:         "@veksa/shallowlint-csharp",
+	Command:      "shallowlint-csharp",
+	FileList:     true,
+	Env:          "SHALLOWLINT_CSHARP",
+	ClasspathEnv: "SHALLOWLINT_CSHARP_REFERENCES",
+	Windows:      true,
+	Requirement:  "macOS, Linux with glibc 2.35 or later, or Windows x64",
+	Loose:        "*.cs",
+}
+
 // Go is read inside shallowlint, by package golang: no frontend to install.
 var Go = Descriptor{
 	Language: "go",
@@ -180,7 +208,7 @@ var Go = Descriptor{
 }
 
 // All are the frontends shallowlint knows, in the order they run.
-var All = []Descriptor{Kotlin, Swift, Rust, Go, Python}
+var All = []Descriptor{Kotlin, Swift, Rust, CSharp, Go, Python}
 
 // Project is a folder the frontend reads, and the source files it owns; Config is the marker that makes it one.
 // Tests are its test sources, apart from Files.

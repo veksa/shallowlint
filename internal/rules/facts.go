@@ -47,7 +47,8 @@ type facts struct {
 	// frameworkUsers are the modules that import a test framework from code that is not a test.
 	frameworkUsers map[string]bool
 	shapes         map[string]bool
-	// languages is the language of each module's project: "kotlin", "swift", "rust", "go", "python"; "" for TypeScript.
+	// languages is the language of each module's project: "kotlin", "swift", "rust", "csharp", "go", "python"; "" for
+	// TypeScript.
 	languages map[string]string
 }
 
@@ -240,7 +241,8 @@ func (f *facts) parentOf(module string) (string, bool) {
 	return *parent, true
 }
 
-// languageOf is the language of a module's project: "kotlin", "swift", "rust", "go", "python"; "" for TypeScript.
+// languageOf is the language of a module's project: "kotlin", "swift", "rust", "csharp", "go", "python"; "" for
+// TypeScript.
 func (f *facts) languageOf(module string) string { return f.languages[module] }
 
 func (f *facts) isTest(file string) bool {

@@ -149,6 +149,22 @@ func envReads(tokens []token, language string) []envRead {
 				}
 				reads = append(reads, after(read, i+3))
 			}
+		case "csharp":
+			if t.value != "GetEnvironmentVariable" && t.value != "SetEnvironmentVariable" || at(i-1) != "." ||
+				at(i-2) != "Environment" || at(i+1) != "(" {
+				continue
+			}
+			key, ok := literal(i + 2)
+			if !ok {
+				continue
+			}
+			if t.value == "SetEnvironmentVariable" {
+				reads = append(reads, envRead{key: key, write: true, line: t.line, column: t.col + 1})
+				continue
+			}
+			if at(i+3) == ")" {
+				reads = append(reads, after(envRead{key: key, line: t.line, column: t.col + 1}, i+3, "??"))
+			}
 		case "swift":
 			if t.value != "environment" || at(i-1) != "." || at(i-2) != "processInfo" || at(i+1) != "[" || at(i+3) != "]" {
 				continue

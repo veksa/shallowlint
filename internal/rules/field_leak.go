@@ -176,8 +176,23 @@ func readIsAPI(facts *facts, field *model.Item) bool {
 		return field.Visibility == "public" || neverWritten(facts, field)
 	case "go":
 		return neverWritten(facts, field)
+	case "csharp":
+		// A Unity script's serialized fields and a settable property filled in by an object initializer cannot be
+		// readonly, yet nothing changes them once the object is built.
+		return neverChanged(facts, field)
 	}
 	return false
+}
+
+// neverChanged: no code writes or mutates the field except while building the value that holds it — an object
+// initializer, or a value the function owns outright.
+func neverChanged(facts *facts, field *model.Item) bool {
+	for _, reference := range facts.into[field.Key] {
+		if isWrite(reference) && !reference.Owned {
+			return false
+		}
+	}
+	return true
 }
 
 // neverWritten: no code assigns or mutates the field anywhere — struct literals are building it, not writing it.

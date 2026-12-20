@@ -189,8 +189,12 @@ walk:
 	}
 	last := head[len(head)-1]
 	if last.kind == punct && last.value == "=>" {
-		// A JavaScript arrow function; in Rust `=>` ends a match arm, a block of the function it is in.
-		return start, language == "ts"
+		// A JavaScript or C# lambda; in Rust `=>` ends a match arm, a block of the function it is in.
+		return start, language == "ts" || language == "csharp"
+	}
+	if language == "csharp" {
+		// Before the loop: a generic method's constraint (`where T : class`, `: new()`) names control words.
+		return start, csharpMethod(head)
 	}
 	for _, t := range head {
 		if t.kind == name && functionWords[t.value] {
@@ -334,4 +338,28 @@ func nameBefore(head []token, open int) string {
 		return head[j].value
 	}
 	return ""
+}
+
+// csharpControl start a C# block that is no method: a statement's, or an accessor's.
+var csharpControl = map[string]bool{"foreach": true, "lock": true, "using": true, "fixed": true, "checked": true,
+	"unchecked": true, "get": true, "set": true, "init": true, "add": true, "remove": true, "record": true}
+
+// csharpMethod: a C# method, constructor or local function header — a name, maybe type arguments, then its
+// parameters, maybe a constructor's `: base(…)` or a generic method's `where` clauses after them.
+func csharpMethod(head []token) bool {
+	// What comes before the parameters tells a statement or a type (`class Point(int X) {`) from a method.
+	for _, t := range head {
+		if t.value == "(" {
+			break
+		}
+		if t.kind == name && (csharpControl[t.value] || controlWords[t.value]) {
+			return false
+		}
+	}
+	for k := 1; k < len(head); k++ {
+		if head[k].value == "(" && head[k-1].kind == name && !keywords[head[k-1].value] || head[k].value == "(" && head[k-1].value == ">" {
+			return head[len(head)-1].value == ")" || slices.ContainsFunc(head[k:], func(t token) bool { return t.value == "where" })
+		}
+	}
+	return false
 }

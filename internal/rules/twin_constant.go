@@ -14,7 +14,7 @@ import (
 
 // languageNames are the scan's languages as people name them.
 var languageNames = map[string]string{"ts": "TypeScript", "kotlin": "Kotlin", "swift": "Swift", "go": "Go",
-	"rust": "Rust", "python": "Python"}
+	"rust": "Rust", "python": "Python", "csharp": "C#"}
 
 // twinConstant reports a value a constant declares that another module writes again: as a literal of its own, or as
 // a constant of its own. The constant the code uses most is the owner; the other places are listed under it.

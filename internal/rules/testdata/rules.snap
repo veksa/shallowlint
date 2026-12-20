@@ -1334,3 +1334,177 @@ warning[undeclared-dependency]: tree-types is imported for its types in 1 file, 
 shallowlint: 0 errors, 2 warnings
 "
 `;
+
+exports[`csharp module-cycle > fires where it should, with a stable message 1`] = `
+"warning[module-cycle]: a lazy import hides a cycle between 2 modules: src/Alpha, src/Beta
+  --> src/Alpha.cs:6:1
+   = note: src/Alpha -> src/Beta (lazy) at src/Alpha.cs:6 uses Beta
+   = note: src/Beta -> src/Alpha (lazy) at src/Beta.cs:7 uses Alpha
+   = help: cut src/Alpha -> src/Beta: 2 references
+   = key: module-cycle:src/Alpha+src/Beta
+
+error[module-cycle]: 2 modules import each other: src/Cache, src/Store
+  --> src/Cache.cs:5:1
+   = note: src/Cache -> src/Store at src/Cache.cs:5 uses Store
+   = note: src/Store -> src/Cache at src/Store.cs:6 uses Cache
+   = help: cut src/Cache -> src/Store: 2 references
+   = key: module-cycle:src/Cache+src/Store
+
+shallowlint: 1 error, 1 warning
+"
+`;
+
+exports[`csharp dead-export > fires where it should, with a stable message 1`] = `
+"warning[dead-export]: nothing in Assets/Scripts/Legacy.cs is used: its 2 exports are dead (Legacy, Farewell)
+  --> Assets/Scripts/Legacy.cs:4:25
+   = help: delete the file
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:Assets/Scripts/Legacy.cs
+
+warning[dead-export]: Whisper is used only by tests
+  --> Assets/Scripts/Whisper.cs:4:25
+   = note: used by Assets/Tests/WhisperTests.cs
+   = note: nothing else in Assets/Scripts/Whisper.cs is used: the file can go
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
+   = key: dead-export:Assets/Scripts/Whisper.cs#Whisper
+
+shallowlint: 0 errors, 2 warnings
+"
+`;
+
+exports[`csharp duplicate-code > fires where it should, with a stable message 1`] = `
+"warning[duplicate-code]: the body of CartTotal is copied in 2 files: 14 lines, 73 tokens
+  --> App/Price.cs:13:1
+   = note: the same body is at Web/Price.cs:13 (TotalOf)
+   = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
+   = key: duplicate-code:App/Price.cs+Web/Price.cs
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`csharp cloned-module > fires where it should, with a stable message 1`] = `
+"warning[cloned-module]: 2 modules are near copies of each other: 5 functions alike, 368 tokens
+  --> Indexer/Manager.cs:17:1
+   = note: the modules: Indexer, Mailer
+   = note: alike: KillOrphans (95%), StartService (95%), TailLog (95%), WaitReady (91%), StopService (83%)
+   = help: keep what they have in common once, in a module each can use, and pass in what differs
+   = key: cloned-module:Indexer+Mailer
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`csharp twin-constant > fires where it should, with a stable message 1`] = `
+"warning[twin-constant]: the value of Events.ReadyEvent, "worker:ready", is written again in 1 other module
+  --> Core/Events.cs:6:38
+   = note: Ui/Api.ts:5:10 writes it inline, in TypeScript
+   = help: keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart
+   = key: twin-constant:Core/Events.cs#Events.ReadyEvent
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`csharp scattered-env > fires where it should, with a stable message 1`] = `
+"warning[scattered-env]: APP_STAGE is read in 2 modules of the package with different defaults: "dev", "local"
+  --> Core/Config.cs:5:49
+   = note: Jobs/Run.cs:5:49 reads it, falling back to "dev"
+   = help: read it once, in one config module that gives it one default, and pass the value on
+   = key: scattered-env:.#APP_STAGE
+
+shallowlint: 0 errors, 1 warning
+"
+`;
+
+exports[`csharp field-leak > fires where it should, with a stable message 1`] = `
+"error[field-leak]: Account.Payments is changed by src/Control/Steering, outside src/Engine/Engine: 1 place
+  --> src/Engine/Engine.cs:32:31
+   = note: Steering.Steer mutates it at src/Control/Steering.cs:12:17
+   = help: give src/Engine/Engine an operation that makes the change, and keep Payments inside
+   = key: field-leak:src/Engine/Engine.cs#Account<-src/Control/Steering
+
+error[field-leak]: 2 fields of Engine are changed and read by src/Control/Steering, outside src/Engine/Engine: 5 places
+  --> src/Engine/Engine.cs:5:16
+   = note: fields: Speed, Load
+   = note: Steering.Steer writes Speed at src/Control/Steering.cs:9:16
+   = note: Steering.Steer writes Load at src/Control/Steering.cs:10:16
+   = note: Steering.Watch reads Load at src/Control/Steering.cs:16:61
+   = note: Steering.Watch reads Load at src/Control/Steering.cs:16:75
+   = note: Steering.Swap writes Speed at src/Control/Steering.cs:18:75
+   = note: also read by src/Panel/Panel
+   = note: still kept inside: ticks
+   = help: give src/Engine/Engine an operation that makes the change, and keep Speed, Load inside
+   = key: field-leak:src/Engine/Engine.cs#Engine<-src/Control/Steering
+
+error[field-leak]: Engine.Load is read by src/Panel/Panel, outside src/Engine/Engine: 2 places
+  --> src/Engine/Engine.cs:6:18
+   = note: Panel.Show reads it at src/Panel/Panel.cs:5:60
+   = note: Panel.Show reads it at src/Panel/Panel.cs:5:78
+   = note: also read by src/Control/Steering
+   = note: still kept inside: ticks
+   = help: ask Engine for what src/Panel/Panel needs instead of handing out Load
+   = key: field-leak:src/Engine/Engine.cs#Engine<-src/Panel/Panel
+
+error[field-leak]: Gauge.Level is changed by src/Control/Steering, outside src/Engine/Engine: 2 places
+  --> src/Engine/Engine.cs:19:16
+   = note: Steering.Steer writes it at src/Control/Steering.cs:11:15
+   = note: Steering.Swap writes it at src/Control/Steering.cs:18:88
+   = note: still kept inside: bumps
+   = help: give src/Engine/Engine an operation that makes the change, and keep Level inside
+   = key: field-leak:src/Engine/Engine.cs#Gauge<-src/Control/Steering
+
+shallowlint: 4 errors, 0 warnings
+"
+`;
+
+exports[`csharp shared-mutable-state > fires where it should, with a stable message 1`] = `
+"error[shared-mutable-state]: State.Clock is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/State/State.cs:8:34
+   = note: A.Run writes it at src/A/A.cs:9:21
+   = note: read by src/B/B
+   = help: keep Clock inside src/State/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/State/State.cs#State.Clock
+
+error[shared-mutable-state]: State.Counter is global state changed at runtime and shared by 3 modules: 2 writes
+  --> src/State/State.cs:6:23
+   = note: A.Run writes it at src/A/A.cs:7:21
+   = note: State.Bump writes it at src/State/State.cs:11:34
+   = note: read by src/B/B
+   = help: keep Counter inside src/State/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/State/State.cs#State.Counter
+
+error[shared-mutable-state]: State.Hooks is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/State/State.cs:7:41
+   = note: A.Run mutates it at src/A/A.cs:8:21
+   = note: read by src/B/B
+   = help: keep Hooks inside src/State/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/State/State.cs#State.Hooks
+
+shallowlint: 3 errors, 0 warnings
+"
+`;
+
+exports[`csharp layers > fires where it should, with a stable message 1`] = `
+"error[layers]: src/domain/Totals (layer domain) uses src/ui/Theme (layer ui), a layer above it: 1 place
+  --> src/domain/Totals.cs:5:63
+   = note: uses Theme
+   = note: at src/domain/Totals.cs:5:63
+   = help: move what src/domain/Totals needs down into domain or below, or let src/domain/Totals declare an interface that src/ui/Theme implements; if domain may use ui, add "domain -> ui" to rules.layers.allow
+   = key: layers:src/domain/Totals->src/ui/Theme
+
+shallowlint: 1 error, 0 warnings
+"
+`;
+
+exports[`csharp shallow-module > fires where it should, with a stable message 1`] = `
+"error[shallow-module]: src/App uses 8 exports of src/Tools, which hides 0
+  --> src/Tools.cs:5:26
+   = note: uses: Close, Format, Load, Lock, Open, Parse, Save, Unlock
+   = note: hides nothing
+   = help: find the two or three operations src/App really needs and let src/Tools do the rest
+   = key: shallow-module:src/Tools<-src/App
+
+shallowlint: 1 error, 0 warnings
+"
+`;

@@ -71,7 +71,9 @@ func (l *lexer) run() {
 		start, line, col := l.i, l.line, l.i-l.lineStart
 		rest := src[l.i:]
 		switch {
-		case l.language == "python" && c == '#', l.language != "python" && strings.HasPrefix(rest, "//"):
+		case l.language == "python" && c == '#', l.language != "python" && strings.HasPrefix(rest, "//"),
+			// A C# preprocessor line (`#if DEBUG`, `#region`) is no code.
+			l.language == "csharp" && c == '#' && strings.TrimSpace(src[l.lineStart:l.i]) == "":
 			// To the end of the line, leaving the line break to count.
 			for l.i < len(src) && src[l.i] != '\n' {
 				l.i++
@@ -236,6 +238,8 @@ func (l *lexer) stringStart() bool {
 			}
 			return false
 		}
+	case "csharp":
+		return l.csharpString()
 	case "kotlin", "swift":
 		if c == '#' && l.language == "swift" {
 			j := i
@@ -351,4 +355,52 @@ func (l *lexer) regex() {
 			return
 		}
 	}
+}
+
+// csharpString reads a C# string or character at the cursor: "…", a verbatim @"…" (a quote doubled inside), an
+// interpolated $"…" with its holes left in the text, a raw """…""" with any prefix of `$`.
+func (l *lexer) csharpString() bool {
+	src, i := l.src, l.i
+	j := i
+	verbatim := false
+	for j < len(src) && (src[j] == '$' || src[j] == '@') && j-i < 4 {
+		verbatim = verbatim || src[j] == '@'
+		j++
+	}
+	if j >= len(src) || src[j] != '"' && !(j == i && src[j] == '\'') {
+		return false
+	}
+	if src[j] == '\'' {
+		l.i++
+		l.skipTo("'", true)
+		return true
+	}
+	if strings.HasPrefix(src[j:], `"""`) {
+		quotes := j
+		for quotes < len(src) && src[quotes] == '"' {
+			quotes++
+		}
+		l.i = quotes
+		l.skipTo(strings.Repeat(`"`, quotes-j), false)
+		return true
+	}
+	l.i = j + 1
+	for l.i < len(src) {
+		switch {
+		case !verbatim && src[l.i] == '\\':
+			l.i += 2
+			continue
+		case src[l.i] == '"' && verbatim && l.i+1 < len(src) && src[l.i+1] == '"':
+			l.i += 2
+			continue
+		case src[l.i] == '"':
+			l.i++
+			return true
+		case src[l.i] == '\n':
+			l.line++
+			l.lineStart = l.i + 1
+		}
+		l.i++
+	}
+	return true
 }

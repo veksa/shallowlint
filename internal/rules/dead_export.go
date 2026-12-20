@@ -54,6 +54,42 @@ var entryAnnotations = map[string]bool{
 	"web_endpoint": true, "fastapi_endpoint": true, "web_server": true,
 }
 
+// csharpEntryAnnotations are the C# attributes that make Unity, ASP.NET or the runtime call what they mark by
+// themselves, by name without `Attribute`.
+var csharpEntryAnnotations = map[string]bool{
+	// Unity: the engine and the editor run these.
+	"RuntimeInitializeOnLoadMethod": true, "InitializeOnLoad": true, "InitializeOnLoadMethod": true, "MenuItem": true,
+	"ContextMenu": true, "ContextMenuItem": true, "CustomEditor": true, "CustomPropertyDrawer": true,
+	"CustomEditorForRenderPipeline": true, "CreateAssetMenu": true, "DidReloadScripts": true, "PostProcessBuild": true,
+	"PostProcessScene": true, "OnOpenAsset": true, "SettingsProvider": true, "SettingsProviderGroup": true,
+	"MonoPInvokeCallback": true, "Preserve": true, "UxmlElement": true, "ScriptedImporter": true,
+	"CustomPreview": true, "DrawGizmo": true, "Shortcut": true, "ClutchShortcut": true, "CustomGridBrush": true,
+	// .NET: native and JavaScript callers, module initializers, ASP.NET controllers and hubs.
+	"UnmanagedCallersOnly": true, "ModuleInitializer": true, "JSInvokable": true, "JSExport": true,
+	"ApiController": true, "Route": true, "HttpGet": true, "HttpPost": true, "HttpPut": true, "HttpDelete": true,
+	"HttpPatch": true, "DynamicDependency": true, "Function": true,
+	// Roslyn loads analyzers, generators and code fixes by their attribute.
+	"DiagnosticAnalyzer": true, "Generator": true, "ExportCodeFixProvider": true, "ExportCodeRefactoringProvider": true,
+	// A type of the standard library's namespaces written into the repository: the compiler uses it by name
+	// (the frontend marks it).
+	"polyfill": true,
+}
+
+// csharpEntryBaseTypes are the C# base types Unity or .NET build by themselves, by name: editor hooks, build steps,
+// asset importers, hosted services, controllers.
+var csharpEntryBaseTypes = map[string]bool{
+	// Unity editor and build pipeline.
+	"AssetPostprocessor": true, "AssetModificationProcessor": true, "IPreprocessBuildWithReport": true,
+	"IPostprocessBuildWithReport": true, "IProcessSceneWithReport": true, "IPreprocessShaders": true,
+	"IPreprocessComputeShaders": true, "IActiveBuildTargetChanged": true, "IFilterBuildAssemblies": true,
+	"IPostBuildPlayerScriptDLLs": true, "IPreprocessBuild": true, "IPostprocessBuild": true,
+	"IUnityLinkerProcessor": true, "BuildPlayerProcessor": true, "ScriptedImporter": true, "AssetImporterEditor": true,
+	"ScriptableWizard": true, "SettingsProvider": true,
+	// .NET hosting, ASP.NET, Entity Framework design time.
+	"BackgroundService": true, "IHostedService": true, "ControllerBase": true, "Controller": true, "Hub": true,
+	"IDesignTimeDbContextFactory": true, "Migration": true, "ComponentBase": true, "PageModel": true,
+}
+
 // externalComponent is the name of a platform component class a library outside the repository subclasses: a type
 // extending one is built by the platform too (`class UploadWorker : lib.UploadWorker`).
 var externalComponent = regexp.MustCompile(`(?:Activity|Service|Worker|Receiver|Provider|Application)$`)
@@ -126,6 +162,8 @@ type liveness struct {
 	api map[string]bool
 	// libs are the project configs read as libraries.
 	libs map[string]bool
+	// calledFromAssets are the member names a serialized file calls by name (model.Entries.Members).
+	calledFromAssets map[string]bool
 }
 
 func newLiveness(c *context) *liveness {
@@ -257,6 +295,10 @@ func (d *liveness) run() {
 	for _, name := range entries.Names {
 		names[name] = true
 	}
+	d.calledFromAssets = map[string]bool{}
+	for _, name := range entries.Members {
+		d.calledFromAssets[name] = true
+	}
 	annotations := map[string]bool{}
 	for _, name := range d.cfg.Annotations {
 		annotations[lastSegment(name)] = true
@@ -304,8 +346,9 @@ func (d *liveness) run() {
 		if top == nil || d.f.isTest(item.File) {
 			continue
 		}
+		csharp := d.f.languageOf(item.Module) == "csharp"
 		for _, decorator := range item.Decorators {
-			if startsIt(decorator, annotations) {
+			if startsIt(decorator, annotations) || csharp && csharpEntryAnnotations[lastSegment(decorator)] {
 				d.mark(top)
 				if item == top {
 					d.api[top.Key] = true
@@ -338,7 +381,8 @@ func (d *liveness) run() {
 		for _, super := range item.Supertypes {
 			name := lastSegment(super)
 			external := !declared[language+":"+name] && (language == "kotlin" || language == "swift")
-			if entryBaseTypes[name] || baseTypes[name] || external && externalComponent.MatchString(name) {
+			if entryBaseTypes[name] || baseTypes[name] || external && externalComponent.MatchString(name) ||
+				language == "csharp" && csharpEntryBaseTypes[name] {
 				d.mark(item)
 			}
 		}
@@ -381,7 +425,8 @@ func (d *liveness) public(item *model.Item, language string) bool {
 	switch language {
 	case "swift":
 		return item.Visibility == "public" || item.Visibility == "open"
-	case "kotlin", "rust":
+	case "kotlin", "rust", "csharp":
+		// C#'s `internal` stays inside the assembly, as Kotlin's does inside the module.
 		return item.Visibility == "public"
 	case "go":
 		module := "/" + item.Module + "/"

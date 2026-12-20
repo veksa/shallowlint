@@ -76,7 +76,21 @@ func TestFrontendDeadExport(t *testing.T) {
 	}
 }
 
+// TestCSharpMembersTheEngineCallsAreAlive: in the C# dead-export case, Unity calls the scene's script's message and
+// the button's handler, the editor its menu item, a build script its method: dead-member reports none of them.
+func TestCSharpMembersTheEngineCallsAreAlive(t *testing.T) {
+	if findings := caseFindings(t, frontend.CSharp, "clean", rules.DeadMember); len(findings) != 0 {
+		t.Errorf("findings: %+v", findings)
+	}
+}
+
 func deadExportOf(t *testing.T, d frontend.Descriptor, side string) []rules.Finding {
+	t.Helper()
+	return caseFindings(t, d, side, rules.DeadExport)
+}
+
+// caseFindings are a rule's findings on a side of a language's dead-export case, with the entries of its files.
+func caseFindings(t *testing.T, d frontend.Descriptor, side string, rule rules.RuleID) []rules.Finding {
 	t.Helper()
 	dir := filepath.Join("..", "..", "test", "fixtures", d.Language, "dead-export")
 	data, err := os.ReadFile(filepath.Join(dir, side+".golden.json"))
@@ -104,7 +118,7 @@ func deadExportOf(t *testing.T, d frontend.Descriptor, side string) []rules.Find
 	m.Entries = entries.Scan(root, files, m.Projects)
 	var findings []rules.Finding
 	for _, finding := range rules.Run(m, fixtureConfig(t, root)) {
-		if finding.Rule == rules.DeadExport {
+		if finding.Rule == rule {
 			findings = append(findings, finding)
 		}
 	}
