@@ -1,0 +1,10 @@
+%YAML 1.1
+--- !u!114 &100
+MonoBehaviour:
+  m_Script: {fileID: 11500000, guid: 5c0de0000000400000000000000000a1, type: 3}
+  m_OnClick:
+    m_PersistentCalls:
+      m_Calls:
+      - m_Target: {fileID: 100}
+        m_TargetAssemblyTypeName: Demo.Spinner, Game
+        m_MethodName: OnPressed

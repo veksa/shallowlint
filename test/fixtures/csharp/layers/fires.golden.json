@@ -1,0 +1,367 @@
+{
+  "protocol": 1,
+  "frontend": "shallowlint-csharp 0.0.0",
+  "backend": "roslyn",
+  "projects": [
+    {
+      "config": "Demo.csproj",
+      "dir": "",
+      "files": 3
+    }
+  ],
+  "modules": [
+    {
+      "id": "src",
+      "parent": null,
+      "files": [],
+      "project": "Demo.csproj"
+    },
+    {
+      "id": "src/data",
+      "parent": "src",
+      "files": [],
+      "project": "Demo.csproj"
+    },
+    {
+      "id": "src/data/Store",
+      "parent": "src/data",
+      "files": [
+        "src/data/Store.cs"
+      ],
+      "project": "Demo.csproj"
+    },
+    {
+      "id": "src/domain",
+      "parent": "src",
+      "files": [],
+      "project": "Demo.csproj"
+    },
+    {
+      "id": "src/domain/Totals",
+      "parent": "src/domain",
+      "files": [
+        "src/domain/Totals.cs"
+      ],
+      "project": "Demo.csproj"
+    },
+    {
+      "id": "src/ui",
+      "parent": "src",
+      "files": [],
+      "project": "Demo.csproj"
+    },
+    {
+      "id": "src/ui/Theme",
+      "parent": "src/ui",
+      "files": [
+        "src/ui/Theme.cs"
+      ],
+      "project": "Demo.csproj"
+    }
+  ],
+  "items": [
+    {
+      "key": "src/data/Store.cs:36",
+      "name": "Item",
+      "kind": "class",
+      "module": "src/data/Store",
+      "file": "src/data/Store.cs",
+      "line": 3,
+      "column": 15,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null,
+      "dataShape": true,
+      "implements": true
+    },
+    {
+      "key": "src/data/Store.cs:48",
+      "name": "Id",
+      "kind": "field",
+      "module": "src/data/Store",
+      "file": "src/data/Store.cs",
+      "line": 3,
+      "column": 27,
+      "parent": "src/data/Store.cs:36",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": true,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/data/Store.cs:74",
+      "name": "Store",
+      "kind": "class",
+      "module": "src/data/Store",
+      "file": "src/data/Store.cs",
+      "line": 5,
+      "column": 21,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/data/Store.cs:111",
+      "name": "Load",
+      "kind": "method",
+      "module": "src/data/Store",
+      "file": "src/data/Store.cs",
+      "line": 7,
+      "column": 30,
+      "parent": "src/data/Store.cs:74",
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/domain/Totals.cs:44",
+      "name": "Totals",
+      "kind": "class",
+      "module": "src/domain/Totals",
+      "file": "src/domain/Totals.cs",
+      "line": 3,
+      "column": 21,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/domain/Totals.cs:75",
+      "name": "Total",
+      "kind": "method",
+      "module": "src/domain/Totals",
+      "file": "src/domain/Totals.cs",
+      "line": 5,
+      "column": 23,
+      "parent": "src/domain/Totals.cs:44",
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/ui/Theme.cs:40",
+      "name": "Theme",
+      "kind": "class",
+      "module": "src/ui/Theme",
+      "file": "src/ui/Theme.cs",
+      "line": 3,
+      "column": 21,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/ui/Theme.cs:82",
+      "name": "Accent",
+      "kind": "field",
+      "module": "src/ui/Theme",
+      "file": "src/ui/Theme.cs",
+      "line": 5,
+      "column": 35,
+      "parent": "src/ui/Theme.cs:40",
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": true,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": true,
+      "extends": null
+    },
+    {
+      "key": "src/ui/Theme.cs:125",
+      "name": "Render",
+      "kind": "method",
+      "module": "src/ui/Theme",
+      "file": "src/ui/Theme.cs",
+      "line": 7,
+      "column": 26,
+      "parent": "src/ui/Theme.cs:40",
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    }
+  ],
+  "references": [
+    {
+      "target": "src/data/Store.cs:36",
+      "from": "src/data/Store.cs:111",
+      "module": "src/data/Store",
+      "file": "src/data/Store.cs",
+      "line": 7,
+      "column": 24,
+      "access": "type",
+      "inFunction": false,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/data/Store.cs:74",
+      "from": "src/domain/Totals.cs:75",
+      "module": "src/domain/Totals",
+      "file": "src/domain/Totals.cs",
+      "line": 5,
+      "column": 39,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/data/Store.cs:111",
+      "from": "src/domain/Totals.cs:75",
+      "module": "src/domain/Totals",
+      "file": "src/domain/Totals.cs",
+      "line": 5,
+      "column": 45,
+      "access": "call",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/ui/Theme.cs:40",
+      "from": "src/domain/Totals.cs:75",
+      "module": "src/domain/Totals",
+      "file": "src/domain/Totals.cs",
+      "line": 5,
+      "column": 63,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/ui/Theme.cs:82",
+      "from": "src/domain/Totals.cs:75",
+      "module": "src/domain/Totals",
+      "file": "src/domain/Totals.cs",
+      "line": 5,
+      "column": 69,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/domain/Totals.cs:44",
+      "from": "src/ui/Theme.cs:125",
+      "module": "src/ui/Theme",
+      "file": "src/ui/Theme.cs",
+      "line": 7,
+      "column": 45,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/domain/Totals.cs:75",
+      "from": "src/ui/Theme.cs:125",
+      "module": "src/ui/Theme",
+      "file": "src/ui/Theme.cs",
+      "line": 7,
+      "column": 52,
+      "access": "call",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    }
+  ],
+  "imports": [
+    {
+      "from": "src/domain/Totals",
+      "to": "src/data/Store",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "src/data/Store",
+      "file": "src/domain/Totals.cs",
+      "line": 5
+    },
+    {
+      "from": "src/domain/Totals",
+      "to": "src/ui/Theme",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "src/ui/Theme",
+      "file": "src/domain/Totals.cs",
+      "line": 5
+    },
+    {
+      "from": "src/ui/Theme",
+      "to": "src/domain/Totals",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "src/domain/Totals",
+      "file": "src/ui/Theme.cs",
+      "line": 7
+    }
+  ],
+  "diagnostics": []
+}

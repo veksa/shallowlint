@@ -1,0 +1,42 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <Version>0.4.0</Version>
+    <Description>The C# frontend of shallowlint: reads C# and Unity projects with Roslyn and prints their part of the model.</Description>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>shallowlint-csharp</AssemblyName>
+    <RootNamespace>Shallowlint.CSharp</RootNamespace>
+    <TargetFramework>net10.0</TargetFramework>
+    <LangVersion>14</LangVersion>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <InvariantGlobalization>true</InvariantGlobalization>
+    <DisableTransitiveFrameworkReferenceDownloads>true</DisableTransitiveFrameworkReferenceDownloads>
+    <RestorePackagesWithLockFile>false</RestorePackagesWithLockFile>
+    <!-- `dotnet publish -r <rid>` makes one native binary: nothing to install where it runs. -->
+    <PublishAot>true</PublishAot>
+    <StripSymbols>true</StripSymbols>
+    <UseSystemResourceKeys>true</UseSystemResourceKeys>
+    <!-- Roslyn's own warnings about trimming: none of what they name runs here. -->
+    <SuppressTrimAnalysisWarnings>true</SuppressTrimAnalysisWarnings>
+    <NoWarn>$(NoWarn);IL2104;IL3053</NoWarn>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="src/**/*.cs" />
+    <PackageReference Include="Microsoft.CodeAnalysis.CSharp" Version="[5.13.0]" />
+    <!-- The standard library's declarations, without code: every project is read against them. -->
+    <PackageDownload Include="Microsoft.NETCore.App.Ref" Version="[10.0.11]" />
+    <EmbeddedResource Include="stubs/*.cs" LogicalName="stubs/%(Filename)%(Extension)" />
+    <InternalsVisibleTo Include="golden" />
+  </ItemGroup>
+  <Target Name="EmbedReferences" BeforeTargets="AssignTargetPaths" DependsOnTargets="ResolvePackageAssets">
+    <ItemGroup>
+      <ReferenceAssembly Include="$([MSBuild]::EnsureTrailingSlash($(NuGetPackageRoot)))microsoft.netcore.app.ref/10.0.11/ref/net10.0/*.dll" />
+      <EmbeddedResource Include="@(ReferenceAssembly)" LogicalName="ref/%(ReferenceAssembly.Filename).dll" />
+    </ItemGroup>
+    <Error Condition="'@(ReferenceAssembly)' == ''" Text="The reference assemblies of .NET are missing: restore first." />
+  </Target>
+</Project>

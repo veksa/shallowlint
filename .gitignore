@@ -4,3 +4,8 @@ kotlin/.gradle/
 kotlin/build/
 swift/.build/
 rust/target/
+csharp/bin/
+csharp/obj/
+csharp/out/
+csharp/tests/bin/
+csharp/tests/obj/
