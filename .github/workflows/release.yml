@@ -4,7 +4,8 @@
 #           @veksa/shallowlint-swift-darwin-<arch>, the Swift frontend's binaries (built on macOS), and
 #           @veksa/shallowlint-swift, which lists them as optional dependencies;
 #           @veksa/shallowlint-rust-<platform>-<arch>, the Rust frontend's binaries (each built on its own runner), and
-#           @veksa/shallowlint-rust, which lists them as optional dependencies
+#           @veksa/shallowlint-rust, which lists them as optional dependencies; the same for the C# frontend
+#           (@veksa/shallowlint-csharp-<platform>-<arch>, NativeAOT binaries, and @veksa/shallowlint-csharp)
 #   GitHub  a release with the six binaries and their SHA256SUMS
 # npm gets the versions staged, not published: a maintainer approves each with 2FA (`npm stage list shallowlint`,
 # `npm stage list @veksa/shallowlint-linux-x64` and so on, then `npm stage approve <id>`), and only then can they be
@@ -174,8 +175,83 @@ jobs:
             npm stage publish "./dist/npm/$package" --provenance --access public --tag "$DIST_TAG"
           done
 
+  csharp-build:
+    name: csharp ${{ matrix.platform }}
+    needs: checks
+    runs-on: ${{ matrix.os }}
+    strategy:
+      matrix:
+        include:
+          # NativeAOT builds for its own OS only: a runner per OS, and per architecture on Linux.
+          - {platform: darwin-arm64, os: macos-latest, rid: osx-arm64}
+          - {platform: darwin-x64, os: macos-latest, rid: osx-x64}
+          # The oldest glibc the binaries need is the runner's: 2.35 on Ubuntu 22.04.
+          - {platform: linux-arm64, os: ubuntu-22.04-arm, rid: linux-arm64}
+          - {platform: linux-x64, os: ubuntu-22.04, rid: linux-x64}
+          - {platform: win32-x64, os: windows-latest, rid: win-x64}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - name: The tag matches the C# frontend
+        run: grep -q "<Version>$GITHUB_REF_NAME</Version>" csharp/shallowlint-csharp.csproj
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+        if: runner.os == 'Linux'
+      - run: dotnet publish -c Release -r ${{ matrix.rid }} -o out
+        working-directory: csharp
+      - run: |
+          exe="$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
+          mkdir -p "dist/csharp/${{ matrix.platform }}"
+          cp "csharp/out/shallowlint-csharp$exe" "dist/csharp/${{ matrix.platform }}/"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-csharp-${{ matrix.platform }}
+          path: dist/csharp/
+          retention-days: 7
+
+  csharp:
+    needs: csharp-build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+          registry-url: https://registry.npmjs.org
+      - name: The tag matches package.json
+        run: test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: shallowlint-csharp-*
+          path: dist/csharp
+          merge-multiple: true
+      - run: node scripts/npm-packages.mjs csharp
+      # Every platform must be there: the meta package lists them all.
+      - run: |
+          for platform in darwin-arm64 darwin-x64 linux-arm64 linux-x64 win32-x64; do
+            test -d "dist/npm/csharp-$platform"
+          done
+      - run: npm install --global npm@11
+      # The binaries first: the meta package is useless until they are there.
+      - name: Stage the packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          DIST_TAG: ${{ contains(github.ref_name, '-') && 'next' || 'latest' }}
+        run: |
+          for package in csharp-darwin-arm64 csharp-darwin-x64 csharp-linux-arm64 csharp-linux-x64 csharp-win32-x64 csharp; do
+            npm stage publish "./dist/npm/$package" --provenance --access public --tag "$DIST_TAG"
+          done
+
   github:
-    needs: [npm, swift, rust]
+    needs: [npm, swift, rust, csharp]
     runs-on: ubuntu-latest
     permissions:
       contents: write

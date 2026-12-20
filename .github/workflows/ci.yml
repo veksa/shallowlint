@@ -217,6 +217,67 @@ jobs:
           npm pack --dry-run ./dist/npm/rust
           npm pack --dry-run "./dist/npm/rust-$platform"
 
+  csharp:
+    name: csharp frontend (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: |
+            go.sum
+            shim/go.sum
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build -c Release -warnaserror
+        working-directory: csharp
+      # The golden models under test/fixtures/csharp, then the ahead-of-time binary.
+      - run: dotnet run --project tests -c Release
+        working-directory: csharp
+      # NativeAOT links with the platform's toolchain: clang and zlib on Linux.
+      - run: sudo apt-get update && sudo apt-get install -y clang zlib1g-dev
+        if: runner.os == 'Linux'
+      - run: dotnet publish -c Release --use-current-runtime -o out
+        working-directory: csharp
+      - run: go build -o dist/ ./cmd/shallowlint
+      # C# through the CLI, as a user gets it: the model, and a fixture that must fire.
+      - name: The CLI runs the binary
+        run: |
+          SHALLOWLINT_CSHARP="$PWD/csharp/out/shallowlint-csharp$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
+          export SHALLOWLINT_CSHARP
+          dist/shallowlint model test/fixtures/csharp/model --no-cache | tee model.txt
+          grep -q 'ProjectSettings/ProjectVersion.txt' model.txt
+          if dist/shallowlint check test/fixtures/csharp/field-leak/fires --no-cache; then exit 1; fi
+          dist/shallowlint check test/fixtures/csharp/field-leak/clean --no-cache
+      # What shallowlint finds once npm has installed the meta package and this platform's binary.
+      - name: The installed binary is found
+        run: |
+          platform="$(node -p 'process.platform + "-" + process.arch')"
+          exe="$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
+          mkdir -p "dist/csharp/$platform"
+          cp "csharp/out/shallowlint-csharp$exe" "dist/csharp/$platform/"
+          node scripts/npm-packages.mjs csharp
+          mkdir -p node_modules/@veksa
+          cp -r dist/npm/csharp node_modules/@veksa/shallowlint-csharp
+          cp -r "dist/npm/csharp-$platform" "node_modules/@veksa/shallowlint-csharp-$platform"
+          dist/shallowlint model test/fixtures/csharp/model --no-cache | grep -q 'ProjectSettings/ProjectVersion.txt'
+          rm -r node_modules
+          npm pack --dry-run ./dist/npm/csharp
+          npm pack --dry-run "./dist/npm/csharp-$platform"
+
   action:
     name: action
     runs-on: ubuntu-latest
