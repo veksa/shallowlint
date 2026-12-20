@@ -30,7 +30,7 @@ A function body is copied into another file.
 
 ## Per language
 
-The scan reads the source files itself, with one lexer for the six languages, so it needs no frontend's model and
+The scan reads the source files itself, with one lexer for the seven languages, so it needs no frontend's model and
 works where a frontend is not installed: the sources of a project whose frontend could not run are read by their
 path, its tests and generated files left out. What a function body is:
 
@@ -42,6 +42,9 @@ path, its tests and generated files left out. What a function body is:
 - **Go**: the braces of a `func`, a method or a function literal.
 - **Rust**: the braces of an `fn`. Closures are not bodies, and neither is test code in a file that is not a test: an
   item under an attribute that names `test` (`#[cfg(test)] mod tests`, `#[test]`, `#[tokio::test]`).
+- **C#**: the braces of a method, a constructor and a local function, and of a lambda with a block body;
+  accessors are not bodies.
+  Preprocessor lines (`#if`, `#region`) are skipped; verbatim, interpolated and raw strings are read.
 - **Python**: the indented block of a `def` or an `async def`.
 
 A function with no name of its own is shown by the declaration it is in: `a function in replyEpic`.

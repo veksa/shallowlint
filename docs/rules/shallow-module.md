@@ -25,7 +25,7 @@ A caller needs to know more of a module than it can keep in mind, and the module
   - Uses of interfaces and types, enums, fully abstract classes, and the types their language declares as data
     (Kotlin data and value classes, and classes annotated `@Entity`, `@Serializable` and the like; Swift structs
     without methods and `Codable` classes; Rust structs without inherent `self` methods, deriving `Copy`, or with
-    every field `pub`; Go structs with a serialization tag or every field exported; Python dataclasses,
+    every field `pub`; C# records, enums, bags of open fields and `[Serializable]` classes; Go structs with a serialization tag or every field exported; Python dataclasses,
     `NamedTuple`, `TypedDict`, `Enum`, pydantic models and `Protocol`s), down to a nested one: knowing them is
     knowing the data, not the module.
 - When a folder and a file inside it both fire for the same caller, only the folder is reported.
@@ -52,6 +52,13 @@ exported; `private` and `fileprivate` items are hidden. A type counts once with 
 A module is a `.rs` file (a `mod.rs`, `lib.rs` or `main.rs` stands for its folder), or a folder with everything
 below it. Any `pub`, `pub(crate)` included, counts as exported. A type counts once with the methods of all its
 `impl` blocks.
+
+## C#
+
+A module is a `.cs` file, joined with the other files of its partial types, or a folder with everything below it.
+`public` and `internal` count as exported. A type counts once with its members, its extension members included — but
+each member of a static class counts on its own: a static class is a namespace of helpers, not one object, so using
+five of its helpers is five exports. A static class of constants and read-only values only is data.
 
 ## Python
 

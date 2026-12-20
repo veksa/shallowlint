@@ -15,6 +15,7 @@ One finding for each such value, at the constant that owns it, listing the other
   - Rust: a `const` or a `static`.
   - Kotlin: a `const val`, or a top-level `val`.
   - Swift: a `static let`, a top-level `let`, or an enum case's raw value.
+  - C#: a `const`, or a `static readonly` field.
 - **The value** must read as a name a program gives something: at least 4 characters and 3 letters, a separator
   (`_ - . : /`) between its parts, and no spaces, brackets, quotes or commas. That keeps `app:ready`, `API_TOKEN`,
   `jobs-default`, `/legal/terms`, `model.onnx`, `com.example.app`, and leaves out words and property names

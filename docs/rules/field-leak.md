@@ -110,6 +110,23 @@ fixing it is one change in one place — an operation on the type that the modul
   not count. A module named `tests` inside `src/` (`src/tests/mod.rs` without `#[cfg(test)]`) is the crate's own
   code and counts.
 
+## C#
+
+- `internal` counts as public, as Kotlin's `internal` does, and so does `private protected`; a `protected` or
+  `protected internal` member is the API of a class for its subclasses and is not reported.
+- **Properties.** An auto-property others may set (`{ get; set; }`, `{ get; init; }` counts as read-only) and any
+  static stored property are fields; a property with code, one others can only read, and an input only set from
+  outside (`{ private get; set; }`) are accessors, whose reads are the type's API.
+- **A property or field nothing writes reads like a `readonly` one**: when no code assigns or mutates it after the
+  object initializer that built it, its reads do not count. One write anywhere, in its own type too, and they count
+  again.
+- A data shape: a record, an enum, a struct or class of open fields and auto-properties only (a parameter object), a
+  plain class marked `[Serializable]` or `[DataContract]`, and a static class of constants. As every data shape, it
+  belongs to its folder.
+- **Building a value is local**: writing the members of a value the function creates (`new T { … }`, `new T()` then
+  member by member, `AddComponent<T>()`), of a local it owns, or the left side of a deconstruction.
+- A partial type's parts are one module, wherever they lie. Test assemblies and test projects are tests.
+
 ## Go
 
 - A module is a package: the files of one folder. A data shape — a struct with a serialization tag on a field

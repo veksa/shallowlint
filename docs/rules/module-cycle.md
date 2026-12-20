@@ -37,6 +37,13 @@ cycle is a **warning**. A type used only as a type, in a signature or a field, g
 count. Most Rust cycles run between a crate root and its children: the root calls into a child, and the child uses
 the root's types and helpers through `crate::` or `super::`; they stay warnings too.
 
+## C#
+
+A module is a `.cs` file (joined with the other files of its partial types), and an edge is a reference from one file
+to a type or member in another, `using` or not. The runtime initializes a type's statics on first use, so only a
+reference from a static initializer or a constructor parameter (an injected service) is eager; the rest are lazy and
+make a cycle a **warning**. A type used only as a type gives a type edge, which does not count.
+
 ## Go
 
 A module is a package and an edge is an import. The go command refuses an import cycle between packages, so this

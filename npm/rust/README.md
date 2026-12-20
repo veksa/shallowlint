@@ -3,7 +3,7 @@
 The Rust frontend of [shallowlint](https://github.com/veksa/shallowlint): a native binary that reads the Rust of a
 repository's Cargo packages with syn and hands shallowlint its model. Install it next to `shallowlint`, in the same
 version, and `npx shallowlint` checks Rust together with the other languages it reads (TypeScript, Kotlin,
-Swift, Go and Python):
+Swift, C#, Go and Python):
 
 ```sh
 npm install --save-dev shallowlint @veksa/shallowlint-rust

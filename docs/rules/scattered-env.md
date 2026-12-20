@@ -12,8 +12,9 @@ One finding for each variable and package root, listing the places that read or 
   - Python: `os.environ["KEY"]`, `os.environ.get("KEY", default)`, `os.getenv("KEY", default)`;
   - Rust: `env::var("KEY")`, `env::var_os("KEY")`, with or without `std::`;
   - Kotlin: `System.getenv("KEY")`;
-  - Swift: `ProcessInfo.processInfo.environment["KEY"]`.
-- **The default** is read where the variable is: after `??` or `||` (TypeScript), `?:` (Kotlin), `??` (Swift), the
+  - Swift: `ProcessInfo.processInfo.environment["KEY"]`;
+  - C#: `Environment.GetEnvironmentVariable("KEY")`.
+- **The default** is read where the variable is: after `??` or `||` (TypeScript), `?:` (Kotlin), `??` (Swift and C#), the
   second argument of `.get` or `getenv` (Python), `.unwrap_or(…)` or `.unwrap_or_else(…)` (Rust). A comparison right
   after the read (`=== 'production'`, `== "prod"`) is shown in the notes.
 - **Different defaults**: two modules or more fall back to different literals (one `'local'`, another `'dev'`). The
@@ -23,7 +24,7 @@ One finding for each variable and package root, listing the places that read or 
   Each is one more place to change when the variable is renamed, and one more place to forget a default.
 - **One package root**: modules are grouped by the nearest folder with a `package.json` (the repository otherwise), as
   `duplicate-code` groups them, and by language.
-- **A module that sets the variable** (`process.env.KEY = …`, `os.Setenv`, `env::set_var`, `os.environ[…] = …`,
+- **A module that sets the variable** (`process.env.KEY = …`, `os.Setenv`, `env::set_var`, `Environment.SetEnvironmentVariable`, `os.environ[…] = …`,
   `os.environ.setdefault`) owns it: the finding points there, and it is not counted as one of the readers.
 - **Left out**: tests and test support; scripts, tools and build configs (`scripts/`, `.scripts/`, `tools/`, `build/`,
   `webpack/`, `*.config.*`); reads of a mode (`NODE_ENV`, `DEV`, `PROD`, `MODE`, `SSR`, `CI`, `DEBUG`) with no default,

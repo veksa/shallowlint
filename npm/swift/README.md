@@ -3,7 +3,7 @@
 The Swift frontend of [shallowlint](https://github.com/veksa/shallowlint): a macOS binary that reads the Swift of a
 repository's Swift packages, Xcode projects and podspecs with swift-syntax and hands shallowlint its model. Install it
 next to `shallowlint`, in the same version, and `npx shallowlint` checks Swift together with the other languages it reads
-(TypeScript, Kotlin, Rust, Go and Python):
+(TypeScript, Kotlin, Rust, C#, Go and Python):
 
 ```sh
 npm install --save-dev shallowlint @veksa/shallowlint-swift

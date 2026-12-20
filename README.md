@@ -1,6 +1,6 @@
 # shallowlint
 
-An architecture linter for TypeScript, Kotlin, Swift, Rust, Go and Python. It finds code whose structure makes it
+An architecture linter for TypeScript, Kotlin, Swift, Rust, C#, Go and Python. It finds code whose structure makes it
 hard to read and change: shallow modules, leaky fields, import cycles, tangles, shared mutable globals and broken
 layers.
 
@@ -31,7 +31,7 @@ of hiding the symptom.
 | [`shared-mutable-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/shared-mutable-state.md) | A global (top-level variable or static member) changed at runtime and touched from more than one module. An error when another module writes it, a warning when only its own module does. |
 | [`layers`](https://github.com/veksa/shallowlint/blob/main/docs/rules/layers.md) | A use of a layer above, with the layers set in the config (off until they are). Uses count with or without an import line. |
 | [`dead-export`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-export.md) | A top-level item no entry point reaches: never used, or used only by tests. Dead code that only other dead code uses is listed on the root that keeps it. One finding for a file when all of it is dead. A warning. |
-| [`dead-member`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-member.md) | A method of a live class that no code calls, or only tests call (TypeScript, Kotlin, Go). Members reached another way — overrides, implementations, a type the class is handed to, decorators, names a framework calls, public members of a class an entry file declares or an entry annotation starts — are left alone. One finding per class. A warning. |
+| [`dead-member`](https://github.com/veksa/shallowlint/blob/main/docs/rules/dead-member.md) | A method of a live class that no code calls, or only tests call (TypeScript, Kotlin, C#, Go). Members reached another way — overrides, implementations, a type the class is handed to, decorators, names a framework calls, public members of a class an entry file declares or an entry annotation starts — are left alone. One finding per class. A warning. |
 | [`duplicate-code`](https://github.com/veksa/shallowlint/blob/main/docs/rules/duplicate-code.md) | A function body copied into another file: the same tokens once names are renamed and literals made one, 60 tokens or more. Tests are left out, and so are copies between package roots that cannot share code (two apps with their own package.json and lockfile); the copies between the same files are one finding. A warning. |
 | [`cloned-module`](https://github.com/veksa/shallowlint/blob/main/docs/rules/cloned-module.md) | A module written again as a near copy of another: 4 or more functions of the same names whose bodies are mostly alike once names and literals are made one, but not the same. Modules that copy each other are one family and one finding; exact copies stay with `duplicate-code`. A warning. |
 | [`twin-constant`](https://github.com/veksa/shallowlint/blob/main/docs/rules/twin-constant.md) | A value that names something (an event, a key, an error code, a file) declared as a constant and written again in another module, inline or as a constant of its own: two sources of truth. Across languages too: a Rust event a TypeScript window listens for, an environment variable a launcher sets and a Python server reads. A warning. |
@@ -279,10 +279,11 @@ Globs are paths relative to the checked folder, where the config sits (a `--conf
 | Kotlin | `@veksa/shallowlint-kotlin` | Java 17+ | a Gradle project |
 | Swift | `@veksa/shallowlint-swift` | macOS | a `Package.swift`, an `.xcodeproj` or a `.podspec` |
 | Rust | `@veksa/shallowlint-rust` | macOS or Linux (arm64, x64), or Windows x64 | a Cargo package |
+| C# | `@veksa/shallowlint-csharp` | macOS, Linux with glibc 2.35+ (arm64, x64), or Windows x64 | a folder with a `.csproj`, or a Unity project |
 
 All of them land in one report and one model. A frontend package is installed next to `shallowlint` in the same
 version; shallowlint finds it through its variable below, in a `node_modules` above the repository, beside its own
-package, or (Swift and Rust) as `shallowlint-swift` or `shallowlint-rust` on `PATH`. A missing frontend skips its
+package, or (Swift, Rust and C#) as `shallowlint-swift`, `shallowlint-rust` or `shallowlint-csharp` on `PATH`. A missing frontend skips its
 language with one warning; a frontend that speaks another protocol is refused with a message to install the same
 version of both. `shallowlint model` lists every project with its language.
 
@@ -297,6 +298,8 @@ what only tests use, and the rules never count a test as a caller.
 | `SHALLOWLINT_JAVA_OPTS` | JVM options for the Kotlin frontend, replacing the heap shallowlint picks (`-Xmx4g`). |
 | `SHALLOWLINT_SWIFT` | The Swift frontend's binary, instead of the package. |
 | `SHALLOWLINT_RUST` | The Rust frontend's binary, instead of the package. |
+| `SHALLOWLINT_CSHARP` | The C# frontend's binary, instead of the package. |
+| `SHALLOWLINT_CSHARP_REFERENCES` | A file of assemblies (`.dll`), one per line, for C# references into libraries. |
 
 ## Kotlin
 
@@ -374,6 +377,42 @@ npm install --save-dev shallowlint @veksa/shallowlint-rust   # the same version 
   warning; `shallowlint model --json` lists the Rust projects with `"language": "rust"`.
 - How the rules read Rust — `pub` reads, all-`pub` records, `pub(crate)`, value structs, owned values, `impl` blocks
   in other files, why every cycle is lazy — is in each rule's docs (`shallowlint explain <rule>`).
+
+## C#
+
+shallowlint checks the C# of .NET projects and of Unity projects too, when its C# frontend is installed next to it:
+
+```bash
+npm install --save-dev shallowlint @veksa/shallowlint-csharp   # the same version as shallowlint
+```
+
+- **Nothing else to install.** The frontend is a native binary (macOS arm64 and x64, Linux arm64 and x64 with glibc
+  2.35 or later, Windows x64; npm picks the machine's) with Roslyn inside, compiled ahead of time: no .NET SDK, no
+  MSBuild, no Unity, no build. It carries the .NET 10 reference assemblies and a small stub of Unity's API, and binds
+  the code against them.
+- **Projects are what the build sees.** A project is a folder with a `.csproj`, or a Unity project (a folder with
+  `ProjectSettings/ProjectVersion.txt`). Assemblies come from `.csproj` files (their `ProjectReference`s,
+  `InternalsVisibleTo`, `Compile` items and `EnableDefaultCompileItems`) and, in Unity, from `.asmdef` and `.asmref`
+  files, with Unity's predefined assemblies (`Assembly-CSharp`, `-Editor`, `-firstpass`) for code under none; the
+  `.csproj` files Unity writes are not read. A test project (`*.Tests`, one that references a test framework) and a
+  Unity test assembly are read as tests. Files with a generated name (`.g.cs`, `.Designer.cs`, `.Generated.cs`) or an
+  `<auto-generated>` marker are read for names and left out.
+- **Every `#if` branch is read.** A file is bound once per set of defines it tests (`UNITY_IOS`, `UNITY_EDITOR`, a
+  framework's `NET8_0_OR_GREATER` …), so the code of another platform is not dead.
+- **A module is a file**, joined with the other files of its partial types. Usings of namespaces outside the
+  repository give `package:` edges.
+- **Unity is a preset of entry points.** Unity calls a `MonoBehaviour`'s messages (`Awake`, `Update`, `OnGUI` …), a
+  script a scene or prefab attaches (by the GUID in its `.meta` file), a handler a `UnityEvent` names
+  (`m_MethodName`), an animation event's function, a method with `[MenuItem]`, `[InitializeOnLoadMethod]`,
+  `[RuntimeInitializeOnLoadMethod]` and the like, a class an `AndroidJavaProxy` hands to Java, and a method a script
+  runs with `-executeMethod`. A `.csproj` with a `PackageId` (or `IsPackable`) and a Unity package that no
+  `Packages/manifest.json` of the repository uses are libraries: their public API is alive.
+- **Names resolve within the repository and .NET.** References into NuGet packages, Unity packages and Unity's API
+  beyond the stub are left out; `SHALLOWLINT_CSHARP_REFERENCES` names a file of assemblies for a fuller model.
+- `SHALLOWLINT_CSHARP` points at a binary instead of the package. Without the frontend, C# is skipped with one
+  warning; `shallowlint model --json` lists the C# projects with `"language": "csharp"`.
+- How the rules read C# — `internal`, properties, records and bags of fields, static classes, extension members,
+  constructor injection, Unity's serialized fields — is in each rule's docs (`shallowlint explain <rule>`).
 
 ## Go
 
@@ -549,7 +588,7 @@ repository costs a fraction of this.
   `shallowlint model` lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
-- **TypeScript, JavaScript, Go, Python and, with their frontends, Kotlin, Swift and Rust.** Other JVM languages
+- **TypeScript, JavaScript, Go, Python and, with their frontends, Kotlin, Swift, Rust and C#.** Other JVM languages
   are not read: Java sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no
   references there.
 - **Go is read for one platform per package**, and the fields of a struct type declared inside a function are not
@@ -557,6 +596,11 @@ repository costs a fraction of this.
 - **Kotlin, Swift and Rust see only the repository.** References into libraries, Apple's frameworks, the standard
   library and crates.io are left out (a Kotlin classpath can be given). Kotlin needs Java 17+, Swift needs macOS, and
   Rust macros are not expanded (a macro body that reads as items is read as written).
+- **C# is bound against .NET 10 and a stub of Unity.** Every target framework of a multi-targeted project is read
+  against the .NET 10 reference set; Unity's API beyond the stub, NuGet and Unity packages are unresolved, so a call
+  on their values gives no reference. Source generators do not run: what they would add is not in the model. Unity's
+  reflection beyond the preset (`SendMessage("Name")`, `[SerializeReference]` types picked in the inspector, Addressables
+  by name) is not seen: an entry there is a `rules.dead-export` setting.
 - **Python follows the types the code states.** An attribute of an object whose type is not stated or inferred from
   an annotation, a constructor call, a return value or `self` gives no reference.
 
@@ -567,7 +611,7 @@ repository costs a fraction of this.
   those ideas automatically.
 - **[deterministic-machines/deslop-please](https://github.com/deterministic-machines/deslop-please)**, a linter for
   Rust built on the same ideas. The rule set and the report format follow it. shallowlint is a separate implementation
-  for TypeScript, Kotlin, Swift, Rust, Go and Python, and shares no code with it.
+  for TypeScript, Kotlin, Swift, Rust, C#, Go and Python, and shares no code with it.
 
 ## License
 

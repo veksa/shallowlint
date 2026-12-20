@@ -102,6 +102,7 @@ The walk starts from:
     (`python run.py`).
   - Rust: `main.rs`, `build.rs`, `bin/`, `examples/`, `benches/`.
   - Swift: `main.swift`, and a file with code at its top level.
+  - C#: `Program.cs` and a file with top-level statements.
 - **Names in manifests**: classes that `AndroidManifest.xml`, `Info.plist`, storyboards and XIBs,
   `expo-module.config.json` and podspecs name; fully qualified class names in JVM resources
   (`src/main/resources/*.properties`, `.yaml`, `.xml`, `META-INF` imports); classes Java code builds or names
@@ -114,7 +115,16 @@ The walk starts from:
   scene and extension delegates, widgets and intents, JPA converters, Spring runners, NestJS guards and interceptors. A
   Kotlin or Swift type that extends an outside class whose name ends in `Activity`, `Service`, `Worker`, `Receiver`,
   `Provider` or `Application` is one too.
-- **`main`**: a function named `main` (not in Python), and Go's `init`.
+- **Unity** (C#): a script a scene, prefab or asset attaches (the GUID in its `.meta` file), a `UnityEvent` handler
+  (`m_MethodName`) and its type, an animation event's function, a method a script, a doc or a config runs with
+  `-executeMethod` (also passed to a shell function or built from a template: `Build.Run${suffix}` keeps `Run…`
+  alive), `[MenuItem]`, `[InitializeOnLoad]`, `[RuntimeInitializeOnLoadMethod]`, `[CustomEditor]`, `[PostProcessBuild]`
+  and the other hooks the editor finds by attribute, and the subclasses Unity builds by itself (`Editor`,
+  `EditorWindow`, `AssetPostprocessor`, `IPreprocessBuildWithReport` …).
+- **.NET** (C#): ASP.NET controllers and hubs, hosted services, Roslyn analyzers and generators (`[Generator]`,
+  `[DiagnosticAnalyzer]`), and a type of a `System.*` namespace written into the repository (a polyfill the compiler
+  uses by name).
+- **`main`**: a function named `main` (not in Python; `Main` in C#), and Go's `init`.
 - **A library's public items**: see `mode`.
 
 ## Libraries
@@ -126,6 +136,9 @@ What a published library hands to its users is alive, though nothing in the repo
 - Kotlin: `public` items of a Gradle module that publishes (`maven-publish`).
 - Rust: `pub` items of a crate with `src/lib.rs` and no binary.
 - Go: exported names of a module with no `main` package, outside `internal/`.
+- C#: `public` items of a `.csproj` that makes a package (`PackageId`, `IsPackable`, `GeneratePackageOnBuild`) and
+  is not an app or a test, and every file of a Unity package (`package.json` with `unity`) that no
+  `Packages/manifest.json` of the repository uses.
 
 ## Kotlin
 
@@ -154,6 +167,12 @@ What a published library hands to its users is alive, though nothing in the repo
 - A `#[cfg(test)]` module written inside a source file is read as test code: its uses never keep code alive, and an
   item only it uses is reported as used only by tests. Other `#[cfg(test)]` items are left out of the model; what a
   `#[cfg(test)]` or `#[test]` function outside a test module calls counts as a test use.
+
+## C#
+
+- A module is a file, joined with the other files of its partial types. `internal` and `private` types are reported
+  like public ones, as in Kotlin.
+- What a test assembly uses is a test use: a type only tests use is reported as used only by tests.
 
 ## Python
 

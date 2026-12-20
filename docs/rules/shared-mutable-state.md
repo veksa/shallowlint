@@ -26,6 +26,8 @@ A global that code changes while the program runs is shared by more than one mod
 - **Rust**: `static mut`, and a `static` that a `Mutex`, an `RwLock` or an atomic lets code change
   (`lock().push`, `store`, `fetch_add`). A lock makes the change safe, but the modules still depend on each other
   through it. `thread_local!` statics are not read: each thread has its own.
+- **C#**: `static` fields and static auto-properties that are not `readonly` or `const`, written outside their
+  initializer or changed in place. A `static readonly` collection changed through a mutating call counts too.
 - **Go**: package `var`s written, or changed through their fields or keys. A `sync.Mutex` you only lock is not
   changed.
 - **Python**: module globals written (`global x` in a function, or `module.x = …` from outside), or changed in place,

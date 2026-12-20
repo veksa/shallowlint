@@ -8,12 +8,13 @@ this rule looks inside the classes that stay alive.
 
 ## What counts
 
-- **Languages**: TypeScript and JavaScript, Kotlin and Go. Their compilers resolve a call on a value to the member it
+- **Languages**: TypeScript and JavaScript, Kotlin, C# and Go. Their compilers resolve a call on a value to the member it
   goes to. Swift, Rust and Python calls on a value are matched by name in the model, so a member the frontend could not
   place would read as dead: their members are not read.
 - **Members**: methods and getters and setters of a class (a Kotlin `class` or `object`, a Go struct or other named
   type). Fields are not: `field-leak` and `shallow-module` look at them. A Kotlin property, computed or not, is not
-  reported unless it is `private`: a JSON mapper reads every public property of what it writes.
+  reported unless it is `private`: a JSON mapper reads every public property of what it writes. The same goes for a
+  C# property: serializers, the inspector and data bindings read it.
 - **The class is alive**: the rule reports members only of a class `dead-export` keeps. A dead class is one
   `dead-export` finding, not one per member.
 - **Calls**: any reference to the member from code other than tests: a call, a read of a getter, a method passed by
@@ -41,11 +42,16 @@ A member is not reported when something other than a direct call may reach it:
 - **A language or a framework calls it by its name**: Kotlin operators and conventions (`invoke`, `getValue`,
   `iterator`, `compareTo`, `close`, `toString`), JavaScript `toJSON`, `valueOf` and `then`, React's static
   `getDerivedStateFromError` and `getDerivedStateFromProps`, Nest lifecycle hooks (`onModuleInit`, …), Go `String`,
-  `Error`, `Format`, `Unwrap`, `Is`, `As`, Expo module `component*` functions.
+  `Error`, `Format`, `Unwrap`, `Is`, `As`, Expo module `component*` functions, C# patterns (`GetEnumerator`,
+  `GetAwaiter`, `Deconstruct`, `Add`, `Dispose`, `ToString`, an async method builder's members), Unity messages
+  (`Awake`, `Update`, `OnValidate` …) of a class that derives from Unity's, and the methods of a class an
+  `AndroidJavaProxy` hands to Java.
+- **A Unity file calls it by its name**: a `UnityEvent` handler a scene or prefab names (`m_MethodName`), an
+  animation event's function, a method a script runs with `-executeMethod`.
 - **A name the frontend could not resolve may be it**: a Kotlin call on a value whose type comes from a library off the
   classpath, or a TypeScript read off a value of type `any` (`error.toError` in a `catch`). Any member of that name in
   the same language is left alone.
-- **It is public in a library**: the library's users call it. Libraries are the ones `rules.dead-export.mode` finds.
+- **It is public in a library**: the library's users call it (and, in C#, override its `protected` members). Libraries are the ones `rules.dead-export.mode` finds.
 - **It is public in a class an entry declares**: a class in an entry file (`rules.dead-export.entry`, a manifest's
   `main`, a script a package.json runs) or one an entry annotation or decorator starts (`@Controller`, `@Resolver`,
   `@AndroidEntryPoint`, `rules.dead-export.annotations`) is called from outside the code — a host that loads the
