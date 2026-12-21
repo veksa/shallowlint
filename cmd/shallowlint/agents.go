@@ -218,10 +218,11 @@ func writeSession(file string, s session) {
 	}
 }
 
-// gateHash hashes the gate: the effective config and the baseline file's bytes.
-func gateHash(cfg config.Config, baselineFile string) string {
+// gateHash hashes the gate: the config as a person wrote it, where it lives, and the baseline file's bytes. Not the
+// defaults: a new version of shallowlint that changes them does not move the gate a person set.
+func gateHash(loaded config.LoadedConfig, baselineFile string) string {
 	baseline, _ := os.ReadFile(baselineFile)
-	settings, err := jsjson.Marshal(cfg)
+	settings, err := jsjson.Marshal([]any{loaded.Source, loaded.Own})
 	if err != nil {
 		panic(err)
 	}
@@ -382,7 +383,7 @@ func hook(event, target *string, io Io) int {
 	if err != nil {
 		panic(err)
 	}
-	gate := gateHash(loaded.Config, filepath.Join(real, ratchet.BaselineFile))
+	gate := gateHash(loaded, filepath.Join(real, ratchet.BaselineFile))
 	if *event == "session-start" {
 		startSession(root, input, gate)
 		return 0

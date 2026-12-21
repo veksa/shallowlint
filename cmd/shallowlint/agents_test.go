@@ -4,6 +4,9 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/jsjson"
 )
 
 func TestAgentsBlockIsTheOneTheReadmeShows(t *testing.T) {
@@ -101,6 +104,40 @@ func TestAgentGateChecksTheFolderTheSessionStartedIn(t *testing.T) {
 	moved, _ := field(decode(t, runWith(inside, "hook", "stop").out), "reason").(string)
 	if !strings.HasPrefix(moved, "shallowlint: this session changed the shallowlint config") {
 		t.Errorf("moved gate reason %q", moved)
+	}
+}
+
+func TestAgentGateStaysWhenANewVersionChangesTheDefaults(t *testing.T) {
+	baseline := filepath.Join(t.TempDir(), ".shallowlint-baseline.json")
+	own, err := jsjson.Parse([]byte(`{"heldInMind": 9}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	before := config.LoadedConfig{Config: config.Default(), Source: "package.json", Own: own}
+	// The same file read by a version whose defaults differ: a rule's threshold, a new rule.
+	after := before
+	after.Config.Rules.DuplicateCode.MinTokens = 80
+	after.Config.Rules.ScatteredEnv.MinModules = 2
+	equal(t, "new defaults", gateHash(after, baseline), gateHash(before, baseline))
+
+	none := config.LoadedConfig{Config: config.Default()}
+	upgraded := none
+	upgraded.Config.HeldInMind = 8
+	equal(t, "no config, new defaults", gateHash(upgraded, baseline), gateHash(none, baseline))
+
+	changed, err := jsjson.Parse([]byte(`{"heldInMind": 8}`))
+	if err != nil {
+		t.Fatal(err)
+	}
+	edited := before
+	edited.Own = changed
+	if gateHash(edited, baseline) == gateHash(before, baseline) {
+		t.Error("a person's change to the config does not move the gate")
+	}
+	moved := before
+	moved.Source = "shallowlint.config.json"
+	if gateHash(moved, baseline) == gateHash(before, baseline) {
+		t.Error("the config moving to another file does not move the gate")
 	}
 }
 

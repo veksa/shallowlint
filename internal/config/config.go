@@ -175,6 +175,8 @@ type LoadedConfig struct {
 	Config Config
 	// Source is the file it came from, relative to the root, or "" for the defaults.
 	Source string
+	// Own is the settings as the file writes them, before the defaults fill the rest; nil for the defaults.
+	Own jsjson.Value
 }
 
 // LoadFile reads the configuration from a file given by hand, in the form of `shallowlint.config.json`.
@@ -190,7 +192,7 @@ func LoadFile(file string) (LoadedConfig, error) {
 	if err := readTop(own, &config); err != nil {
 		return LoadedConfig{}, err
 	}
-	return LoadedConfig{Config: config, Source: file}, nil
+	return LoadedConfig{Config: config, Source: file, Own: own}, nil
 }
 
 // Load reads the configuration of the repository at root.
@@ -204,7 +206,7 @@ func Load(root string) (LoadedConfig, error) {
 		if err := readTop(own, &config); err != nil {
 			return LoadedConfig{}, err
 		}
-		return LoadedConfig{Config: config, Source: "shallowlint.config.json"}, nil
+		return LoadedConfig{Config: config, Source: "shallowlint.config.json", Own: own}, nil
 	}
 	manifest, found, err := readJSON(filepath.Join(root, "package.json"))
 	if err != nil {
@@ -216,7 +218,7 @@ func Load(root string) (LoadedConfig, error) {
 			if err := readTop(section, &config); err != nil {
 				return LoadedConfig{}, err
 			}
-			return LoadedConfig{Config: config, Source: "package.json"}, nil
+			return LoadedConfig{Config: config, Source: "package.json", Own: section}, nil
 		}
 	}
 	return LoadedConfig{Config: Default()}, nil
