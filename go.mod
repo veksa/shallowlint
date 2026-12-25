@@ -1,10 +1,10 @@
 module github.com/veksa/shallowlint
 
-go 1.26
+go 1.26.0
 
 require (
 	github.com/microsoft/typescript-go/shim v0.0.0
-	golang.org/x/text v0.38.0
+	golang.org/x/text v0.45.0
 )
 
 require (
@@ -13,7 +13,7 @@ require (
 	github.com/klauspost/cpuid/v2 v2.2.10 // indirect
 	github.com/microsoft/typescript-go v0.0.0-20260820064610-89d5d5b2849a // indirect
 	github.com/zeebo/xxh3 v1.1.0 // indirect
-	golang.org/x/sync v0.21.0 // indirect
+	golang.org/x/sync v0.25.0 // indirect
 	golang.org/x/sys v0.46.0 // indirect
 )
 
