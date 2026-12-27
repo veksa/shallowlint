@@ -501,6 +501,13 @@ func cacheKey(d Descriptor, artifact, root string, projects []Project, classpath
 	}
 	for _, project := range projects {
 		fmt.Fprintf(hash, "project %s\n", project.Dir)
+		if !d.FileList {
+			continue
+		}
+		// The list the frontend is given: the config's exclude changes it with no file changed.
+		for _, file := range project.sources() {
+			fmt.Fprintf(hash, "source %s\n", file)
+		}
 	}
 	for _, file := range files {
 		if _, marker := markerDir(d, file); !slices.Contains(d.Inputs, path.Ext(file)) && !marker {

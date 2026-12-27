@@ -159,3 +159,19 @@ func TestAFolderWithFilesOfItsOwnStaysWhenAnExcludedOneInsideItGoes(t *testing.T
 		t.Errorf("modules: %q", ids)
 	}
 }
+
+func TestTheCacheKeyFollowsTheListAFrontendIsGiven(t *testing.T) {
+	files := []string{"Package.swift", "Sources/App.swift", "Sources/vendored/Mixer.swift"}
+	root := t.TempDir()
+	writeFiles(t, root, map[string]string{"frontend": "v1", files[0]: "", files[1]: "", files[2]: ""})
+	key := func(excluded func(string) bool) string {
+		k, err := cacheKey(Swift, filepath.Join(root, "frontend"), root, Projects(Swift, files, excluded), "", files)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return k
+	}
+	if key(vendored) == key(func(string) bool { return false }) {
+		t.Error("excluding a folder kept the output read with it")
+	}
+}
