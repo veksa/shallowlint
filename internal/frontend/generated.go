@@ -7,45 +7,101 @@ import (
 )
 
 // dropGenerated leaves generated files out of a frontend's output, as the TypeScript build leaves them out: the
-// frontend read them for resolution, but their items, the references from and to them, the imports in them and the
-// modules made only of them are not the repository's own code. Each file is listed in Generated with its reason.
+// frontend read them for resolution, but they are not the repository's own code. Each file is listed in Generated with
+// its reason.
 func dropGenerated(output *Output, reason func(string) string) {
-	generated := map[string]bool{}
+	dropFiles(output, func(file string) bool {
+		why := reason(file)
+		if why != "" {
+			output.Generated = append(output.Generated, model.Pair{Key: file, Value: why})
+		}
+		return why != ""
+	})
+}
+
+// dropExcluded leaves the files the config excludes out of a frontend's output. A frontend that is given the list of
+// files never sees them; one that walks the projects' folders itself, as Kotlin's does, or that reads the modules a
+// build file includes, knows nothing of the config. Nothing of the files stays, as if they had not been read.
+func dropExcluded(output *Output, excluded func(string) bool) {
+	parents := map[string]string{}
+	children := map[string]int{}
+	files := map[string]int{}
+	for _, module := range output.Modules {
+		if module.Parent != nil {
+			parents[module.ID] = *module.Parent
+			children[*module.Parent]++
+		}
+		for _, file := range module.Files {
+			if excluded(file) {
+				files[module.Project]++
+			}
+		}
+	}
+	for i := range output.Projects {
+		output.Projects[i].Files -= files[output.Projects[i].Config]
+	}
+	// The folders that held nothing but excluded files go with them.
+	gone := dropFiles(output, excluded)
+	holds := map[string]bool{}
+	for _, module := range output.Modules {
+		holds[module.ID] = len(module.Files) > 0
+	}
+	emptied := map[string]bool{}
+	for id := range gone {
+		for folder, ok := parents[id]; ok; folder, ok = parents[folder] {
+			if children[folder]--; children[folder] > 0 || holds[folder] {
+				break
+			}
+			emptied[folder] = true
+		}
+	}
+	output.Modules = keep(output.Modules, func(module model.Module) bool { return !emptied[module.ID] })
+	// `file: name` and `file: specifier`.
+	own := func(where string) bool {
+		file, _, _ := strings.Cut(where, ": ")
+		return !excluded(file)
+	}
+	output.UnresolvedImports = keep(output.UnresolvedImports, own)
+	output.UnresolvedNames = keep(output.UnresolvedNames, own)
+}
+
+// dropFiles takes files out of a frontend's output: their items, the references from and to them, the imports in them
+// and the modules made only of them, which it returns. It asks about each file once.
+func dropFiles(output *Output, drop func(string) bool) map[string]bool {
+	asked := map[string]bool{}
+	dropped := map[string]bool{}
 	gone := map[string]bool{}
 	modules := output.Modules[:0]
 	for _, module := range output.Modules {
 		files := module.Files[:0]
 		for _, file := range module.Files {
-			if why := reason(file); why != "" {
-				if !generated[file] {
-					generated[file] = true
-					output.Generated = append(output.Generated, model.Pair{Key: file, Value: why})
-				}
-				continue
+			if !asked[file] {
+				asked[file] = true
+				dropped[file] = drop(file)
 			}
-			files = append(files, file)
+			if !dropped[file] {
+				files = append(files, file)
+			}
 		}
-		dropped := len(files) < len(module.Files)
+		emptied := len(files) == 0 && len(module.Files) > 0
 		module.Files = files
-		// Only a module its generated files made up goes: some frontends list modules with no files of their own.
-		if dropped && len(files) == 0 {
+		// Only a module its dropped files made up goes: some frontends list modules with no files of their own.
+		if emptied {
 			gone[module.ID] = true
 			continue
 		}
 		modules = append(modules, module)
 	}
 	output.Modules = modules
-	if len(generated) == 0 {
-		return
-	}
-	output.Items = keep(output.Items, func(item model.Item) bool { return !generated[item.File] })
+	output.Items = keep(output.Items, func(item model.Item) bool { return !dropped[item.File] })
 	output.References = keep(output.References, func(reference model.Reference) bool {
-		return !generated[reference.File] && !generated[keyFile(string(reference.Target))]
+		return !dropped[reference.File] && !dropped[keyFile(string(reference.Target))]
 	})
 	output.Imports = keep(output.Imports, func(edge model.ImportEdge) bool {
-		return !generated[edge.File] && !gone[edge.From] && !gone[edge.To]
+		return !dropped[edge.File] && !gone[edge.From] && !gone[edge.To]
 	})
-	output.Tests = keep(output.Tests, func(file string) bool { return !generated[file] })
+	output.Tests = keep(output.Tests, func(file string) bool { return !dropped[file] })
+	return gone
 }
 
 // keyFile is the file of a declaration key, `path:offset`.

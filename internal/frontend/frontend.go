@@ -8,7 +8,7 @@
 //     for Kotlin; a Package.swift, an Xcode project or a podspec for Swift; a Cargo.toml for Rust; a .csproj or a Unity
 //     project's version file for C#) that own at least one source file, the
 //     nearest marker owning a file. Files come from the repository listing, so .gitignore and the config's exclude
-//     apply.
+//     apply. Excluded files are left out of the output too, whatever a frontend read.
 //   - It finds the frontend: the descriptor's variable, then its npm package (one per platform for a native
 //     binary) above the repository or beside shallowlint, then, for a native binary, its command on PATH.
 //   - It runs the frontend once per repository: `[java -Xmx… -jar] <artifact> --root <abs> --project <dir>...`
@@ -596,6 +596,7 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 		if err != nil {
 			return skippedNote(err.Error()), false
 		}
+		dropExcluded(output, options.excluded())
 		Merge(d, m, output)
 		return "", true
 	}
@@ -631,6 +632,7 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 			writeCache(cacheFile, key, output)
 		}
 	}
+	dropExcluded(output, options.excluded())
 	if options.Generated != nil {
 		dropGenerated(output, options.Generated)
 	}
