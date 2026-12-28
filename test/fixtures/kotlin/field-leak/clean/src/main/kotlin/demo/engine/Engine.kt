@@ -25,3 +25,13 @@ annotation class Entity
 
 @Entity
 class Record(var label: String)
+
+// `send` holds a function: calling it runs the function and changes nothing in the field, whatever its name.
+class Link(val name: String, val send: suspend (String) -> Unit, val emit: (Int) -> Unit = {}) {
+    var open = false
+        private set
+
+    fun close() {
+        open = false
+    }
+}

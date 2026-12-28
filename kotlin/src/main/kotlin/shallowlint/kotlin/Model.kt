@@ -25,6 +25,7 @@ import org.jetbrains.kotlin.fir.expressions.FirCallableReferenceAccess
 import org.jetbrains.kotlin.fir.expressions.FirDesugaredAssignmentValueReferenceExpression
 import org.jetbrains.kotlin.fir.expressions.FirExpression
 import org.jetbrains.kotlin.fir.expressions.FirFunctionCall
+import org.jetbrains.kotlin.fir.expressions.FirImplicitInvokeCall
 import org.jetbrains.kotlin.fir.expressions.FirLiteralExpression
 import org.jetbrains.kotlin.fir.expressions.FirQualifiedAccessExpression
 import org.jetbrains.kotlin.fir.expressions.FirResolvedQualifier
@@ -490,7 +491,10 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                     if (key == null && ambiguous.isEmpty()) unresolvedName(reference)
                     if (key != null) emit(key, reference.source ?: element.source, "call")
                     else if (ambiguous.isNotEmpty()) ambiguous.forEach { emit(it, reference.source ?: element.source, "call") }
-                    else if (reference is FirNamedReference && reference.name.asString() in MUTATORS && !isTextCall(reference)) element.explicitReceiver?.let { mutated[it] = true }
+                    // `link.send(x)` on a property that holds a function calls the function: the receiver is the property
+                    // itself, and nothing in it changes.
+                    else if (element !is FirImplicitInvokeCall && reference is FirNamedReference && reference.name.asString() in MUTATORS && !isTextCall(reference))
+                        element.explicitReceiver?.let { mutated[it] = true }
                     val prop = (reference as? FirNamedReference)?.name?.asString() == "Prop"
                     if (prop) propDepth++
                     element.acceptChildren(this)
