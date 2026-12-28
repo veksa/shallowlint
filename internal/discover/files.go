@@ -72,7 +72,7 @@ type RepositoryFiles struct {
 	Git bool
 }
 
-// ListFiles lists tracked plus untracked but not ignored files; outside git, a walk stands in.
+// ListFiles lists tracked plus untracked but not ignored files that are in the working tree; outside git, a walk stands in.
 func ListFiles(root string) (RepositoryFiles, error) {
 	absolute, err := filepath.Abs(root)
 	if err != nil {
@@ -86,7 +86,12 @@ func ListFiles(root string) (RepositoryFiles, error) {
 	if !ok {
 		return RepositoryFiles{Root: absolute, Files: walk(absolute)}, nil
 	}
+	// The index keeps a file deleted from the working tree until the deletion is staged.
+	deleted, _ := git(absolute, []string{"ls-files", "--deleted", "-z", "--", "."}, "", false)
 	seen := map[string]bool{}
+	for _, file := range strings.Split(string(deleted), "\x00") {
+		seen[file] = true
+	}
 	var files []string
 	for _, file := range strings.Split(string(output), "\x00") {
 		if file == "" || seen[file] {
