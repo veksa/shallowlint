@@ -344,18 +344,17 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
 
     // ---------------------------------------------------------------- references
 
-    fun reference(files: List<FirFile>) {
-        for (file in files) {
-            val src = sourceOf(file) ?: continue
-            file.accept(Visitor(src, file.packageDirective.packageFqName))
-            for (directive in file.imports) {
-                val name = directive.importedFqName?.asString() ?: continue
-                if (packages.any { name == it || name.startsWith("$it.") }) continue
-                val pkg = name.split('.').take(2).joinToString(".")
-                val line = directive.source?.let { src.position(it.startOffset).first } ?: 1
-                val edge = "${src.module}\u0000package:$pkg"
-                if (edge !in edges) edges[edge] = Edge(src.module, "package:$pkg", "value", name, src.rel, line)
-            }
+    /** Reads what a file refers to, once `declare` has seen every file. */
+    fun reference(file: FirFile) {
+        val src = sourceOf(file) ?: return
+        file.accept(Visitor(src, file.packageDirective.packageFqName))
+        for (directive in file.imports) {
+            val name = directive.importedFqName?.asString() ?: continue
+            if (packages.any { name == it || name.startsWith("$it.") }) continue
+            val pkg = name.split('.').take(2).joinToString(".")
+            val line = directive.source?.let { src.position(it.startOffset).first } ?: 1
+            val edge = "${src.module}\u0000package:$pkg"
+            if (edge !in edges) edges[edge] = Edge(src.module, "package:$pkg", "value", name, src.rel, line)
         }
     }
 

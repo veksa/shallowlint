@@ -26,6 +26,8 @@ class GoldenTest {
     private val quiet = PrintStream(OutputStream.nullOutputStream())
     private val version = Regex("\"frontend\":\"shallowlint-kotlin [^\"]*\"")
 
+    private fun model(options: Options) = StringBuilder().also { run(options, it, quiet) }.toString()
+
     private fun hasMarker(dir: Path) = MARKERS.any { dir.resolve(it).exists() }
 
     private fun cases(): List<Path> = Files.walk(fixtures).use { paths ->
@@ -48,7 +50,7 @@ class GoldenTest {
             val tests = if (fixtures.relativize(case).startsWith("model")) emptyList() else listOf("--tests")
             val args = listOf("--root", case.toString()) + projects(case).flatMap { listOf("--project", it) } + tests
             // The frontend's version is written as 0.0.0: a release bumps the version, not the goldens.
-            val output = run(parse(args.toTypedArray()), quiet).replaceFirst(version, "\"frontend\":\"shallowlint-kotlin 0.0.0\"")
+            val output = model(parse(args.toTypedArray())).replaceFirst(version, "\"frontend\":\"shallowlint-kotlin 0.0.0\"")
             val golden = case.resolveSibling("${case.name}.golden.json")
             if (update) {
                 golden.writeText(output + "\n")
@@ -63,9 +65,9 @@ class GoldenTest {
     @Test
     fun testSourceSetsAreLeftOut() {
         val case = fixtures.resolve("model")
-        val output = run(parse(arrayOf("--root", case.toString(), "--project", "app")), quiet)
+        val output = model(parse(arrayOf("--root", case.toString(), "--project", "app")))
         assertTrue("WorkerTest" !in output)
-        val withTests = run(parse(arrayOf("--root", case.toString(), "--project", "app", "--tests")), quiet)
+        val withTests = model(parse(arrayOf("--root", case.toString(), "--project", "app", "--tests")))
         assertTrue("WorkerTest" in withTests)
     }
 

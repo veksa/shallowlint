@@ -1,7 +1,11 @@
 package shallowlint.kotlin
 
-/** A small JSON writer: the model is lists of flat records, and the jar carries no JSON library for it. */
-class Json(private val out: StringBuilder = StringBuilder()) {
+/**
+ * A small JSON writer: the model is lists of flat records, and the jar carries no JSON library for it. It collects
+ * text and hands it to `target` in pieces: a writer takes a lock for every character it is given alone.
+ */
+class Json(private val target: Appendable) {
+    private val out = StringBuilder()
     private val first = ArrayList<Boolean>()
 
     private fun separate() {
@@ -37,6 +41,10 @@ class Json(private val out: StringBuilder = StringBuilder()) {
         body()
         first.removeAt(first.size - 1)
         out.append('}')
+        if (first.isEmpty() || out.length > PIECE) {
+            target.append(out)
+            out.setLength(0)
+        }
     }
 
     fun array(name: String, body: Json.() -> Unit) {
@@ -75,5 +83,7 @@ class Json(private val out: StringBuilder = StringBuilder()) {
         out.append(json)
     }
 
-    override fun toString() = out.toString()
+    private companion object {
+        const val PIECE = 1 shl 16
+    }
 }

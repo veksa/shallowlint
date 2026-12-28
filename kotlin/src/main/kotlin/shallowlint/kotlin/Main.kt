@@ -46,29 +46,30 @@ fun parse(args: Array<String>): Options {
     return Options(base, dirs, classpath, tests)
 }
 
-fun run(options: Options, log: PrintStream = System.err): String {
+/** Reads the projects and writes their model to `out`. */
+fun run(options: Options, out: Appendable, log: PrintStream = System.err) {
     val started = System.nanoTime()
     val sources = findSourceRoots(options.projects, options.tests)
     val messages = Messages()
     val disposable = Disposer.newDisposable("shallowlint-kotlin")
+    val builder = ModelBuilder(options.root, options.projects)
+    var files = 0
     try {
-        val files = resolve(sources, options.classpath, messages, disposable)
-            .sortedBy { it.sourceFile?.path ?: "" }
-        val builder = ModelBuilder(options.root, options.projects)
-        builder.declare(files)
-        builder.reference(files)
-        val diagnostics = ArrayList<String>()
-        if (builder.projects.all { it.files == 0 }) diagnostics += "kotlin: no Kotlin sources found in the projects' src/<set>/kotlin and src/<set>/java folders"
-        val json = Json()
-        builder.write(json, "shallowlint-kotlin $VERSION", "kotlin-fir $COMPILER", diagnostics)
-        log.println(
-            "shallowlint-kotlin: ${sources.roots.size} source roots, ${files.size} files, ${builder.items.size} items, " +
-                "${builder.references.size} references, ${builder.unresolved} unresolved names, ${(System.nanoTime() - started) / 1_000_000} ms",
+        resolve(
+            sources, options.classpath, messages, disposable,
+            declared = { files = it.size; builder.declare(it) },
+            resolved = builder::reference,
         )
-        return json.toString()
     } finally {
         Disposer.dispose(disposable)
     }
+    val diagnostics = ArrayList<String>()
+    if (builder.projects.all { it.files == 0 }) diagnostics += "kotlin: no Kotlin sources found in the projects' src/<set>/kotlin and src/<set>/java folders"
+    builder.write(Json(out), "shallowlint-kotlin $VERSION", "kotlin-fir $COMPILER", diagnostics)
+    log.println(
+        "shallowlint-kotlin: ${sources.roots.size} source roots, $files files, ${builder.items.size} items, " +
+            "${builder.references.size} references, ${builder.unresolved} unresolved names, ${(System.nanoTime() - started) / 1_000_000} ms",
+    )
 }
 
 fun main(args: Array<String>) {
@@ -82,7 +83,6 @@ fun main(args: Array<String>) {
         System.err.println("shallowlint-kotlin: ${error.message}")
         exitProcess(2)
     }
-    val output = run(options)
-    System.out.write(output.toByteArray(Charsets.UTF_8))
-    System.out.flush()
+    // The model of a large repository is hundreds of megabytes: written as it is made, never held whole.
+    System.out.writer(Charsets.UTF_8).use { run(options, it) }
 }

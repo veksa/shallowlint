@@ -9,7 +9,6 @@ import org.jetbrains.kotlin.cli.common.GroupedKtSources;
 import org.jetbrains.kotlin.diagnostics.DiagnosticReporter;
 import org.jetbrains.kotlin.fir.FirSession;
 import org.jetbrains.kotlin.fir.declarations.FirFile;
-import org.jetbrains.kotlin.fir.pipeline.AnalyseKt;
 import org.jetbrains.kotlin.fir.pipeline.FirUtilsKt;
 
 /**
@@ -30,9 +29,5 @@ final class Pipeline {
 
     static List<FirFile> buildFir(FirSession session, List<KtSourceFile> files, DiagnosticReporter reporter) {
         return FirUtilsKt.buildFirViaLightTree(session, files, reporter, null);
-    }
-
-    static List<FirFile> resolve(FirSession session, List<FirFile> files) {
-        return AnalyseKt.runResolution(session, files).getSecond();
     }
 }
