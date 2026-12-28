@@ -160,6 +160,24 @@ func TestAFolderWithFilesOfItsOwnStaysWhenAnExcludedOneInsideItGoes(t *testing.T
 	}
 }
 
+func TestAFolderStaysWhileAModuleInItDoesWhenExcludedModulesAreNested(t *testing.T) {
+	app, vendor := "app", "app/vendored"
+	output := &Output{Modules: []model.Module{
+		{ID: app, Files: []string{}},
+		{ID: "app/core", Parent: &app, Files: []string{"app/core/Player.kt"}},
+		{ID: vendor, Parent: &app, Files: []string{"app/vendored/Mixer.kt"}},
+		{ID: "app/vendored/audio", Parent: &vendor, Files: []string{"app/vendored/audio/Filter.kt"}},
+	}}
+	dropExcluded(output, vendored)
+	var ids []string
+	for _, module := range output.Modules {
+		ids = append(ids, module.ID)
+	}
+	if !reflect.DeepEqual(ids, []string{app, "app/core"}) {
+		t.Errorf("modules: %q", ids)
+	}
+}
+
 func TestTheCacheKeyFollowsTheListAFrontendIsGiven(t *testing.T) {
 	files := []string{"Package.swift", "Sources/App.swift", "Sources/vendored/Mixer.swift"}
 	root := t.TempDir()

@@ -49,7 +49,8 @@ func dropExcluded(output *Output, excluded func(string) bool) {
 	emptied := map[string]bool{}
 	for id := range gone {
 		for folder, ok := parents[id]; ok; folder, ok = parents[folder] {
-			if children[folder]--; children[folder] > 0 || holds[folder] {
+			// A module that is gone itself leaves its parent on its own turn, once.
+			if children[folder]--; children[folder] > 0 || holds[folder] || gone[folder] {
 				break
 			}
 			emptied[folder] = true
