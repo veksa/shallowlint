@@ -371,7 +371,8 @@ func (p *Project) repositoryFile(fileName string) string {
 	}
 	relative := discover.RelativeTo(w.root, real)
 	var result *string
-	if !(relative == "" || strings.HasPrefix(relative, "../") || relative == ".." || filepath.IsAbs(relative) || slices.Contains(strings.Split(relative, "/"), "node_modules")) {
+	// The compiler's own lib files have no place on disk (`bundled:///libs/lib.es5.d.ts`).
+	if !(!filepath.IsAbs(fileName) || relative == "" || strings.HasPrefix(relative, "../") || relative == ".." || filepath.IsAbs(relative) || slices.Contains(strings.Split(relative, "/"), "node_modules")) {
 		result = &relative
 	}
 	w.mu.Lock()

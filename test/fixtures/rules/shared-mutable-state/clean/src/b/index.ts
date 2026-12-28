@@ -1,5 +1,5 @@
-import { count, started } from '../state';
+import { count, level, started } from '../state';
 
 export function b() {
-  return count() + started;
+  return count() + level.get() + started;
 }

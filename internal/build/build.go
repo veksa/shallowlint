@@ -112,6 +112,9 @@ type Pass struct {
 	Untyped []string
 	// Messages are the message factories the file declares.
 	Messages []string
+	// Owned are the references a mutating method is called on (`gauge` in `gauge.set(1)`) whose method the repository
+	// declares, wherever it does: in a class, a type, or an object a function returns.
+	Owned []int
 }
 
 // FileRecord is a file as the next build can reuse it.
@@ -126,7 +129,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 8
+const stateSchema = 9
 
 // State is what a build hands the next one.
 type State struct {
@@ -173,11 +176,6 @@ var (
 )
 
 func declKey(file string, position int) string { return file + ":" + strconv.Itoa(position) }
-
-type referenceDraft struct {
-	model.Reference
-	via *string
-}
 
 type key struct {
 	h hash.Hash
@@ -455,7 +453,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 			memberNames[item.Name] = true
 		}
 	}
-	references := map[string]*referenceDraft{}
+	references := map[string]*model.Reference{}
 	var referenceOrder []string
 	imports := map[string]*model.ImportEdge{}
 	var importOrder []string
@@ -523,6 +521,19 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 							positions = append(positions, reference.Position)
 						}
 					}
+					var called, calledAt []int
+					for index, reference := range facts.References {
+						if reference.Via >= 0 {
+							called = append(called, index)
+							calledAt = append(calledAt, reference.Via)
+						}
+					}
+					var owned []int
+					for at, method := range semanticProject.Resolve(file, calledAt) {
+						if method != "" {
+							owned = append(owned, called[at])
+						}
+					}
 					found := semanticProject.Resolve(file, positions)
 					targets := []Target{}
 					for at, index := range candidates {
@@ -545,6 +556,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						Implemented:  implemented,
 						Untyped:      untyped,
 						Messages:     messages,
+						Owned:        owned,
 					})
 				}
 				semanticProject.Close()
@@ -601,7 +613,16 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						resolvedAt[at] = target.Key
 					}
 					id := at + ">" + target.Key
+					// store.delete(key) on something of the repository's own is a call to its interface, not a mutation
+					// of store.
+					access := reference.Access
+					if slices.Contains(pass.Owned, target.Index) {
+						access = syntax.AccessRead
+					}
 					if existing, ok := references[id]; ok {
+						if access == syntax.AccessRead {
+							existing.Access = access
+						}
 						if !slices.Contains(existing.Platforms, mp) {
 							existing.Platforms = append(existing.Platforms, mp)
 						}
@@ -613,19 +634,14 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						f := declKey(file, reference.From)
 						from = &f
 					}
-					draft := &referenceDraft{Reference: model.Reference{
+					references[id] = &model.Reference{
 						Target: target.Key, From: from, Module: module, File: file, Line: line, Column: column,
-						Access: reference.Access, InFunction: reference.InFunction, InDecorator: reference.InDecorator,
+						Access: access, InFunction: reference.InFunction, InDecorator: reference.InDecorator,
 						OnLocal: reference.OnLocal, JSX: reference.JSX, HandedOver: reference.HandedOver,
 						Argument: reference.Argument, Member: reference.Member, Passed: reference.Passed,
 						Valued: reference.Valued, Draft: reference.Draft, Arguments: reference.Arguments,
 						Platforms: []model.Platform{mp},
-					}}
-					if reference.Via >= 0 {
-						via := declKey(file, reference.Via)
-						draft.via = &via
 					}
-					references[id] = draft
 					referenceOrder = append(referenceOrder, id)
 				}
 
@@ -726,15 +742,6 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 		}
 	}
 
-	// store.delete(key) on the repository's own class is a call to its interface, not a mutation of store.
-	for _, id := range referenceOrder {
-		reference := references[id]
-		if reference.via != nil {
-			if _, ok := resolvedAt[*reference.via]; ok {
-				reference.Access = syntax.AccessRead
-			}
-		}
-	}
 	for _, k := range forwardOrder {
 		item := items[k]
 		if target, ok := resolvedAt[forwards[k]]; ok && item != nil && target != k {
@@ -802,7 +809,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 	}
 	referenceList := make([]model.Reference, 0, len(referenceOrder))
 	for _, id := range referenceOrder {
-		referenceList = append(referenceList, references[id].Reference)
+		referenceList = append(referenceList, *references[id])
 	}
 	importList := make([]model.ImportEdge, 0, len(importOrder))
 	for _, id := range importOrder {

@@ -19,3 +19,10 @@ export let started = Date.now();
 export class Registry {
   static readonly id = 1;
 }
+
+// A value kept behind functions of its own, `set` among them: a call to it, not a change of `level` itself.
+function gauge() {
+  let value = 0;
+  return { set: (next: number) => void (value = next), get: () => value };
+}
+export const level = gauge();
