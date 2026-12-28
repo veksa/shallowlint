@@ -113,6 +113,9 @@ func shallowModule(c *context) []Finding {
 		if !countTypes && (facts.isDataLike(top) || facts.isDataLike(facts.ownerOf(reference.Target))) {
 			continue
 		}
+		// An error class says which failure happened: a caller that tells ten of them apart knows ten names of data,
+		// as with an enum. It is still seen from outside, so it is not something the module hides.
+		vocabulary := !countTypes && facts.isErrorData(top)
 		callerChain, ok := chainSets[reference.Module]
 		if !ok {
 			callerChain = map[string]bool{}
@@ -132,6 +135,9 @@ func shallowModule(c *context) []Finding {
 			}
 			set[target.Key] = true
 			set[top.Key] = true
+			if vocabulary {
+				continue
+			}
 			callers, ok := used.get(subtree)
 			if !ok {
 				callers = newOrderedMap[*orderedMap[*use]]()

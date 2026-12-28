@@ -124,6 +124,15 @@ func TestDuplicateCodeOnlyBetweenRootsThatCanShare(t *testing.T) {
 	}
 }
 
+// TestErrorClassesAreData: a caller that tells a module's error classes apart knows data, through a chain of them too.
+// The module's functions and an error class with methods still count, and the classes are not hidden items.
+func TestErrorClassesAreData(t *testing.T) {
+	findings := checkBuilt(t, "shallow-module/errors")
+	if len(findings) != 1 || findings[0].Message != "src/describe uses 9 exports of src/failures, which hides 1" {
+		t.Fatalf("findings %+v", findings)
+	}
+}
+
 // TestAnEntryGlobWinsOverATestName: a file an entry glob lists is an entry even when its name reads as a test's
 // (`*.eval.ts`), so what it uses is alive. The glob has `**` in the middle and `*` within a segment.
 func TestAnEntryGlobWinsOverATestName(t *testing.T) {

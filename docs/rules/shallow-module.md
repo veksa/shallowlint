@@ -22,6 +22,8 @@ A caller needs to know more of a module than it can keep in mind, and the module
 - Not counted:
   - Uses inside decorators.
   - Uses only as types. Turn these on with `rules.shallow-module.types: true`.
+  - Uses of error classes (`extends Error`, directly or through classes of the repository) with no methods, private
+    fields or logic of their own: telling failures apart is knowing data, as with an enum. They are not hidden either.
   - Uses of interfaces and types, enums, fully abstract classes, and the types their language declares as data
     (Kotlin data and value classes, and classes annotated `@Entity`, `@Serializable` and the like; Swift structs
     without methods and `Codable` classes; Rust structs without inherent `self` methods, deriving `Copy`, or with

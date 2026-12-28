@@ -151,7 +151,7 @@ func readsCount(facts *facts, owner, field *model.Item, shapeOrContract bool) bo
 		// A data shape is read for what it is; a fully abstract class is read like an interface.
 		!shapeOrContract &&
 		// An error's fields are what it is thrown to tell; a `$` field is a stream made to be subscribed to.
-		!isErrorType(owner) &&
+		!facts.isErrorType(owner) &&
 		!strings.HasSuffix(field.Name, "$") &&
 		// Observed state (Swift's @Observable and @Published) is made for views to read.
 		!slices.Contains(field.Decorators, "observed") &&
@@ -203,17 +203,6 @@ func neverWritten(facts *facts, field *model.Item) bool {
 		}
 	}
 	return true
-}
-
-// isErrorType: a class that extends `…Error` or `…Exception`, or a type its frontend marks an error (a Go type
-// that implements `error`).
-func isErrorType(owner *model.Item) bool {
-	extends := ""
-	if owner.Extends != nil {
-		extends = *owner.Extends
-	}
-	return strings.HasSuffix(extends, "Error") || strings.HasSuffix(extends, "Exception") ||
-		slices.Contains(owner.Decorators, "error")
 }
 
 // privateUses groups the uses of a top-level name its module keeps private (Python's `_name`) from outside the

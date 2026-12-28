@@ -47,6 +47,8 @@ type facts struct {
 	// frameworkUsers are the modules that import a test framework from code that is not a test.
 	frameworkUsers map[string]bool
 	shapes         map[string]bool
+	// classes are the top-level classes by name, indexed when a superclass is first looked up.
+	classes map[string][]*model.Item
 	// languages is the language of each module's project: "kotlin", "swift", "rust", "csharp", "go", "python"; "" for
 	// TypeScript.
 	languages map[string]string
@@ -214,6 +216,60 @@ func (f *facts) isDataLike(item *model.Item) bool {
 		return true
 	}
 	return item.DataShape || f.isAbstractContract(item)
+}
+
+// isErrorType: a class that extends `…Error` or `…Exception`, itself or through classes of the repository
+// (`class Refused extends Unavailable`, `class Unavailable extends Error`), or a type its frontend marks an error (a
+// Go type that implements `error`).
+func (f *facts) isErrorType(item *model.Item) bool {
+	seen := map[string]bool{}
+	for current := item; current != nil && !seen[current.Key]; current = f.superclassOf(current) {
+		seen[current.Key] = true
+		if slices.Contains(current.Decorators, "error") {
+			return true
+		}
+		if current.Extends != nil &&
+			(strings.HasSuffix(*current.Extends, "Error") || strings.HasSuffix(*current.Extends, "Exception")) {
+			return true
+		}
+	}
+	return false
+}
+
+// isErrorData: an error class that only says what happened — no methods, no private state, no logic in its
+// constructor. One with behaviour is a class like any other.
+func (f *facts) isErrorData(item *model.Item) bool {
+	return item.Kind == "class" && f.isErrorType(item) && f.isDataShape(item)
+}
+
+// superclassOf is the repository's class an item names in `extends`: one of its own module, else the only class of
+// that name in its language. nil when there is none, or when several share the name.
+func (f *facts) superclassOf(item *model.Item) *model.Item {
+	if item.Extends == nil {
+		return nil
+	}
+	if f.classes == nil {
+		f.classes = map[string][]*model.Item{}
+		for _, candidate := range f.all {
+			if candidate.Kind == "class" && candidate.Parent == nil {
+				f.classes[candidate.Name] = append(f.classes[candidate.Name], candidate)
+			}
+		}
+	}
+	var found *model.Item
+	for _, candidate := range f.classes[*item.Extends] {
+		if candidate.Module == item.Module {
+			return candidate
+		}
+		if f.languageOf(candidate.Module) != f.languageOf(item.Module) {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = candidate
+	}
+	return found
 }
 
 // within: `inner` is `outer` or below it in the module tree.

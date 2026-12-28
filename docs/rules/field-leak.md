@@ -41,8 +41,8 @@ fixing it is one change in one place — an operation on the type that the modul
   - Reads of interfaces and other data shapes.
   - Reads through a fully abstract class (only abstract members — the NestJS interface-token idiom), like reads of an
     interface.
-  - Reads of the fields of a class that extends `…Error` or `…Exception` (`error.status`, `error.code`): they are
-    what the error is thrown to tell. Writes to them still count.
+  - Reads of the fields of a class that extends `…Error` or `…Exception`, directly or through classes of the
+    repository (`error.status`, `error.code`): they are what the error is thrown to tell. Writes to them still count.
   - Reads of a field whose name ends in `$` (`cache.connect$`): an observable stream made to be subscribed to.
   - Writes to a value the function owns outright — one it built itself or holds by value (Go's composite literals,
     Rust's by-value bindings and parameters): setting its fields builds it, whatever its type.
