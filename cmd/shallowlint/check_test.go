@@ -163,6 +163,26 @@ func TestConfigOptionReadsTheConfigFromAnotherFile(t *testing.T) {
 	}
 }
 
+func TestFilesTheConfigNamesAsTestsAreNoCallers(t *testing.T) {
+	root := t.TempDir()
+	writeFile(t, filepath.Join(root, "pyproject.toml"), "[project]\nname = \"demo\"\n")
+	writeFile(t, filepath.Join(root, "demo", "__init__.py"), "")
+	writeFile(t, filepath.Join(root, "demo", "pool.py"), "LIMIT = 1\nlimit = 1\n\n\ndef main():\n    return limit\n")
+	writeFile(t, filepath.Join(root, "demo", "pool_self_check.py"), "from demo import pool\n\n\ndef check():\n    pool.limit = 2\n    pool.main()\n")
+	const rule = "[shared-mutable-state]"
+	if got := check(root); got.code != 1 || !strings.Contains(got.out+got.err, rule) {
+		t.Fatalf("with no config: %+v", got)
+	}
+	writeFile(t, filepath.Join(root, "shallowlint.config.json"), `{"tests": ["demo/*_self_check.py", "gone/**"]}`)
+	got := check(root)
+	if strings.Contains(got.out+got.err, rule) {
+		t.Errorf("a test changes state as it likes: %+v", got)
+	}
+	if !strings.Contains(got.err, `config warning: tests "gone/**" matches no file`) {
+		t.Errorf("no warning for a glob that matches nothing: %+v", got)
+	}
+}
+
 func TestALanguageThatCannotBeReadStopsTheCheckAndKeepsTheBaseline(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("the fake frontend is a shell script")

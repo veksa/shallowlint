@@ -27,7 +27,9 @@ type Config struct {
 	Exclude []string `json:"exclude"`
 	// Generated lists files read for resolution but left out of the model, like generated code.
 	Generated []string `json:"generated"`
-	Rules     Rules    `json:"rules"`
+	// Tests lists files that are tests though their name does not say so.
+	Tests []string `json:"tests"`
+	Rules Rules    `json:"rules"`
 }
 
 type Rules struct {
@@ -147,6 +149,7 @@ func Default() Config {
 		HeldInMind: 7,
 		Exclude:    []string{},
 		Generated:  []string{},
+		Tests:      []string{},
 		Rules: Rules{
 			FieldLeak:            FieldLeak{Reads: true, MinPlaces: 2, MinModules: 2},
 			Tangle:               Tangle{MinItems: 2},
@@ -333,6 +336,7 @@ func readTop(value jsjson.Value, config *Config) error {
 		{"heldInMind", positive(&config.HeldInMind)},
 		{"exclude", globs(&config.Exclude)},
 		{"generated", globs(&config.Generated)},
+		{"tests", globs(&config.Tests)},
 		{"rules", section([]field{
 			{"field-leak", section([]field{
 				{"reads", boolean(&rules.FieldLeak.Reads)},

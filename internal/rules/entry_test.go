@@ -19,7 +19,7 @@ func TestEntryGlobsThatMatchNoReadFileAreWarned(t *testing.T) {
 		`rules.dead-export.entry "site/.gen/**" matches only files shallowlint does not read (site/.gen/docs.ts): an entry must be a source file of a project, not excluded or generated`,
 		`rules.dead-export.entry "site/missing/**" matches no file`,
 	}
-	if got := EntryWarnings(m, cfg, files); !slices.Equal(got, want) {
+	if got := GlobWarnings(m, cfg, files); !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }

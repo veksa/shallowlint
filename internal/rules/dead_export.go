@@ -1049,10 +1049,10 @@ func deadFileFinding(file string, group []*deadItem) Finding {
 	}
 }
 
-// EntryWarnings are the dead-export.entry globs that keep nothing alive: one that matches only files the model does not
-// read (a file no project holds, an excluded or a generated one), and one that matches no file of the repository.
+// GlobWarnings are the dead-export.entry and tests globs that change nothing: one that matches only files the model does
+// not read (a file no project holds, an excluded or a generated one), and one that matches no file of the repository.
 // files are the repository's files.
-func EntryWarnings(m *model.Model, cfg config.Config, files []string) []string {
+func GlobWarnings(m *model.Model, cfg config.Config, files []string) []string {
 	read := map[string]bool{}
 	for _, module := range m.Modules {
 		for _, file := range module.Files {
@@ -1060,28 +1060,32 @@ func EntryWarnings(m *model.Model, cfg config.Config, files []string) []string {
 		}
 	}
 	var warnings []string
-	for _, glob := range cfg.Rules.DeadExport.Entry {
-		match := config.GlobMatcher([]string{glob})
-		var unread []string
-		found := false
-		for _, file := range files {
-			if !match(file) {
-				continue
+	warn := func(key, what string, globs []string) {
+		for _, glob := range globs {
+			match := config.GlobMatcher([]string{glob})
+			var unread []string
+			found := false
+			for _, file := range files {
+				if !match(file) {
+					continue
+				}
+				if read[file] {
+					found = true
+					break
+				}
+				unread = append(unread, file)
 			}
-			if read[file] {
-				found = true
-				break
+			switch {
+			case found:
+			case len(unread) > 0:
+				warnings = append(warnings, fmt.Sprintf("%s %q matches only files shallowlint does not "+
+					"read (%s): %s must be a source file of a project, not excluded or generated", key, glob, listed(unread, maxPlaces), what))
+			default:
+				warnings = append(warnings, fmt.Sprintf("%s %q matches no file", key, glob))
 			}
-			unread = append(unread, file)
-		}
-		switch {
-		case found:
-		case len(unread) > 0:
-			warnings = append(warnings, fmt.Sprintf("rules.dead-export.entry %q matches only files shallowlint does not "+
-				"read (%s): an entry must be a source file of a project, not excluded or generated", glob, listed(unread, maxPlaces)))
-		default:
-			warnings = append(warnings, fmt.Sprintf("rules.dead-export.entry %q matches no file", glob))
 		}
 	}
+	warn("rules.dead-export.entry", "an entry", cfg.Rules.DeadExport.Entry)
+	warn("tests", "a test", cfg.Tests)
 	return warnings
 }

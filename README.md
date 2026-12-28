@@ -220,6 +220,7 @@ off.
   "heldInMind": 7,
   "exclude": ["test/fixtures/"],
   "generated": ["src/api/client/**"],
+  "tests": ["tools/**/*_self_check.py"],
   "rules": {
     "field-leak": { "reads": true, "minPlaces": 2, "minModules": 2 },
     "tangle": { "minItems": 2 },
@@ -248,6 +249,7 @@ off.
 | `heldInMind` | `7` | How many exports a caller can keep in mind (`shallow-module`). |
 | `exclude` | `[]` | Globs of files not to read at all. |
 | `generated` | `[]` | Globs of generated files: read so that references into them resolve, but left out of the model and never reported. |
+| `tests` | `[]` | Globs of files that are tests though their name does not say so, such as a self-check script: read like any test, never counted as callers. A file `rules.dead-export.entry` names is an entry, not a test. A glob that matches no file shallowlint reads is a config warning. |
 | `rules.field-leak.reads` | `true` | Report reads, not only writes. |
 | `rules.field-leak.minPlaces` | `2` | Places, over all outside modules, a field must be read in before its reads count. |
 | `rules.field-leak.minModules` | `2` | Outside modules a field must be read from before its reads count. |
