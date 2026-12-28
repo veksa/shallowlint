@@ -58,6 +58,7 @@ import org.jetbrains.kotlin.fir.visitors.FirVisitorVoid
 import org.jetbrains.kotlin.lexer.KtTokens
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
+import org.jetbrains.kotlin.name.Name
 import java.nio.file.Path
 import java.nio.file.Paths
 import java.util.IdentityHashMap
@@ -137,6 +138,8 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
     private val projectByDir: List<Pair<Path, Project>>
     private val keyOf = IdentityHashMap<FirBasedSymbol<*>, String>()
     private val classKey = HashMap<ClassId, String>()
+    /** Top-level functions by their full name; more than one where it is overloaded. */
+    private val functionKeys = HashMap<FqName, MutableList<String>>()
     private val itemByKey = HashMap<String, Item>()
     private val sources = HashMap<String, Source?>()
     private val packages = HashSet<String>()
@@ -307,13 +310,15 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
             }
             is FirNamedFunction -> {
                 val status = d.status
-                keyOf[d.symbol] = add(
+                val key = add(
                     d.source!!, src, d.name.asString(), if (parent == null) "function" else "method", parent,
                     exported && status.visibility != Visibilities.Private, visibility(status.visibility), static = inObject,
                     decorators = annotationNames(d.annotations),
                     abstract = status.modality == Modality.ABSTRACT || (d.body == null && parent != null && status.modality != Modality.FINAL),
                     implements = status.isOverride,
                 )
+                keyOf[d.symbol] = key
+                if (parent == null) functionKeys.getOrPut(d.symbol.callableId.asSingleFqName()) { ArrayList() } += key
             }
             is FirProperty -> {
                 if (d.isLocal) return
@@ -347,7 +352,10 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
     /** Reads what a file refers to, once `declare` has seen every file. */
     fun reference(file: FirFile) {
         val src = sourceOf(file) ?: return
-        file.accept(Visitor(src, file.packageDirective.packageFqName))
+        val imported = file.imports.filter { !it.isAllUnder }.mapNotNull { directive ->
+            directive.importedFqName?.let { (directive.aliasName ?: it.shortName()) to it }
+        }.toMap()
+        file.accept(Visitor(src, file.packageDirective.packageFqName, imported))
         for (directive in file.imports) {
             val name = directive.importedFqName?.asString() ?: continue
             if (packages.any { name == it || name.startsWith("$it.") }) continue
@@ -376,7 +384,7 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
         return symbol is FirPropertySymbol && symbol.isLocal
     }
 
-    private inner class Visitor(private val src: Source, private val pkg: FqName) : FirVisitorVoid() {
+    private inner class Visitor(private val src: Source, private val pkg: FqName, private val imported: Map<Name, FqName>) : FirVisitorVoid() {
         private val owners = ArrayList<String?>()
         private var functionDepth = 0
         private var decoratorDepth = 0
@@ -394,6 +402,11 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
             if (reference is FirNamedReference && reference !is FirResolvedNamedReference) {
                 unresolvedNames += "${src.rel}: ${reference.name.asString()}"
             }
+        }
+
+        private fun bare(name: Name): List<String> {
+            val full = imported[name] ?: pkg.child(name)
+            return listOfNotNull(classKey[ClassId.topLevel(full)]) + functionKeys[full].orEmpty()
         }
 
         private fun emit(target: String, source: KtSourceElement?, access: String, onLocal: Boolean = false, handedOver: Boolean = false) {
@@ -502,12 +515,13 @@ class ModelBuilder(private val root: Path, projectDirs: List<Path>) {
                 is FirCallableReferenceAccess -> {
                     val reference = element.calleeReference
                     // `x?.let(::Tag)` stays unresolved when the type of `x` comes from a library off the classpath: a
-                    // bare `::Tag` is then the class of that name in the file's own package, if there is one.
+                    // bare `::Tag` is then the class or the top-level functions of that name, imported by the file or
+                    // else in its own package, if there are any.
                     val key = targetKey((reference as? FirResolvedNamedReference)?.resolvedSymbol)
-                        ?: (reference as? FirErrorNamedReference)?.takeIf { element.explicitReceiver == null }
-                            ?.let { classKey[ClassId(pkg, it.name)] }
-                    if (key != null) emit(key, reference.source ?: element.source, "read", handedOver = true)
-                    else unresolvedName(reference)
+                    val keys = if (key != null) listOf(key) else (reference as? FirErrorNamedReference)
+                        ?.takeIf { element.explicitReceiver == null }?.let { bare(it.name) }.orEmpty()
+                    keys.forEach { emit(it, reference.source ?: element.source, "read", handedOver = true) }
+                    if (keys.isEmpty()) unresolvedName(reference)
                     element.explicitReceiver?.accept(this)
                 }
                 is FirQualifiedAccessExpression -> {
