@@ -348,7 +348,7 @@ func (w *walker) target(e parser.Expr, c ctx, access string) {
 		w.name(n, c, access, false)
 	case *parser.Attribute:
 		w.expr(n.Value, c, "mutate", false)
-		w.attribute(n, c, access, w.onLocal(n.Value, c), false)
+		w.assigned(n, w.attribute(n, c, access, w.onLocal(n.Value, c), false), c)
 	case *parser.Subscript:
 		w.expr(n.Value, c, "mutate", false)
 		w.expr(n.Index, c, "read", false)
@@ -362,6 +362,33 @@ func (w *walker) target(e parser.Expr, c ctx, access string) {
 		}
 	case *parser.Starred:
 		w.target(n.Value, c, access)
+	}
+}
+
+// assigned notes whether a field is assigned through a value of its class or through the class itself.
+func (w *walker) assigned(n *parser.Attribute, fields []symbol, c ctx) {
+	onClass, onInstance := false, false
+	for _, t := range w.b.typeOf(n.Value, c.s) {
+		onClass = onClass || t.kind == tClass
+		onInstance = onInstance || t.kind == tInstance
+	}
+	for _, field := range fields {
+		if field.item != nil {
+			field.item.setOnClass = field.item.setOnClass || onClass
+			field.item.setOnInstance = field.item.setOnInstance || onInstance
+		}
+	}
+}
+
+// settleStatic makes a class-level field that code assigns only through values of the class a field of each value:
+// what the class body gives it is the default. Known only once every file is walked.
+func (b *builder) settleStatic() {
+	for _, c := range b.classes {
+		for _, member := range c.members {
+			if member.model.Kind == "field" && !member.classVar && !member.model.Constant && member.setOnInstance && !member.setOnClass {
+				member.model.Static = false
+			}
+		}
 	}
 }
 

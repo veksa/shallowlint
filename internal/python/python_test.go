@@ -272,6 +272,40 @@ class Child(Base):
 	itemNamed(t, r, "Child.extra")
 }
 
+func TestAClassFieldAssignedOnlyThroughValuesIsNotStatic(t *testing.T) {
+	r := build(t, map[string]string{
+		"demo/items.py": `
+class Items(list):
+    complete = True
+    made = 0
+    shared = []
+
+
+def stamp(rows, done):
+    out = Items(rows)
+    out.complete = done
+    out.made = 1
+    Items.made = 2
+    return out
+`,
+		"demo/use.py": `
+from demo.items import Items
+
+
+def failed(rows):
+    out = Items(rows)
+    out.complete = False
+    out.shared.append(1)
+    return out
+`,
+	})
+	for name, static := range map[string]bool{"Items.complete": false, "Items.made": true, "Items.shared": true} {
+		if got := itemNamed(t, r, name).Static; got != static {
+			t.Errorf("%s: static %v, want %v", name, got, static)
+		}
+	}
+}
+
 func TestScriptsImportTheirNeighbours(t *testing.T) {
 	r := build(t, map[string]string{
 		"scripts/tool.py":     "from helpers import twice\n\ntwice()\n",

@@ -231,6 +231,7 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 			b.walkFile(f)
 		}
 	}
+	b.settleStatic()
 	b.emitLoads()
 	b.collectItems()
 	return b.result

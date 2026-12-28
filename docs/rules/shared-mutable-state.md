@@ -31,7 +31,8 @@ A global that code changes while the program runs is shared by more than one mod
 - **Go**: package `var`s written, or changed through their fields or keys. A `sync.Mutex` you only lock is not
   changed.
 - **Python**: module globals written (`global x` in a function, or `module.x = …` from outside), or changed in place,
-  and class attributes set on the class.
+  and class attributes set on the class. One that code sets only on instances (`out.done = True`) is each
+  instance's own.
 
 ## Why
 

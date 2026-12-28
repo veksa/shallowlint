@@ -52,11 +52,13 @@ type item struct {
 	forwardsTo *model.DeclKey
 	// selfAssigned: a class-level field also assigned through self, which makes it an instance field.
 	selfAssigned bool
-	annotated    bool
-	classVar     bool
-	final        bool
-	trivial      bool // a method whose body only says it is not implemented
-	abstractDeco bool
+	// setOnInstance, setOnClass: assigned through a value of the class (`out.done = True`), through the class itself.
+	setOnInstance, setOnClass bool
+	annotated                 bool
+	classVar                  bool
+	final                     bool
+	trivial                   bool // a method whose body only says it is not implemented
+	abstractDeco              bool
 }
 
 type class struct {
