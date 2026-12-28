@@ -6,6 +6,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -211,6 +212,29 @@ func TestTwinConstantAcrossLanguagesCanBeTurnedOff(t *testing.T) {
 		if finding.Rule == rules.TwinConstant {
 			t.Errorf("finding %s: %s", finding.Key, finding.Message)
 		}
+	}
+}
+
+// TestTwinConstantKeepsAnOwnerPerLanguage: with crossLanguage off, a constant of another language that has the same
+// value does not hide what two modules of one language write twice.
+func TestTwinConstantKeepsAnOwnerPerLanguage(t *testing.T) {
+	root := filepath.Join("..", "..", "test", "fixtures", "rust", "twin-constant", "fires")
+	cfg := fixtureConfig(t, root)
+	cfg.Rules.TwinConstant.CrossLanguage = false
+	m := model.Empty("0.0.0", "/demo", nil)
+	m.Strings = []model.StringUse{
+		{Value: "app:ready", Module: "a", File: "a/Events.kt", Line: 1, Column: 1, Constant: "READY"},
+		{Value: "app:ready", Module: "b", File: "b/events.ts", Line: 1, Column: 1, Constant: "READY_EVENT"},
+		{Value: "app:ready", Module: "c", File: "c/bridge.ts", Line: 5, Column: 8},
+	}
+	var keys []string
+	for _, finding := range rules.Run(m, cfg) {
+		if finding.Rule == rules.TwinConstant {
+			keys = append(keys, finding.Key)
+		}
+	}
+	if want := []string{"twin-constant:b/events.ts#READY_EVENT"}; !slices.Equal(keys, want) {
+		t.Errorf("findings %v, want %v", keys, want)
 	}
 }
 

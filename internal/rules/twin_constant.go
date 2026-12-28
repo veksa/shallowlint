@@ -27,10 +27,15 @@ func twinConstant(c *context) []Finding {
 		if c.facts.isTest(use.File) || c.testHelper(use.Module) || helperPath.MatchString(use.File) {
 			continue
 		}
-		if byValue[use.Value] == nil {
-			values = append(values, use.Value)
+		value := use.Value
+		if !crossLanguage {
+			// Each language has an owner of its own: one owner for all would hide what the others write twice.
+			value += "\x00" + clones.Language(use.File)
 		}
-		byValue[use.Value] = append(byValue[use.Value], use)
+		if byValue[value] == nil {
+			values = append(values, value)
+		}
+		byValue[value] = append(byValue[value], use)
 	}
 	slices.Sort(values)
 	declared := map[string]string{}
@@ -93,11 +98,8 @@ func twinConstant(c *context) []Finding {
 			if use.Module == owner.Module {
 				continue
 			}
-			if clones.Language(use.File) == language {
-				if !share.related(share.rootOf(owner.File), share.rootOf(use.File)) || language == "go" && reaches(owner.Module, use.Module) {
-					continue
-				}
-			} else if !crossLanguage {
+			if clones.Language(use.File) == language &&
+				(!share.related(share.rootOf(owner.File), share.rootOf(use.File)) || language == "go" && reaches(owner.Module, use.Module)) {
 				continue
 			}
 			others = append(others, use)
