@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -160,4 +161,31 @@ func TestConfigOptionReadsTheConfigFromAnotherFile(t *testing.T) {
 	if missing := check(root, "--config", filepath.Join(t.TempDir(), "none.json")); missing.code != 2 || !strings.Contains(missing.err, "config error: none.json: no such file") {
 		t.Errorf("missing: %+v", missing)
 	}
+}
+
+func TestALanguageThatCannotBeReadStopsTheCheckAndKeepsTheBaseline(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake frontend is a shell script")
+	}
+	folder := copyLeaks(t)
+	equal(t, "update", check(folder, "--update-baseline").code, 0)
+	file := filepath.Join(folder, ".shallowlint-baseline.json")
+	before := readFile(t, file)
+
+	writeFile(t, filepath.Join(folder, "Cargo.toml"), "[package]\n")
+	writeFile(t, filepath.Join(folder, "lib.rs"), "fn a() {}\n")
+	frontend := filepath.Join(t.TempDir(), "frontend")
+	writeFile(t, frontend, "#!/bin/sh\necho broken >&2\nexit 3\n")
+	if err := os.Chmod(frontend, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SHALLOWLINT_RUST", frontend)
+	for _, action := range [][]string{nil, {"--shrink"}, {"--update-baseline"}} {
+		result := check(append([]string{folder}, action...)...)
+		equal(t, "code", result.code, 2)
+		if !strings.Contains(result.err, "error: rust: could not read 1 Cargo package: the frontend failed (exit status 3): broken") {
+			t.Errorf("%v: %s", action, result.err)
+		}
+	}
+	equal(t, "baseline", readFile(t, file), before)
 }

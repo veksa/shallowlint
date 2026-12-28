@@ -336,12 +336,20 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 				io.Err("config warning: " + warning + "\n")
 			}
 		}
+		if len(loaded.Failures) > 0 {
+			return nil, &unreadError{loaded.Failures}
+		}
 		if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
 			return nil, err
 		}
 		return rules.Run(loaded.Model, cfg), nil
 	}
 	findings, err := analyse(options.cache, root)
+	var unread *unreadError
+	if errors.As(err, &unread) {
+		io.Err(unread.Error() + "\n")
+		return nil, 2
+	}
 	if err != nil {
 		var configError *config.ConfigError
 		if !errors.As(err, &configError) {
@@ -355,6 +363,10 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 		Settings: cfg, Version: version,
 		AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyse(false, folder) },
 	})
+	if errors.As(err, &unread) {
+		io.Err(unread.Error() + "\n")
+		return nil, 2
+	}
 	if err != nil {
 		var ratchetError *ratchet.RatchetError
 		if !errors.As(err, &ratchetError) {
@@ -366,10 +378,16 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 	return &result, 0
 }
 
-// loaded is a model with the notes of the frontends that could not run.
+// unreadError is code an installed frontend could not read: with its findings missing the check would pass, and a
+// baseline written then would lose them.
+type unreadError struct{ failures []string }
+
+func (e *unreadError) Error() string { return "error: " + strings.Join(e.failures, "\nerror: ") }
+
+// loaded is a model with the notes of the frontends that are not installed and the failures of those that are.
 type loaded struct {
 	build.Cached
-	Notes []string
+	Notes, Failures []string
 }
 
 // loadModel builds the TypeScript model, when the repository has TypeScript, and adds what the other languages'
@@ -381,18 +399,18 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	} else {
 		result = build.Cached{Model: model.Empty(version, workspace.Root, slices.Clone(workspace.Diagnostics))}
 	}
-	notes, fresh, unread := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
+	extended := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
 	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)
-	found := clones.Scan(workspace.Files.Root, result.Model, unread...)
+	found := clones.Scan(workspace.Files.Root, result.Model, extended.Unread...)
 	result.Model.Bodies, result.Model.Twins, result.Model.Strings, result.Model.Envs = found.Bodies, found.Twins,
 		found.Strings, found.Envs
 	result.Model.PackageRoots = workspace.PackageRoots
 	result.Model.Manifests = workspace.Manifests
 	if len(workspace.Projects) == 0 {
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
-		result.FromCache = !fresh
+		result.FromCache = !extended.Fresh
 	}
-	return loaded{Cached: result, Notes: notes}
+	return loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures}
 }
 
 func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache bool) frontend.Options {

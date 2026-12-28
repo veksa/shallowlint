@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -85,7 +86,8 @@ func TestAMissingRustFrontendNamesTheMetaPackage(t *testing.T) {
 		}
 		return ""
 	}
-	notes, _, unread := Extend(m, Options{Root: t.TempDir(), Files: files, Generated: generated})
+	extended := Extend(m, Options{Root: t.TempDir(), Files: files, Generated: generated})
+	notes, unread := extended.Notes, extended.Unread
 	if len(notes) != 1 || !strings.Contains(notes[0], "rust: skipped 1 Cargo package: install @veksa/shallowlint-rust or set SHALLOWLINT_RUST") {
 		t.Errorf("notes: %q", notes)
 	}
@@ -99,7 +101,7 @@ func TestAMissingSwiftFrontendNamesThePackageToInstall(t *testing.T) {
 	t.Setenv(Swift.Env, "")
 	t.Setenv("PATH", "")
 	m := &model.Model{Diagnostics: []string{}}
-	notes, _, _ := Extend(m, Options{Root: t.TempDir(), Files: []string{"Package.swift", "Sources/A/A.swift"}})
+	notes := Extend(m, Options{Root: t.TempDir(), Files: []string{"Package.swift", "Sources/A/A.swift"}}).Notes
 	if len(notes) != 1 || !strings.Contains(notes[0], "swift: skipped 1 Swift project: install @veksa/shallowlint-swift (needs macOS) or set SHALLOWLINT_SWIFT") {
 		t.Errorf("notes: %q", notes)
 	}
@@ -138,7 +140,7 @@ func TestAMissingFrontendIsOneNote(t *testing.T) {
 	t.Setenv(Kotlin.Env, "")
 	root := t.TempDir()
 	m := &model.Model{Diagnostics: []string{}}
-	notes, _, _ := Extend(m, Options{Root: root, Files: []string{"build.gradle.kts", "src/main/kotlin/A.kt"}})
+	notes := Extend(m, Options{Root: root, Files: []string{"build.gradle.kts", "src/main/kotlin/A.kt"}}).Notes
 	if len(notes) != 1 || !strings.Contains(notes[0], "kotlin: skipped 1 Gradle project: install @veksa/shallowlint-kotlin") {
 		t.Errorf("notes: %q", notes)
 	}
@@ -148,7 +150,7 @@ func TestAMissingFrontendIsOneNote(t *testing.T) {
 }
 
 func TestOutputsOfAnotherProtocolAreRefused(t *testing.T) {
-	if _, err := Decode(Kotlin, []byte(`{"protocol":2}`)); err == nil || !strings.Contains(err.Error(), "protocol 2") {
+	if _, err := Decode(Kotlin, strings.NewReader(`{"protocol":2}`)); err == nil || !strings.Contains(err.Error(), "protocol 2") {
 		t.Errorf("err: %v", err)
 	}
 }
@@ -159,7 +161,7 @@ func TestAFileModuleTakenByAnotherLanguageKeepsItsExtension(t *testing.T) {
 		{ID: "src", Files: []string{}, Project: "tsconfig.json"},
 		{ID: "src/Show", Parent: &parent, Files: []string{"src/Show.ts"}, Project: "tsconfig.json"},
 	}}
-	output, err := Decode(Kotlin, []byte(`{"protocol":1,"projects":[{"config":"build.gradle.kts","dir":"","files":1}],
+	output, err := Decode(Kotlin, strings.NewReader(`{"protocol":1,"projects":[{"config":"build.gradle.kts","dir":"","files":1}],
 		"modules":[{"id":"src","parent":null,"files":[],"project":"build.gradle.kts"},
 		{"id":"src/Show","parent":"src","files":["src/Show.kt"],"project":"build.gradle.kts"}],
 		"items":[{"key":"src/Show.kt:4","name":"show","kind":"function","module":"src/Show","file":"src/Show.kt"}],
@@ -222,8 +224,60 @@ func TestTheCacheKeyFollowsTheInputs(t *testing.T) {
 		t.Error("a new frontend kept the key")
 	}
 	cache := filepath.Join(root, "cache", "kotlin.model.json")
-	writeCache(cache, second, &Output{Protocol: Protocol, Frontend: "demo"})
+	out := newCacheWriter(cache, second)
+	out.Write([]byte(`{"protocol":1,"frontend":"demo"}`))
+	out.close(true)
 	if readCache(Kotlin, cache, second) == nil || readCache(Kotlin, cache, first) != nil {
 		t.Error("the cache did not answer by key")
+	}
+}
+
+// fakeFrontend is a Rust frontend made of a shell script, and the repository it reads.
+func fakeFrontend(t *testing.T, script string) Options {
+	if runtime.GOOS == "windows" {
+		t.Skip("the fake frontend is a shell script")
+	}
+	root := t.TempDir()
+	binary := filepath.Join(t.TempDir(), "frontend")
+	files := map[string]string{
+		filepath.Join(root, "Cargo.toml"): "[package]", filepath.Join(root, "lib.rs"): "fn a() {}", binary: "#!/bin/sh\n" + script,
+	}
+	for file, text := range files {
+		if err := os.WriteFile(file, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Setenv(Rust.Env, binary)
+	return Options{Root: root, Files: []string{"Cargo.toml", "lib.rs"}, CacheDir: filepath.Join(root, "cache")}
+}
+
+const fakeModel = `{"protocol":1,"projects":[{"config":"Cargo.toml","dir":"","files":1}],
+"modules":[{"id":"lib","parent":null,"files":["lib.rs"],"project":"Cargo.toml"}],"items":[],
+"references":[{"target":"lib.rs:3","from":null,"module":"lib","file":"lib.rs","line":1,"column":4,"access":"call","platforms":[null]},
+{"target":"lib.rs:3","from":"lib.rs:3","module":"lib","file":"lib.rs","line":1,"column":9,"access":"read"}],"imports":[],"unresolvedNames":["lib.rs: b"]}`
+
+func TestAnInstalledFrontendThatFailsIsAFailureNotASkip(t *testing.T) {
+	options := fakeFrontend(t, "printf '{\"protocol\":1,\"modules\":['; echo broken >&2; exit 3\n")
+	extended := Extend(&model.Model{Diagnostics: []string{}}, options)
+	if len(extended.Notes) != 0 || len(extended.Failures) != 1 || !strings.Contains(extended.Failures[0], "rust: could not read 1 Cargo package: the frontend failed (exit status 3): broken") {
+		t.Errorf("notes %q, failures %q", extended.Notes, extended.Failures)
+	}
+	// What it printed before it failed is not kept as its last output.
+	if left, _ := os.ReadDir(options.CacheDir); len(left) != 0 {
+		t.Errorf("left in the cache: %v", left)
+	}
+}
+
+func TestAFrontendsOutputComesBackFromTheCacheTheSame(t *testing.T) {
+	options := fakeFrontend(t, "cat <<'END'\n"+fakeModel+"\nEND\n")
+	first, again := &model.Model{Diagnostics: []string{}}, &model.Model{Diagnostics: []string{}}
+	if extended := Extend(first, options); !extended.Fresh || len(extended.Failures) != 0 {
+		t.Fatalf("first run: %+v", extended)
+	}
+	if extended := Extend(again, options); extended.Fresh || len(extended.Failures) != 0 {
+		t.Fatalf("second run: %+v", extended)
+	}
+	if len(first.References) != 2 || len(first.UnresolvedNames) != 1 || !reflect.DeepEqual(first, again) {
+		t.Errorf("first %+v\nagain %+v", first, again)
 	}
 }

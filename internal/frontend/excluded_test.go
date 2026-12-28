@@ -112,7 +112,7 @@ func TestAnExcludedFolderInsideAProjectIsLeftOutInEveryLanguage(t *testing.T) {
 			writeFiles(t, root, files)
 
 			m := model.Empty("0.0.0", root, nil)
-			notes, _, _ := Extend(m, Options{Root: root, Files: []string{c.marker, c.own, c.foreign}, Excluded: vendored})
+			notes := Extend(m, Options{Root: root, Files: []string{c.marker, c.own, c.foreign}, Excluded: vendored}).Notes
 			if len(notes) != 0 {
 				t.Fatalf("notes: %q", notes)
 			}

@@ -1,6 +1,7 @@
 package rules_test
 
 import (
+	"bytes"
 	"io/fs"
 	"os"
 	"path"
@@ -25,7 +26,7 @@ func frontendFindings(t *testing.T, d frontend.Descriptor, rule rules.RuleID, si
 		t.Fatal(err)
 	}
 	// As shallowlint reads a repository with no TypeScript: the empty model, and the frontend's output merged into it.
-	output, err := frontend.Decode(d, data)
+	output, err := frontend.Decode(d, bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +98,7 @@ func caseFindings(t *testing.T, d frontend.Descriptor, side string, rule rules.R
 	if err != nil {
 		t.Fatal(err)
 	}
-	output, err := frontend.Decode(d, data)
+	output, err := frontend.Decode(d, bytes.NewReader(data))
 	if err != nil {
 		t.Fatal(err)
 	}

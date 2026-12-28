@@ -17,23 +17,26 @@
 //     the folders. Project folders and files are relative to the root, "" for the root itself.
 //   - The frontend prints one JSON object on stdout: {protocol, frontend, backend, projects: [{config, dir,
 //     files}], modules, items, references, imports, diagnostics}, the model's own records with paths relative to
-//     the root. Logs go to stderr; a non-zero exit is a failure, reported as a diagnostic.
+//     the root. Logs go to stderr; a non-zero exit is a failure, and the check stops with it.
 //   - shallowlint merges the records into the model, the projects marked with the language, and caches the output
 //     under a key of the artifact's content, the classpath and the content of every input file.
 package frontend
 
 import (
+	"bufio"
 	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
@@ -400,22 +403,115 @@ type Output struct {
 	Tests []string `json:"tests,omitempty"`
 }
 
-// Decode reads a frontend's output and checks that it speaks this protocol.
-func Decode(d Descriptor, data []byte) (*Output, error) {
-	var output Output
-	if err := json.Unmarshal(data, &output); err != nil {
+// Decode reads a frontend's output and checks that it speaks this protocol. It takes one record at a time: the output
+// of a large repository is hundreds of megabytes, and the paths and keys in it repeat in every record, so each is
+// kept once.
+func Decode(d Descriptor, r io.Reader) (*Output, error) {
+	output, err := decode(json.NewDecoder(r))
+	if err != nil {
 		return nil, fmt.Errorf("%s: the frontend printed no model: %v", d.Language, err)
 	}
 	if output.Protocol != Protocol {
 		return nil, fmt.Errorf("%s: the frontend speaks protocol %d, this shallowlint %d: install the same version of both",
 			d.Language, output.Protocol, Protocol)
 	}
-	return &output, nil
+	return output, nil
 }
 
-// heapMB is the heap the JVM gets: about 1.5 MB a source file over a base, measured on the frontend's own runs.
+func decode(dec *json.Decoder) (*Output, error) {
+	var output Output
+	strs := interner{}
+	if err := expect(dec, json.Delim('{')); err != nil {
+		return nil, err
+	}
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		switch token {
+		case "items":
+			err = records(dec, &output.Items, func(item *model.Item) {
+				strs.intern(&item.Module)
+				strs.intern(&item.File)
+			})
+		case "references":
+			err = records(dec, &output.References, func(reference *model.Reference) {
+				strs.intern((*string)(&reference.Target))
+				strs.intern((*string)(reference.From))
+				strs.intern(&reference.Module)
+				strs.intern(&reference.File)
+				strs.intern(&reference.Access)
+				if len(reference.Platforms) == 1 && reference.Platforms[0] == "" {
+					reference.Platforms = everyPlatform
+				}
+			})
+		case "protocol":
+			err = dec.Decode(&output.Protocol)
+		default:
+			// A short part of the output: decoded whole, by its field's name.
+			var value json.RawMessage
+			if err = dec.Decode(&value); err == nil {
+				name, _ := json.Marshal(token)
+				err = json.Unmarshal(slices.Concat([]byte("{"), name, []byte(":"), value, []byte("}")), &output)
+			}
+		}
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &output, expect(dec, json.Delim('}'))
+}
+
+// everyPlatform is the platforms of a record that belongs to no single one, shared by all of them.
+var everyPlatform = []model.Platform{""}
+
+// records decodes a list one record at a time.
+func records[T any](dec *json.Decoder, into *[]T, each func(*T)) error {
+	token, err := dec.Token()
+	if err != nil || token == nil {
+		return err
+	}
+	if token != json.Delim('[') {
+		return fmt.Errorf("a list expected, not %v", token)
+	}
+	for dec.More() {
+		var record T
+		if err := dec.Decode(&record); err != nil {
+			return err
+		}
+		each(&record)
+		*into = append(*into, record)
+	}
+	return expect(dec, json.Delim(']'))
+}
+
+func expect(dec *json.Decoder, delim json.Delim) error {
+	token, err := dec.Token()
+	if err == nil && token != delim {
+		err = fmt.Errorf("%v expected, not %v", delim, token)
+	}
+	return err
+}
+
+// interner keeps one copy of each string.
+type interner map[string]string
+
+func (in interner) intern(s *string) {
+	if s == nil {
+		return
+	}
+	if kept, ok := in[*s]; ok {
+		*s = kept
+		return
+	}
+	in[*s] = *s
+}
+
+// heapMB is the heap the JVM gets: about 0.5 MB a source file over a base, measured on the frontend's own runs (4,700
+// files need 2.3 GB).
 func heapMB(files int) int {
-	return min(max(768+files*3/2, 1024), 8192)
+	return min(max(768+files/2, 1024), 8192)
 }
 
 // command is the frontend's command line, or an error that says what is missing.
@@ -449,21 +545,26 @@ func command(d Descriptor, artifact, root string, projects []Project, classpath 
 		}
 		java = found
 	}
-	options := []string{"-Xmx" + strconv.Itoa(heapMB(files)) + "m"}
+	// The parallel collector: a run is a batch, and in a heap this close to what it needs G1 costs a fifth more CPU.
+	options := []string{"-Xmx" + strconv.Itoa(heapMB(files)) + "m", "-XX:+UseParallelGC"}
 	if value := strings.TrimSpace(os.Getenv(d.OptionsEnv)); value != "" {
 		options = strings.Fields(value)
 	}
 	return exec.Command(java, append(append(options, "-jar", artifact), args...)...), nil
 }
 
-// run runs the frontend and decodes its output.
-func run(d Descriptor, artifact, root string, projects []Project, classpath string) (*Output, error) {
+// run runs the frontend and decodes its output as it is printed, copying it to `copied` on the way.
+func run(d Descriptor, artifact, root string, projects []Project, classpath string, copied io.Writer) (*Output, error) {
 	cmd, err := command(d, artifact, root, projects, classpath)
 	if err != nil {
 		return nil, err
 	}
-	var stdout, stderr bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &stdout, &stderr
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	stdout, err := cmd.StdoutPipe()
+	if err != nil {
+		return nil, err
+	}
 	if d.FileList {
 		var list strings.Builder
 		for _, project := range projects {
@@ -473,15 +574,28 @@ func run(d Descriptor, artifact, root string, projects []Project, classpath stri
 		}
 		cmd.Stdin = strings.NewReader(list.String())
 	}
-	if err := cmd.Run(); err != nil {
+	// Building the TypeScript model leaves most of the heap empty: it goes back to the system before the frontend, which
+	// may need gigabytes of its own, starts.
+	debug.FreeOSMemory()
+	if err := cmd.Start(); err != nil {
+		return nil, fmt.Errorf("the frontend did not start: %v", err)
+	}
+	printed := io.TeeReader(stdout, copied)
+	output, decodeError := Decode(d, printed)
+	// Read to the end whatever the model was: a frontend whose pipe is closed early fails for that alone.
+	io.Copy(io.Discard, printed)
+	if err := cmd.Wait(); err != nil {
 		log := strings.TrimSpace(stderr.String())
 		if strings.Contains(log, "UnsupportedClassVersionError") {
 			return nil, fmt.Errorf("the frontend needs %s", d.Requirement)
 		}
+		if strings.Contains(log, "OutOfMemoryError") {
+			return nil, fmt.Errorf("the frontend ran out of memory: give it more with %s=-Xmx<size>", d.OptionsEnv)
+		}
 		lines := strings.Split(log, "\n")
 		return nil, fmt.Errorf("the frontend failed (%v): %s", err, strings.Join(lines[max(0, len(lines)-3):], " | "))
 	}
-	return Decode(d, stdout.Bytes())
+	return output, decodeError
 }
 
 // cacheKey is the hash of everything the output depends on.
@@ -523,11 +637,6 @@ func cacheKey(d Descriptor, artifact, root string, projects []Project, classpath
 	return hex.EncodeToString(hash.Sum(nil)), nil
 }
 
-type cached struct {
-	Key    string          `json:"key"`
-	Output json.RawMessage `json:"output"`
-}
-
 // Options are what Extend needs besides the model.
 type Options struct {
 	Root string
@@ -541,20 +650,38 @@ type Options struct {
 	Generated func(string) string
 }
 
-// Extend runs every frontend whose language the repository has and merges its model into m. It returns the
-// diagnostics it added — a frontend that is missing or fails is skipped, never fatal — and whether any frontend read
-// code afresh rather than taking its last output from the cache.
-func Extend(m *model.Model, options Options) (notes []string, fresh bool, unread []string) {
+// Extended is what the frontends added besides the model.
+type Extended struct {
+	// Notes are the languages left out because their frontend is not installed.
+	Notes []string
+	// Failures are the languages whose frontend is installed and could not read the code. A check without them would
+	// pass over every finding of that language.
+	Failures []string
+	// Fresh tells whether any frontend read code afresh rather than taking its last output from the cache.
+	Fresh bool
+	// Unread are the source files of the languages in Notes and Failures.
+	Unread []string
+}
+
+// Extend runs every frontend whose language the repository has and merges its model into m.
+func Extend(m *model.Model, options Options) Extended {
+	var extended Extended
 	for _, d := range All {
-		note, read := extend(d, m, options)
+		note, failure, fresh := extend(d, m, options)
 		if note != "" {
-			notes = append(notes, note)
+			extended.Notes = append(extended.Notes, note)
 			m.Note(note)
-			unread = append(unread, unreadFiles(Projects(d, options.Files, options.excluded()), options.Generated)...)
 		}
-		fresh = fresh || read
+		if failure != "" {
+			extended.Failures = append(extended.Failures, failure)
+			m.Note(failure)
+		}
+		if note != "" || failure != "" {
+			extended.Unread = append(extended.Unread, unreadFiles(Projects(d, options.Files, options.excluded()), options.Generated)...)
+		}
+		extended.Fresh = extended.Fresh || fresh
 	}
-	return notes, fresh, unread
+	return extended
 }
 
 // unreadFiles are the source files of projects a frontend could not read, generated ones left out: the copy scan
@@ -589,11 +716,11 @@ func Found(options Options) bool {
 	return false
 }
 
-// extend runs one frontend: the diagnostic it adds, if any, and whether it read code afresh.
-func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
+// extend runs one frontend: why it was left out or what it failed with, if either, and whether it read code afresh.
+func extend(d Descriptor, m *model.Model, options Options) (note, failure string, fresh bool) {
 	projects := Projects(d, options.Files, options.excluded())
 	if len(projects) == 0 {
-		return "", false
+		return "", "", false
 	}
 	skippedNote := func(reason string) string {
 		return fmt.Sprintf("%s: skipped %d %s: %s", d.Language, len(projects), plural(len(projects), d.Noun), reason)
@@ -601,11 +728,11 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 	if d.Read != nil {
 		output, err := d.Read(options, projects)
 		if err != nil {
-			return skippedNote(err.Error()), false
+			return skippedNote(err.Error()), "", false
 		}
 		dropExcluded(output, options.excluded())
 		Merge(d, m, output)
-		return "", true
+		return "", "", true
 	}
 	artifact := Locate(d, options.Root)
 	if artifact == "" {
@@ -617,7 +744,7 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 		if d.Requirement != "" {
 			needs = " (needs " + d.Requirement + ")"
 		}
-		return skippedNote(fmt.Sprintf("install %s%s or set %s to check them", name, needs, d.Env)), false
+		return skippedNote(fmt.Sprintf("install %s%s or set %s to check them", name, needs, d.Env)), "", false
 	}
 	classpath := os.Getenv(d.ClasspathEnv)
 	var output *Output
@@ -629,14 +756,14 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 			output = readCache(d, cacheFile, key)
 		}
 	}
-	fresh := output == nil
+	fresh = output == nil
 	if fresh {
 		var err error
-		if output, err = run(d, artifact, options.Root, projects, classpath); err != nil {
-			return skippedNote(err.Error()), false
-		}
-		if key != "" {
-			writeCache(cacheFile, key, output)
+		cache := newCacheWriter(cacheFile, key)
+		output, err = run(d, artifact, options.Root, projects, classpath, cache)
+		cache.close(err == nil)
+		if err != nil {
+			return "", fmt.Sprintf("%s: could not read %d %s: %v", d.Language, len(projects), plural(len(projects), d.Noun), err), false
 		}
 	}
 	dropExcluded(output, options.excluded())
@@ -644,7 +771,7 @@ func extend(d Descriptor, m *model.Model, options Options) (string, bool) {
 		dropGenerated(output, options.Generated)
 	}
 	Merge(d, m, output)
-	return "", fresh
+	return "", "", fresh
 }
 
 func plural(n int, noun string) string {
@@ -654,38 +781,62 @@ func plural(n int, noun string) string {
 	return noun + "s"
 }
 
+// A cache file is its key on the first line, then the output as the frontend printed it.
 func readCache(d Descriptor, file, key string) *Output {
-	data, err := os.ReadFile(file)
+	f, err := os.Open(file)
 	if err != nil {
 		return nil
 	}
-	var entry cached
-	if json.Unmarshal(data, &entry) != nil || entry.Key != key {
+	defer f.Close()
+	r := bufio.NewReader(f)
+	if line, err := r.ReadString('\n'); err != nil || line != key+"\n" {
 		return nil
 	}
-	output, err := Decode(d, entry.Output)
+	output, err := Decode(d, r)
 	if err != nil {
 		return nil
 	}
 	return output
 }
 
-func writeCache(file, key string, output *Output) {
-	raw, err := json.Marshal(output)
+// cacheWriter takes the output as it is printed. It writes aside, and keep moves the file into place, as the build's
+// own state is. A cache that cannot be written is dropped quietly: the run goes on.
+type cacheWriter struct {
+	file, partial string
+	out           *os.File
+	failed        bool
+}
+
+func newCacheWriter(file, key string) *cacheWriter {
+	w := &cacheWriter{file: file, partial: file + "." + strconv.Itoa(os.Getpid())}
+	if file == "" || key == "" || os.MkdirAll(filepath.Dir(file), 0o777) != nil {
+		w.failed = true
+		return w
+	}
+	out, err := os.Create(w.partial)
 	if err != nil {
+		w.failed = true
+		return w
+	}
+	w.out = out
+	w.Write([]byte(key + "\n"))
+	return w
+}
+
+func (w *cacheWriter) Write(data []byte) (int, error) {
+	if !w.failed {
+		_, err := w.out.Write(data)
+		w.failed = err != nil
+	}
+	return len(data), nil
+}
+
+// close ends the file: moved into place when the output is whole, removed when it is not.
+func (w *cacheWriter) close(whole bool) {
+	if w.out == nil {
 		return
 	}
-	data, err := json.Marshal(cached{Key: key, Output: raw})
-	if err != nil || os.MkdirAll(filepath.Dir(file), 0o777) != nil {
-		return
-	}
-	// Written aside, then moved, as the build's own state is.
-	partial := file + "." + strconv.Itoa(os.Getpid())
-	if os.WriteFile(partial, data, 0o666) != nil {
-		os.Remove(partial)
-		return
-	}
-	if os.Rename(partial, file) != nil {
-		os.Remove(partial)
+	if w.out.Close() != nil || w.failed || !whole || os.Rename(w.partial, w.file) != nil {
+		os.Remove(w.partial)
 	}
 }

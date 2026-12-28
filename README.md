@@ -284,7 +284,8 @@ Globs are paths relative to the checked folder, where the config sits (a `--conf
 All of them land in one report and one model. A frontend package is installed next to `shallowlint` in the same
 version; shallowlint finds it through its variable below, in a `node_modules` above the repository, beside its own
 package, or (Swift, Rust and C#) as `shallowlint-swift`, `shallowlint-rust` or `shallowlint-csharp` on `PATH`. A missing frontend skips its
-language with one warning; a frontend that speaks another protocol is refused with a message to install the same
+language with one warning. One that is installed and fails (no Java, too little memory) stops the check with exit
+code 2: without that language's findings it would pass. A frontend that speaks another protocol is refused with a message to install the same
 version of both. `shallowlint model` lists every project with its language.
 
 Tests are read in every language, by its own rules (below), and listed in the model's `tests`: the model knows
@@ -321,7 +322,7 @@ npm install --save-dev shallowlint @veksa/shallowlint-kotlin   # the same versio
   per line, for a fuller model.
 - **Cached** by the content of every `.kt`, `.java` and Gradle file, the jar and the classpath: in
   `node_modules/.cache/shallowlint`, or in the user's cache folder for a repository with no `node_modules`.
-- The JVM gets a heap by the number of files (1–8 GB); `SHALLOWLINT_JAVA_OPTS` replaces it (`-Xmx4g`).
+- The JVM gets a heap by the number of files (1–8 GB, about 3 GB for 4,700); `SHALLOWLINT_JAVA_OPTS` replaces it (`-Xmx4g`).
   `SHALLOWLINT_KOTLIN_JAR` points at a jar instead of the package.
 - Without the frontend, Kotlin is skipped with one warning; `shallowlint model` lists the Kotlin projects with
   `"language": "kotlin"` in `--json`.
