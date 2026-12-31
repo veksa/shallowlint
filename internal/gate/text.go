@@ -7,7 +7,6 @@ import (
 
 	"github.com/veksa/shallowlint/internal/ratchet"
 	"github.com/veksa/shallowlint/internal/report"
-	"github.com/veksa/shallowlint/internal/rules"
 )
 
 const (
@@ -38,7 +37,7 @@ func reason(seen []view, start string) string {
 				"unless another session working in this folder is in the middle of an edit.\n" + list(lines) + "\n")
 		}
 	}
-	fired := map[rules.RuleID]bool{}
+	var failing []ratchet.Judged
 	for i, v := range seen {
 		if len(v.failing) == 0 {
 			continue
@@ -49,8 +48,8 @@ func reason(seen []view, start string) string {
 		}
 		text.WriteString("shallowlint: findings that are new or worse since this session started." + where + "\n\n")
 		written := 0
+		failing = append(failing, v.failing...)
 		for n, finding := range v.failing {
-			fired[finding.Rule] = true
 			block := report.FormatFinding(finding, "the code the session started with")
 			if written += len(block); n > 0 && written > maxFindings {
 				fmt.Fprintf(&text, "… and %d more: `npx shallowlint --base %s` in %s lists them all\n\n", len(v.failing)-n, short(v.start), v.folder)
@@ -59,9 +58,8 @@ func reason(seen []view, start string) string {
 			text.WriteString(block + "\n\n")
 		}
 	}
-	if len(fired) > 0 {
-		text.WriteString("Fix them at the root, not with mechanical moves that hide them; `npx shallowlint explain <rule>` says more.\n" +
-			rules.Advice(func(rule rules.RuleID) bool { return fired[rule] }) +
+	if len(failing) > 0 {
+		text.WriteString(report.Help(failing) + "\n" +
 			"If one is about code that another session working in this folder wrote, leave it and say so.\n")
 	}
 	if older := olderText(seen); older != "" {

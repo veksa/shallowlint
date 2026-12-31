@@ -59,7 +59,7 @@ func TestMcpAnswersInitializePingAndToolsList(t *testing.T) {
 func TestMcpChecksAFolderAndExplainsARule(t *testing.T) {
 	fires, isError := useTool(t, "shallowlint_check", `{"path":"fires"}`)
 	equal(t, "fires isError", isError, false)
-	if !strings.Contains(fires, "error[field-leak]: RunQueue.items") || !strings.Contains(fires, "`shallowlint_explain`") {
+	if !strings.Contains(fires, "error[field-leak]: RunQueue.items") || !strings.Contains(fires, "\n  - `field-leak`, `shallow-module`: why do") {
 		t.Errorf("fires:\n%s", fires)
 	}
 	clean, _ := useTool(t, "shallowlint_check", `{"path":"clean"}`)

@@ -44,7 +44,7 @@ func baselined() ratchet.Result {
 	baseline.Set("worse", 2)
 	baseline.Set("gone", 1)
 	against := ".shallowlint-baseline.json"
-	return ratchet.Result{Comparison: ratchet.Compare(findings(), baseline), Baselined: true, Against: &against}
+	return ratchet.Result{Comparison: ratchet.Compare(findings(), baseline), Baselined: true, Against: &against, Failed: true}
 }
 
 func atRevision() ratchet.Result {

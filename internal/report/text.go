@@ -3,10 +3,12 @@ package report
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/jsjson"
 	"github.com/veksa/shallowlint/internal/ratchet"
+	"github.com/veksa/shallowlint/internal/rules"
 )
 
 // Findings as text in the style of rustc: a headline, the place, then notes and help. With a baseline only the new
@@ -114,8 +116,21 @@ func FormatText(result ratchet.Result, all bool) string {
 			blocks = append(blocks, gone(result))
 		}
 	}
+	if result.Failed {
+		blocks = append(blocks, Help(slices.DeleteFunc(slices.Clone(result.Comparison.Findings), func(finding ratchet.Judged) bool {
+			return !result.Fails(finding)
+		})))
+	}
 	blocks = append(blocks, SummaryLine(result))
 	return strings.Join(blocks, "\n\n") + "\n"
+}
+
+// Help says how to go about findings: what to ask about each of their rules before changing the code.
+func Help(findings []ratchet.Judged) string {
+	return "Fix them at the root, not with mechanical moves that hide them; `npx shallowlint explain <rule>` says more.\n" +
+		strings.TrimSuffix(rules.Advice(func(rule rules.RuleID) bool {
+			return slices.ContainsFunc(findings, func(finding ratchet.Judged) bool { return finding.Rule == rule })
+		}), "\n")
 }
 
 // gone lists the findings that no longer fire. Only a baseline file has to be told: a revision stays what it is.

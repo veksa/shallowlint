@@ -104,11 +104,7 @@ func mcpCheck(cwd string, args *jsjson.Object) (result *jsjson.Object) {
 		return toolText(notes, true)
 	}
 	all, _ := args.Get("all")
-	text := notes + report.FormatText(*checked, all == true)
-	if checked.Failed {
-		text += "\nFix these at the root; `shallowlint_explain` tells how.\n"
-	}
-	return toolText(text, false)
+	return toolText(notes+report.FormatText(*checked, all == true), false)
 }
 
 type toolError struct{ message string }

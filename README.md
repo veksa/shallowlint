@@ -561,27 +561,10 @@ shallowlint checks Python too, with nothing more to install: its Python frontend
 Add this to your `CLAUDE.md`, or to the `AGENTS.md` that Codex and other agents read:
 
 ```markdown
-- Run `npx shallowlint` to check the code's structure.
-- Fix what it flags at the root, not with mechanical moves that hide it.
-  - `module-cycle`, `tangle`: which layer should each module sit on? Which module should know about which?
-  - `field-leak`, `shallow-module`: why do these fields and functions exist, and how are they used? Can they go
-    behind a narrow interface? Fix the leaks of one type together, not one at a time.
-  - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?
-  - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.
-  - `dead-member`: delete the methods nothing calls, with their tests; if a framework calls one by name, say so in the code.
-  - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.
-  - `cloned-module`: what do these modules have in common? Write it once and let each pass in what is its own.
-  - `twin-constant`: which module owns this name? Import its constant everywhere; across languages, share one file or generate one side.
-  - `scattered-env`: read the variable once, in one config module with one default, and pass the value on.
-  - `dead-handler`: is this message still meant to happen? Dispatch it where it happens, or delete it with its handlers.
-  - `write-only-state`: who was meant to read this? Use the value there, or delete the field with the code that writes it.
-  - `unused-option`: does anyone need this choice? Delete the parameter and keep its default in the body.
-  - `undeclared-dependency`: add the package to the package.json of the code that imports it, or stop importing it.
-  - `unused-dependency`: was this list copied from another package? Take out what the code here does not need.
-  - `stale-doc`: say what holds now, or delete it. Does the document need a list the code already gives?
-  - `doc-size`: what does every reader need? Move the rest to documents of their own and point to them.
-  - `orphan-doc`: who should read this, and from where do they come? Link it there, or delete it.
-  - `long-function`: what does it decide that a module of its own could hide? Do not cut it into steps that share its variables.
+- Run `npx shallowlint` after changing code or documents: it fails on what is new or worse than the baseline.
+- Fix what it flags at the root, not with mechanical moves that hide it. The report says what to ask about each rule,
+  `npx shallowlint explain <rule>` more.
+- Only a person adds to `.shallowlint-baseline.json`; `npx shallowlint --shrink` takes out what is fixed.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

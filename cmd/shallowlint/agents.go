@@ -14,10 +14,12 @@ import (
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
-// agentsBlock is the block for AGENTS.md or CLAUDE.md; the README shows the same text.
-var agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
-	"- Fix what it flags at the root, not with mechanical moves that hide it.\n" +
-	rules.Advice(func(rules.RuleID) bool { return true })
+// agentsBlock is the block for AGENTS.md or CLAUDE.md; the README shows the same text. It is short, for every session
+// reads it: what to ask about a rule comes with the report.
+const agentsBlock = "- Run `npx shallowlint` after changing code or documents: it fails on what is new or worse than the baseline.\n" +
+	"- Fix what it flags at the root, not with mechanical moves that hide it. The report says what to ask about each rule,\n" +
+	"  `npx shallowlint explain <rule>` more.\n" +
+	"- Only a person adds to `.shallowlint-baseline.json`; `npx shallowlint --shrink` takes out what is fixed.\n"
 
 func ruleList() string {
 	names := make([]string, len(rules.RULES))
