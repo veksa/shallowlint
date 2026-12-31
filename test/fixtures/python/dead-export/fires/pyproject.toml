@@ -1,2 +1,6 @@
 [project]
 name = "demo"
+dependencies = ["demo-kit", "docker"]
+
+[tool.uv.sources]
+demo-kit = { path = "kit" }

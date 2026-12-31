@@ -1037,7 +1037,20 @@ warning[dead-export]: make_old is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:demo/server.py#make_old
 
-shallowlint: 0 errors, 7 warnings
+warning[dead-export]: build is exported but never used
+  --> kit/docker/build.py:2:5
+   = note: nothing else in kit/docker/build.py is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:kit/docker/build.py#build
+
+warning[dead-export]: title is exported but never used
+  --> kit/src/demo_kit/text.py:9:5
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:kit/src/demo_kit/text.py#title
+
+shallowlint: 0 errors, 9 warnings
 "
 `;
 

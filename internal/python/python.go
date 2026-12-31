@@ -120,7 +120,10 @@ type mod struct {
 }
 
 type builder struct {
-	root    string
+	root     string
+	projects []Project
+	// holders are the projects' folders that hold a module of a name, for the names looked up in every project.
+	holders map[string][]string
 	files   []*file
 	byPath  map[string]*file
 	dirs    map[string]bool // folders that hold a module file, at any depth
@@ -152,7 +155,8 @@ type builder struct {
 // (the config, .gitattributes), "" when it is not; nil for none.
 func Build(root string, projects []Project, generated func(string) string) *Result {
 	b := &builder{
-		root: root, byPath: map[string]*file{}, dirs: map[string]bool{}, modules: map[string]bool{},
+		root: root, projects: projects, holders: map[string][]string{},
+		byPath: map[string]*file{}, dirs: map[string]bool{}, modules: map[string]bool{},
 		mods: map[string]*mod{}, result: &Result{}, types: map[parser.Expr]value{}, busy: map[any]bool{},
 		scopes: map[any]*scope{}, resolved: map[*binding]symbol{}, annotations: map[parser.Expr]value{},
 		parsed: map[*parser.Str]parser.Expr{}, instances: map[*class]*typ{}, classTypes: map[*class]*typ{},

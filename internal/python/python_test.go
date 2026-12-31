@@ -16,6 +16,12 @@ import (
 // build reads files given as path → text, all in one project at the root.
 func build(t *testing.T, files map[string]string) *Result {
 	t.Helper()
+	return buildProjects(t, files, "")
+}
+
+// buildProjects reads the files as the projects of the folders given: a file is of the longest one that holds it.
+func buildProjects(t *testing.T, files map[string]string, dirs ...string) *Result {
+	t.Helper()
 	root := t.TempDir()
 	var list []string
 	for name, text := range files {
@@ -31,7 +37,20 @@ func build(t *testing.T, files map[string]string) *Result {
 		}
 	}
 	sort.Strings(list)
-	return Build(root, []Project{{Config: "pyproject.toml", Dir: "", Files: list}}, nil)
+	projects := make([]Project, len(dirs))
+	for i, dir := range dirs {
+		projects[i] = Project{Config: join(dir, "pyproject.toml"), Dir: dir}
+	}
+	for _, name := range list {
+		best := 0
+		for i, dir := range dirs {
+			if (dir == "" || strings.HasPrefix(name, dir+"/")) && len(dir) >= len(dirs[best]) {
+				best = i
+			}
+		}
+		projects[best].Files = append(projects[best].Files, name)
+	}
+	return Build(root, projects, nil)
 }
 
 func itemNamed(t *testing.T, r *Result, name string) model.Item {
@@ -452,6 +471,36 @@ func TestAStringThatNamesAModulesObjectUsesIt(t *testing.T) {
 	}
 	if got, want := edges(r), []string{"app/server -> app/routes value", "run -> package:uvicorn value",
 		"run -> app/server dynamic", "run -> app/server dynamic"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("edges %q, want %q", got, want)
+	}
+}
+
+// A name none of a project's own folders has is another project's when that one alone has the module; its own win.
+func TestAnImportMayNameAnotherProjectOfTheRepository(t *testing.T) {
+	r := buildProjects(t, map[string]string{
+		"api/api/__init__.py":         "",
+		"api/api/run.py":              "import acme.core.text\nfrom kit import tidy\nfrom common import text\nfrom shared import near\nimport docker\nfrom kit.missing import x\nimport json\n",
+		"api/shared.py":               "near = 1\n",
+		"kit/src/kit/__init__.py":     "def tidy(): ...\n",
+		"kit/shared.py":               "near = 2\n",
+		"kit/json.py":                 "x = 1\n",
+		"core/src/acme/core/text.py":  "",
+		"one/common/__init__.py":      "text = 1\n",
+		"two/common/__init__.py":      "text = 2\n",
+		"two/docker/build.py":         "",
+		"three/src/acme/http/text.py": "",
+	}, "api", "kit", "core", "one", "two", "three")
+	var got []string
+	for _, edge := range edges(r) {
+		if strings.HasPrefix(edge, "api/api/run -> ") {
+			got = append(got, strings.TrimPrefix(edge, "api/api/run -> "))
+		}
+	}
+	want := []string{
+		"core/src/acme/core/text value", "kit/src/kit value", "package:common value", "api/shared value",
+		"package:docker value", "package:json value",
+	}
+	if !slices.Equal(got, want) {
 		t.Errorf("edges %q, want %q", got, want)
 	}
 }

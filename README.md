@@ -485,7 +485,8 @@ shallowlint checks Python too, with nothing more to install: its Python frontend
   owns are one more project at the root (`*.py`), as scripts are. A module is a `.py` file, a package its folder, with
   or without `__init__.py`.
 - **Imports** resolve from the script's own folder, the folder above its top package, the project's folder and its
-  `src`, and the folders above the file — the places code is run from. Relative, star (honouring `__all__`) and
+  `src`, and the folders above the file — the places code is run from — then from the repository's other projects, as
+  one it installs, when a single one has the module. Relative, star (honouring `__all__`) and
   `TYPE_CHECKING` imports are read; an import inside a function is lazy.
 - `_name` is not exported and private (in a class and at module level), `__name` is mangled (`#private`), and a literal `__all__` names
   the exports. A dataclass, `NamedTuple`, `TypedDict`, `Enum` or pydantic model is a data shape, a `Protocol` an

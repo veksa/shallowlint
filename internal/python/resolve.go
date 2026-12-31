@@ -2,6 +2,7 @@ package python
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -123,7 +124,8 @@ func pathInserts(f *file) []string {
 }
 
 // absolute resolves a dotted module name imported by f to the modules of its prefixes: `a.b.c` gives a, a.b,
-// a.b.c, as far as they are in the repository. nil when the first one is not: the module is a package's.
+// a.b.c, as far as they are in the repository, in f's project first. nil when the first one is not: the module is a
+// package's.
 func (b *builder) absolute(f *file, dotted string) []*mod {
 	segments := strings.Split(dotted, ".")
 	var best []*mod
@@ -144,7 +146,42 @@ func (b *builder) absolute(f *file, dotted string) []*mod {
 			}
 		}
 	}
+	// A folder with no __init__.py may be another project's own, named as the package it holds: `kit/src/kit`.
+	if (len(best) < len(segments) || best[len(best)-1].file == nil) && !stdlib[segments[0]] {
+		if mods := b.installed(segments); mods != nil {
+			return mods
+		}
+	}
 	return best
+}
+
+// installed are the modules a name leads to in another project of the repository, which the importing one installs: a
+// workspace's member, a dependency by its path. Python finds it as it finds a library, so only the whole name tells:
+// it has to end in a file — a folder of scripts may share a library's name (`docker/`) — of one project, not two.
+func (b *builder) installed(segments []string) []*mod {
+	roots, ok := b.holders[segments[0]]
+	if !ok {
+		for _, project := range b.projects {
+			for _, dir := range []string{project.Dir, join(project.Dir, "src")} {
+				if b.modAt(join(dir, segments[0])) != nil && !slices.Contains(roots, dir) {
+					roots = append(roots, dir)
+				}
+			}
+		}
+		b.holders[segments[0]] = roots
+	}
+	var found []*mod
+	for _, dir := range roots {
+		mods := b.chain(b.modAt(join(dir, segments[0])), segments[1:])
+		if len(mods) < len(segments) || mods[len(mods)-1].file == nil {
+			continue
+		}
+		if found != nil {
+			return nil
+		}
+		found = mods
+	}
+	return found
 }
 
 // relative resolves `from .x import` of f: level dots from f's package.
