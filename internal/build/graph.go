@@ -44,8 +44,8 @@ type declarations struct {
 	// names are the ones a reference may name an item by: its own, and the ones a module exports it under
 	// (`export {openDialog as open}`, `export default openDialog`), which code reads off the module's object.
 	names map[string]bool
-	// members are the names a read off `any` may be a member of.
-	members map[string]bool
+	// members are the names a read off `any` may be a member of, options those of the members functions take in objects.
+	members, options map[string]bool
 }
 
 // declaration is an item as its file declares it.
@@ -57,7 +57,9 @@ type declaration struct {
 func declKey(file string, position int) string { return file + ":" + strconv.Itoa(position) }
 
 func declarationsOf(s *sources) *declarations {
-	d := &declarations{items: newOrdered[*declaration](), names: map[string]bool{"default": true}, members: map[string]bool{}}
+	d := &declarations{
+		items: newOrdered[*declaration](), names: map[string]bool{"default": true}, members: map[string]bool{}, options: map[string]bool{},
+	}
 	for _, file := range s.order {
 		if s.files[file].generated {
 			continue
@@ -72,6 +74,11 @@ func declarationsOf(s *sources) *declarations {
 			d.names[fact.Name] = true
 			if fact.Parent >= 0 {
 				d.members[fact.Name] = true
+			}
+			for _, option := range fact.Options {
+				if option.Object {
+					d.options[option.Name] = true
+				}
 			}
 		}
 	}
@@ -192,7 +199,7 @@ func (g *graph) refer(file string, platform model.Platform, target Target, calle
 		Target: target.Key, From: from, Module: entry.module, File: file, Line: line, Column: column,
 		Access: access, InFunction: fact.InFunction, InDecorator: fact.InDecorator, OnLocal: fact.OnLocal, JSX: fact.JSX,
 		HandedOver: fact.HandedOver, Argument: fact.Argument, Member: fact.Member, Passed: fact.Passed, Valued: fact.Valued,
-		Draft: fact.Draft, Arguments: fact.Arguments, Platforms: []model.Platform{platform},
+		Draft: fact.Draft, Default: fact.Default, Arguments: fact.Arguments, Given: fact.Given, Platforms: []model.Platform{platform},
 	})
 }
 
@@ -343,7 +350,11 @@ func (g *graph) itemList() []model.Item {
 			item.Decorators = []string{}
 		}
 		for _, option := range fact.Options {
-			item.Options = append(item.Options, model.Option{Name: option.Name, Index: option.Index})
+			offered := model.Option{Name: option.Name, Index: option.Index, Object: option.Object}
+			if option.Type > 0 {
+				offered.Type = declKey(file, option.Type)
+			}
+			item.Options = append(item.Options, offered)
 		}
 		list = append(list, item)
 	}
@@ -409,7 +420,7 @@ func (g *graph) quoted() []string {
 			continue
 		}
 		for _, name := range entry.facts.Quoted {
-			if g.members[name] {
+			if g.members[name] || g.options[name] {
 				names[name] = true
 			}
 		}

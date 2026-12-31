@@ -60,11 +60,17 @@ type ReferenceFact struct {
 	Valued bool `json:"valued,omitempty"`
 	// Draft: a write that lies under an immer draft, as a reducer's change of its state does.
 	Draft bool `json:"draft,omitempty"`
-	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; 0 for other uses.
-	Arguments int    `json:"arguments,omitempty"`
-	Position  int    `json:"position"`
-	Name      string `json:"name"`
-	Access    string `json:"access"`
+	// Default: the reference is all of an `export default name`: it says what the module exports and uses it for nothing.
+	Default bool `json:"default,omitempty"`
+	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; 0 for other uses. A
+	// JSX element passes one, the props.
+	Arguments int `json:"arguments,omitempty"`
+	// Given are the names of the members each argument sets, when it is an object written at the call or the props of
+	// an element; nil for one that does not tell, and nothing past the last that does.
+	Given    [][]string `json:"given,omitempty"`
+	Position int        `json:"position"`
+	Name     string     `json:"name"`
+	Access   string     `json:"access"`
 	// From is the position of the enclosing item, or -1 at module level.
 	From        int  `json:"from"`
 	InFunction  bool `json:"inFunction"`
@@ -90,14 +96,20 @@ type ItemFact struct {
 	Abstract         bool    `json:"abstract,omitempty"`
 	// Supertypes are the types a class or interface extends or implements, as written.
 	Supertypes []string `json:"supertypes,omitempty"`
-	// Options are the optional parameters of a function or a method with a body.
+	// Options are what a caller of a function or a method with a body may leave out.
 	Options []OptionFact `json:"options,omitempty"`
 }
 
-// OptionFact is a parameter a caller may leave out: its name and its place among the parameters, from 0.
+// OptionFact is what a caller may leave out: a parameter, or a member of the object a parameter takes.
 type OptionFact struct {
-	Name  string `json:"name"`
-	Index int    `json:"index"`
+	Name string `json:"name"`
+	// Index is the parameter's place among the parameters, from 0.
+	Index int `json:"index"`
+	// Object: the option is a member of the parameter's object.
+	Object bool `json:"object,omitempty"`
+	// Type is the type of the file that declares the member, by the position of its name; 0 when the object's type is
+	// written in place or is not known.
+	Type int `json:"type,omitempty"`
 }
 
 // SyntaxError is what the parser says about a place in a file.

@@ -289,6 +289,31 @@ func TestWhatAGeneratedFileUsesIsUsed(t *testing.T) {
 	}
 }
 
+// TestAMemberNoCallSetsIsAnUnusedOption: the members of the object a function takes, the props of a component among
+// them, are options too. A type two functions take is judged by the calls of both; an object that is not written at
+// the call, a type used elsewhere and a component given props unseen leave nothing to judge.
+func TestAMemberNoCallSetsIsAnUnusedOption(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "unused-option/objects") {
+		got = append(got, fmt.Sprintf("%s:%d %s", finding.File, finding.Line, finding.Message))
+	}
+	want := []string{
+		"src/badge.tsx:4 BadgeBase takes an optional tone that no call passes",
+		"src/badge.tsx:8 FieldProps has an optional hint that no call of Field passes",
+		"src/badge.tsx:18 IGap has an optional gap that no call of Row passes",
+		"src/badge.tsx:23 IRowProps has an optional right that no call of Row passes",
+		"src/card.tsx:8 ICardProps has an optional footer that no call of Card passes",
+		"src/files.ts:3 IOpenOptions has an optional mode that no call of open passes",
+		"src/files.ts:10 Pool takes an optional idle that no call passes",
+		"src/range.ts:5 IRange has an optional step that no call of first, last passes",
+	}
+	slices.Sort(got)
+	slices.Sort(want)
+	if !slices.Equal(got, want) {
+		t.Errorf("got  %q\nwant %q", got, want)
+	}
+}
+
 // TestAnExportReadUnderAnotherNameIsUsed: an item exported under another name (`export {openDialog as open}`, a named
 // default) and read off its module by that name is used; the ones beside it are not.
 func TestAnExportReadUnderAnotherNameIsUsed(t *testing.T) {
@@ -365,6 +390,7 @@ func TestAClassMeetsAnInterfaceByShape(t *testing.T) {
 		"MemoryStore.purge is never called",
 		"ProxyStore.purge is never called",
 		"SharedStore.purge is never called",
+		"Scheduler takes an optional clock that no call passes",
 	}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %q, want %q", got, want)

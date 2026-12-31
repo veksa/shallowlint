@@ -51,7 +51,7 @@ func ReadFacts(fileName string, source string) FileFacts {
 	for _, name := range localExports {
 		exported[name] = true
 	}
-	w := &walker{text: text, exported: exported, seenMembers: map[int]map[string]bool{}}
+	w := &walker{text: text, exported: exported, seenMembers: map[int]map[string]bool{}, types: typesOf(statements)}
 	for _, statement := range statements {
 		w.topLevel(statement)
 	}
@@ -75,6 +75,11 @@ func ReadFacts(fileName string, source string) FileFacts {
 		item.Position = positions.at(item.Position)
 		item.Parent = positions.at(item.Parent)
 		item.Forward = positions.at(item.Forward)
+		for j := range item.Options {
+			if option := &item.Options[j]; option.Type > 0 {
+				option.Type = positions.at(option.Type)
+			}
+		}
 	}
 	for i := range w.references {
 		reference := &w.references[i]

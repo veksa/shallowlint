@@ -32,6 +32,8 @@ type walker struct {
 	seenMembers    map[int]map[string]bool
 	// quoted are the names written as strings where a property's name may stand.
 	quoted map[string]bool
+	// types are the interfaces and type aliases of the file's top level, by name.
+	types map[string][]*ast.Node
 }
 
 func (w *walker) start(n *ast.Node) int {
@@ -107,7 +109,11 @@ func (w *walker) topLevel(statement *ast.Node) {
 				return
 			}
 			position := w.start(modifierNode(statement, ast.KindExportKeyword))
-			w.addItem(newItem(position, "default", "default", true), -1)
+			item := newItem(position, "default", "default", true)
+			if statement.Kind == ast.KindFunctionDeclaration {
+				item.Options = w.optionsOf(statement, nil)
+			}
+			w.addItem(item, -1)
 			if statement.Kind == ast.KindClassDeclaration {
 				w.classBody(statement, position, true)
 			} else {
@@ -127,7 +133,9 @@ func (w *walker) exportDefaultExpression(statement *ast.Node) {
 	position := w.start(statement)
 	switch declaration.Kind {
 	case ast.KindFunctionExpression, ast.KindArrowFunction, ast.KindClassExpression:
-		w.addItem(newItem(position, "default", "default", true), -1)
+		item := newItem(position, "default", "default", true)
+		item.Options = w.optionsOf(declaration, nil)
+		w.addItem(item, -1)
 		if declaration.Kind == ast.KindClassExpression {
 			w.classBody(declaration, position, true)
 		} else {
@@ -135,10 +143,12 @@ func (w *walker) exportDefaultExpression(statement *ast.Node) {
 		}
 		return
 	case ast.KindIdentifier:
-		w.visit(declaration)
+		w.reference(w.start(declaration), declaration.Text(), AccessRead, refOptions{via: -1, isDefault: true})
 		return
 	}
-	w.addItem(newItem(position, "default", "default", true), -1)
+	item := newItem(position, "default", "default", true)
+	item.Options = w.optionsOf(declaration, nil)
+	w.addItem(item, -1)
 	w.within(position, func() {
 		w.objectMembers(declaration, position, true)
 		w.visit(declaration)
@@ -156,7 +166,7 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 		position := w.start(id)
 		item := newItem(position, id.Text(), "function", w.exportedName(id.Text(), exported))
 		item.Forward = w.forwardOf(node)
-		item.Options = optionsOf(node)
+		item.Options = w.optionsOf(node, nil)
 		owner := w.addItem(item, -1)
 		w.within(owner, func() { w.visit(node) })
 	case ast.KindClassDeclaration:
@@ -173,6 +183,7 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 		item.Extends = superName(node)
 		item.Supertypes = supertypesOf(node)
 		item.Abstract = modifierFlags(node)&ast.ModifierFlagsAbstract != 0
+		item.Options = w.constructorOptions(node)
 		w.addItem(item, -1)
 		w.classBody(node, position, isExported)
 	case ast.KindInterfaceDeclaration:
@@ -233,9 +244,7 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 				if init != nil {
 					item.Forward = w.forwardOf(init)
 					item.Constant = isConst && isConstantValue(init, 0, false)
-					if annotation == nil {
-						item.Options = optionsOf(init)
-					}
+					item.Options = w.optionsOf(init, annotation)
 				}
 				w.addItem(item, -1)
 				w.within(position, func() {
@@ -297,9 +306,7 @@ func (w *walker) namespaceBody(body *ast.Node, namespace int, exported bool) {
 				if init != nil {
 					item.Forward = w.forwardOf(init)
 					item.Constant = isConst && isConstantValue(init, 0, false)
-					if ownType(declarator) == nil {
-						item.Options = optionsOf(init)
-					}
+					item.Options = w.optionsOf(init, ownType(declarator))
 				}
 				owner := w.addItem(item, namespace)
 				w.within(owner, func() {
@@ -315,7 +322,7 @@ func (w *walker) namespaceBody(body *ast.Node, namespace int, exported bool) {
 			}
 			item := newItem(w.start(id), id.Text(), "function", exported)
 			item.Forward = w.forwardOf(statement)
-			item.Options = optionsOf(statement)
+			item.Options = w.optionsOf(statement, nil)
 			owner := w.addItem(item, namespace)
 			w.within(owner, func() { w.visit(statement) })
 		default:
@@ -390,7 +397,7 @@ func (w *walker) classBody(class *ast.Node, classPosition int, exported bool) {
 				item := common(kind)
 				if kind == "method" {
 					item.Forward = w.forwardOf(member)
-					item.Options = optionsOf(member)
+					item.Options = w.optionsOf(member, nil)
 				}
 				w.addItem(item, classPosition)
 			}
@@ -505,9 +512,15 @@ type refOptions struct {
 	jsx        bool
 	handedOver bool
 	draft      bool
+	isDefault  bool
 	// use is the expression the reference names, for the call it is passed to and the member read off it.
 	use *ast.Node
+	// element is the JSX element whose component the reference names.
+	element *element
 }
+
+// element is what a JSX element gives its component: the names of the props, nil when a spread hides some.
+type element struct{ props []string }
 
 func (w *walker) reference(position int, name, access string, options refOptions) {
 	kind := access
@@ -523,13 +536,23 @@ func (w *walker) reference(position int, name, access string, options refOptions
 		from = w.itemStack[len(w.itemStack)-1]
 	}
 	argument, member, passed := usesOf(options.use)
+	arguments, given := argumentsOf(options.use, kind)
+	if options.element != nil {
+		// A component takes one argument, its props.
+		arguments, given = 1, nil
+		if options.element.props != nil {
+			given = [][]string{options.element.props}
+		}
+	}
 	w.references = append(w.references, ReferenceFact{
 		Argument:    argument,
 		Member:      member,
 		Passed:      passed && kind == AccessRead,
 		Valued:      kind == AccessWrite && isValued(options.use),
 		Draft:       kind == AccessWrite && options.draft,
-		Arguments:   argumentsOf(options.use, kind),
+		Default:     options.isDefault,
+		Arguments:   arguments,
+		Given:       given,
 		Via:         via,
 		OnLocal:     options.local && (kind == AccessWrite || kind == AccessMutate),
 		JSX:         options.jsx,
@@ -796,44 +819,22 @@ func isValued(expression *ast.Node) bool {
 	return true
 }
 
-// argumentsOf is how many arguments a call of the expression passes, or -1 when they cannot be counted.
-func argumentsOf(expression *ast.Node, access string) int {
+// argumentsOf is how many arguments a call of the expression passes, or -1 when they cannot be counted, and what they
+// are known to give.
+func argumentsOf(expression *ast.Node, access string) (count int, given [][]string) {
 	if expression == nil || access != AccessCall {
-		return 0
+		return 0, nil
 	}
 	_, call := effective(expression)
-	if call == nil || call.Kind != ast.KindCallExpression {
-		return -1
+	if call == nil || call.Kind != ast.KindCallExpression && call.Kind != ast.KindNewExpression {
+		return -1, nil
 	}
 	for _, argument := range call.Arguments() {
 		if argument.Kind == ast.KindSpreadElement {
-			return -1
+			return -1, nil
 		}
 	}
-	return len(call.Arguments())
-}
-
-// optionsOf are the parameters of a function with a body that a caller may leave out.
-func optionsOf(fn *ast.Node) []OptionFact {
-	fn = skipParens(fn)
-	if fn == nil || !isFunction(fn) || fn.Body() == nil {
-		return nil
-	}
-	var options []OptionFact
-	index := 0
-	for _, parameter := range parametersOf(fn) {
-		name := parameter.Name()
-		if name.Kind == ast.KindIdentifier && name.Text() == "this" {
-			continue
-		}
-		declaration := parameter.AsParameterDeclaration()
-		if name.Kind == ast.KindIdentifier && declaration.DotDotDotToken == nil &&
-			(declaration.QuestionToken != nil || declaration.Initializer != nil) {
-			options = append(options, OptionFact{Name: name.Text(), Index: index})
-		}
-		index++
-	}
-	return options
+	return len(call.Arguments()), givenBy(call)
 }
 
 func isFunction(n *ast.Node) bool {
@@ -868,10 +869,14 @@ func (w *walker) quote(n *ast.Node) {
 	default:
 		return
 	}
+	w.quoteName(n.Text())
+}
+
+func (w *walker) quoteName(name string) {
 	if w.quoted == nil {
 		w.quoted = map[string]bool{}
 	}
-	w.quoted[n.Text()] = true
+	w.quoted[name] = true
 }
 
 func (w *walker) quotedNames() []string {
@@ -1187,14 +1192,14 @@ func isComponentName(name string) bool {
 	return c >= 'A' && c <= 'Z' || c == '_' || c == '$'
 }
 
-func (w *walker) jsxTag(tag *ast.Node) {
+func (w *walker) jsxTag(tag *ast.Node, given *element) {
 	switch tag.Kind {
 	case ast.KindIdentifier:
 		if isComponentName(tag.Text()) {
-			w.reference(w.start(tag), tag.Text(), AccessCall, refOptions{via: -1, jsx: true})
+			w.reference(w.start(tag), tag.Text(), AccessCall, refOptions{via: -1, jsx: true, element: given})
 		}
 	case ast.KindPropertyAccessExpression:
-		w.jsxMember(tag)
+		w.jsxMember(tag, given)
 	case ast.KindJsxNamespacedName:
 		namespaced := tag.AsJsxNamespacedName()
 		for _, part := range []*ast.Node{namespaced.Namespace, tag.Name()} {
@@ -1205,20 +1210,21 @@ func (w *walker) jsxTag(tag *ast.Node) {
 	}
 }
 
-func (w *walker) jsxMember(member *ast.Node) {
+// jsxMember reads a tag such as `Card.Header`: the last name is the component.
+func (w *walker) jsxMember(member *ast.Node, given *element) {
 	object := member.Expression()
 	switch object.Kind {
 	case ast.KindPropertyAccessExpression:
-		w.jsxMember(object)
+		w.jsxMember(object, nil)
 	case ast.KindIdentifier:
 		w.reference(w.start(object), object.Text(), AccessCall, refOptions{via: -1, jsx: true})
 	}
 	name := member.Name()
-	w.reference(w.start(name), name.Text(), AccessRead, refOptions{via: -1, jsx: true})
+	w.reference(w.start(name), name.Text(), AccessRead, refOptions{via: -1, jsx: true, element: given})
 }
 
-func (w *walker) jsxOpening(tag *ast.Node, typeArguments []*ast.Node, attributes *ast.Node) {
-	w.jsxTag(tag)
+func (w *walker) jsxOpening(node, tag *ast.Node, typeArguments []*ast.Node, attributes *ast.Node, children []*ast.Node) {
+	w.jsxTag(tag, &element{props: propsGiven(node, attributes, children)})
 	w.typeList(typeArguments)
 	for _, attribute := range attributes.Properties() {
 		switch attribute.Kind {
@@ -1292,6 +1298,7 @@ func (w *walker) visit(n *ast.Node) {
 		}
 	case ast.KindCallExpression:
 		w.requireCall(n)
+		w.clonedProps(n)
 		if isImportCall(n) {
 			w.importCall(n)
 		} else {
@@ -1387,11 +1394,11 @@ func (w *walker) visit(n *ast.Node) {
 	case ast.KindJsxElement:
 		element := n.AsJsxElement()
 		opening := element.OpeningElement.AsJsxOpeningElement()
-		w.jsxOpening(opening.TagName, element.OpeningElement.TypeArguments(), opening.Attributes)
+		w.jsxOpening(n, opening.TagName, element.OpeningElement.TypeArguments(), opening.Attributes, nodes(element.Children))
 		w.list(nodes(element.Children))
 	case ast.KindJsxSelfClosingElement:
 		element := n.AsJsxSelfClosingElement()
-		w.jsxOpening(element.TagName, n.TypeArguments(), element.Attributes)
+		w.jsxOpening(n, element.TagName, n.TypeArguments(), element.Attributes, nil)
 	case ast.KindJsxFragment:
 		w.list(nodes(n.AsJsxFragment().Children))
 	case ast.KindBlock, ast.KindModuleBlock:

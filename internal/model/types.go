@@ -97,17 +97,22 @@ type Item struct {
 	// Message is a message factory: a value built by a call that can be called and has a `type` or a `match` —
 	// an action creator of typescript-fsa, Redux Toolkit or NgRx. TypeScript only.
 	Message bool `json:"message,omitempty"`
-	// Options are the parameters of a function or a method that a caller may leave out; TypeScript only.
+	// Options are what a caller of a function or a method may leave out; TypeScript only.
 	Options []Option `json:"options,omitempty"`
 	// Numbered is, for a Go constant that takes its value from `iota`, the line its group starts on: with a constant
 	// between the two gone, it has another value.
 	Numbered int `json:"numbered,omitempty"`
 }
 
-// Option is an optional parameter: its name and its place among the parameters, from 0.
+// Option is what a caller may leave out: a parameter, or a member of the object a parameter takes.
 type Option struct {
-	Name  string `json:"name"`
-	Index int    `json:"index"`
+	Name string `json:"name"`
+	// Index is the parameter's place among the parameters, from 0.
+	Index int `json:"index"`
+	// Object: the option is a member of the parameter's object.
+	Object bool `json:"object,omitempty"`
+	// Type is the type that declares the member; "" when the object's type is written in place or is not known.
+	Type DeclKey `json:"type,omitempty"`
 }
 
 type Reference struct {
@@ -143,8 +148,14 @@ type Reference struct {
 	Valued bool `json:"valued,omitempty"`
 	// Draft: a write that lies under an immer draft, as a reducer's change of its state does; TypeScript only.
 	Draft bool `json:"draft,omitempty"`
-	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; TypeScript only.
+	// Default: the reference is all of an `export default name`, which uses the item for nothing; TypeScript only.
+	Default bool `json:"default,omitempty"`
+	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; a JSX element passes
+	// one, the props of its component. TypeScript only.
 	Arguments int `json:"arguments,omitempty"`
+	// Given are, for each argument, the names of the members it sets, when it is an object written at the call or the
+	// props of an element; nil for one that does not tell, and nothing past the last that does. TypeScript only.
+	Given [][]string `json:"given,omitempty"`
 	// Test: the access is test code inside a file that is not a test — a Rust `#[cfg(test)]` module. A test file's
 	// references need no mark: the file is in the model's Tests.
 	Test bool `json:"test,omitempty"`
@@ -220,7 +231,8 @@ type Model struct {
 	// that name may be the one called.
 	UnresolvedNames []string `json:"unresolvedNames,omitempty"`
 	// QuotedNames are the members' names TypeScript code writes as strings where a property's name may stand
-	// (`state['total']`, `pick(state, 'total')`, a list of keys): a member of that name may be the one read.
+	// (`state['total']`, `pick(state, 'total')`, a list of keys): a member of that name may be the one read. The props
+	// `cloneElement(child, {active: true})` gives an element of whatever component are among them.
 	QuotedNames []string `json:"quotedNames,omitempty"`
 	// Shapes are the object types with no name — written in place as a parameter's type, inside another type, or declared
 	// in a function — that TypeScript code takes a value for where nothing says whose it is
