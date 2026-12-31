@@ -531,7 +531,7 @@ type Scanned struct {
 // Doc is a Markdown document of the repository.
 type Doc struct {
 	File string `json:"file"`
-	// Characters and Bytes are how long it is.
+	// Characters and Bytes are how long it is, a line's end counted as one: a checkout on Windows writes two.
 	Characters int `json:"characters"`
 	Bytes      int `json:"bytes"`
 	// Description is how long the `description` it opens with is: what an agent reads of a skill to choose it.

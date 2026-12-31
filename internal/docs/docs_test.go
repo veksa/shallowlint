@@ -224,7 +224,7 @@ func TestADocumentIsMeasuredInCharacters(t *testing.T) {
 		"skills/c/SKILL.md": "description: no front matter",
 	})
 	docs := r.scan()
-	if got := docs["CLAUDE.md"]; got.Characters != 11 || got.Bytes != 20 {
+	if got := docs["CLAUDE.md"]; got.Characters != 10 || got.Bytes != 19 {
 		t.Errorf("%d characters, %d bytes", got.Characters, got.Bytes)
 	}
 	for file, want := range map[string]int{"skills/a/SKILL.md": len("One line and another."), "skills/b/SKILL.md": len("In quotes"), "skills/c/SKILL.md": 0} {

@@ -50,7 +50,7 @@ func Scan(repository Repository) []model.Doc {
 		}
 		text := strings.ReplaceAll(string(data), "\r\n", "\n")
 		texts[file] = text
-		docs = append(docs, model.Doc{File: file, Characters: utf8.RuneCount(data), Bytes: len(data),
+		docs = append(docs, model.Doc{File: file, Characters: utf8.RuneCountInString(text), Bytes: len(text),
 			Description: utf8.RuneCountInString(frontMatter(text, "description")), Gone: there.gone(file, text)})
 	}
 	loose := unnamed(repository, texts)
