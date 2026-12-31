@@ -121,16 +121,13 @@ func read(root string, files []string) []scanned {
 	return found
 }
 
-// shared keeps the bodies whose fingerprint a body in another file has, in file and line order.
+// shared keeps the bodies whose fingerprint another body has, in file and line order.
 func shared(bodies []model.Body) []model.Body {
-	owners := map[string]map[string]bool{}
+	copies := map[string]int{}
 	for _, body := range bodies {
-		if owners[body.Hash] == nil {
-			owners[body.Hash] = map[string]bool{}
-		}
-		owners[body.Hash][body.File] = true
+		copies[body.Hash]++
 	}
-	kept := slices.DeleteFunc(bodies, func(body model.Body) bool { return len(owners[body.Hash]) < 2 })
+	kept := slices.DeleteFunc(bodies, func(body model.Body) bool { return copies[body.Hash] < 2 })
 	slices.SortFunc(kept, func(a, b model.Body) int {
 		if c := strings.Compare(a.File, b.File); c != 0 {
 			return c
@@ -162,7 +159,7 @@ func scanFile(root, file string) scanned {
 		}
 		if len(span.tokens) >= Floor {
 			result.bodies = append(result.bodies, model.Body{File: file, Name: span.name, Within: span.within,
-				Line: span.line, EndLine: span.endLine, Tokens: len(span.tokens), Hash: hash})
+				Line: span.line, EndLine: span.endLine, Tokens: len(span.tokens), Hash: hash, Literals: literalsOf(span.tokens)})
 		}
 		if len(span.tokens) >= twinFloor && span.name != "" {
 			result.functions = append(result.functions, function{file: file, language: language, name: span.name,
@@ -229,6 +226,18 @@ func fingerprint(tokens []token) string {
 	}
 	sum := sha256.Sum256([]byte(b.String()))
 	return hex.EncodeToString(sum[:8])
+}
+
+// literalsOf is a byte of each literal's own hash, as two digits.
+func literalsOf(tokens []token) string {
+	var digits []byte
+	for _, t := range tokens {
+		if t.kind == text || t.kind == number {
+			sum := sha256.Sum256([]byte(t.value))
+			digits = hex.AppendEncode(digits, sum[:1])
+		}
+	}
+	return string(digits)
 }
 
 var keywords = map[string]bool{}

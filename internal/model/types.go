@@ -240,6 +240,8 @@ type Body struct {
 	EndLine int    `json:"endLine"`
 	Tokens  int    `json:"tokens"`
 	Hash    string `json:"hash"`
+	// Literals is two hexadecimal digits for each literal, in order: how many of them two copies do not share.
+	Literals string `json:"literals,omitempty"`
 }
 
 // Twin is a function name two modules of one language both declare, among several names they share, and how alike
@@ -410,7 +412,7 @@ func (r *Reference) Share(once func(*string)) {
 
 // Scanned is what the clone scan reads from the source files; each list is nil when it was not read.
 type Scanned struct {
-	// Bodies are the function bodies whose fingerprint a body in another file shares.
+	// Bodies are the function bodies whose fingerprint another body shares.
 	Bodies []Body `json:"bodies,omitempty"`
 	// Twins are the same-named functions of two modules that share several names, with how alike their bodies are.
 	Twins []Twin `json:"twins,omitempty"`

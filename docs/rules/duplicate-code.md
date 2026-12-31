@@ -1,6 +1,6 @@
 # `duplicate-code`
 
-A function body is copied into another file.
+A function body is copied into another file, or written again in the same one.
 
 ## What counts
 
@@ -13,7 +13,9 @@ A function body is copied into another file.
 - Keywords stay as they are: an `if` matches an `if`, never a `while`.
 - A body needs 60 tokens or more (`minTokens`, which can only be raised): shorter ones, like a clamp or a getter, are
   copied freely and are cheap to keep in step.
-- The copies must sit in at least two files. Copies inside one file are left alone.
+- Copies inside one file count when they differ in at most four literals: those are what a caller could pass in. With
+  more, two functions stand side by side as tables do, the names and the labels of the same states or a text in two
+  languages, and only their form is the same.
 - The copies must be able to share code. A file belongs to the package root it is in: the nearest folder with a
   `package.json`, or the repository when there is none. Two files can share code when they are in one package root,
   or when one root depends on the other, or both depend on a third package of the repository. A dependency counts as
@@ -73,6 +75,16 @@ warning[duplicate-code]: 2 function bodies of src/mobile/layout.ts are copied in
    = note: the copies are in src/web/layout.ts
    = help: keep one copy in a module every place can use and call it from each, or let them differ where they must
    = key: duplicate-code:src/mobile/layout.ts+src/web/layout.ts
+```
+
+Copies inside one file:
+
+```text
+warning[duplicate-code]: the body of pause is written 2 times in src/queue.ts: 9 lines, 66 tokens
+  --> src/queue.ts:9:1
+   = note: stop (line 19) has the body of pause (line 9)
+   = help: write it once and pass in what differs, or let them differ where they must
+   = key: duplicate-code:src/queue.ts
 ```
 
 The key is the files the copies are in, so it survives edits inside them.

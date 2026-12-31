@@ -103,6 +103,16 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 		}
 	})
 
+	// The two tables beside the copies have the same form, and every value in them is another one.
+	t.Run("a body written twice in one file", func(t *testing.T) {
+		findings := checkBuilt(t, "duplicate-code/repeated")
+		if len(findings) != 1 || findings[0].Key != "duplicate-code:src/queue.ts" || findings[0].Metric != 66 ||
+			findings[0].Message != "the body of pause is written 2 times in src/queue.ts: 9 lines, 66 tokens" ||
+			findings[0].Notes[0].Text != "stop (line 19) has the body of pause (line 9)" {
+			t.Errorf("findings %+v", findings)
+		}
+	})
+
 	t.Run("a forwarder counts as its target", func(t *testing.T) {
 		findings := checkBuilt(t, "shallow-module/fires")
 		if len(findings) == 0 || findings[0].Key != "shallow-module:src/store<-src/app" ||

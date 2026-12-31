@@ -11,9 +11,9 @@ import (
 	"github.com/veksa/shallowlint/internal/textorder"
 )
 
-// duplicateCode reports function bodies copied into other files: one finding for each set of bodies with the same
-// tokens once names are renamed in order of first use and literals made one. Tests and test helpers are left out,
-// and a copy inside a bigger copy already reported is not reported again.
+// duplicateCode reports function bodies copied into other files or within one: one finding for each set of bodies with
+// the same tokens once names are renamed in order of first use and literals made one. Tests and test helpers are left
+// out, and a copy inside a bigger copy already reported is not reported again.
 func duplicateCode(c *context) []Finding {
 	minTokens := max(c.config.Rules.DuplicateCode.MinTokens, clones.Floor)
 	moduleOf := map[string]string{}
@@ -35,17 +35,14 @@ func duplicateCode(c *context) []Finding {
 	var sets [][]model.Body
 	for _, class := range classes {
 		for _, bodies := range share.split(class) {
-			files := map[string]bool{}
-			for _, body := range bodies {
-				files[body.File] = true
-			}
-			if len(files) < 2 {
-				continue
-			}
 			slices.SortFunc(bodies, func(a, b model.Body) int {
 				return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line)
 			})
-			sets = append(sets, bodies)
+			if bodies[0].File == bodies[len(bodies)-1].File {
+				sets = append(sets, sameLiterals(bodies)...)
+			} else {
+				sets = append(sets, bodies)
+			}
 		}
 	}
 	// The biggest first, so that the copies inside it are seen as covered.
@@ -71,9 +68,42 @@ func duplicateCode(c *context) []Finding {
 	}
 	findings := make([]Finding, 0, len(order))
 	for _, key := range order {
-		findings = append(findings, duplicateFinding(key, groups[key]))
+		if len(filesOf(groups[key][0])) == 1 {
+			findings = append(findings, repeatedFinding(key, groups[key]))
+		} else {
+			findings = append(findings, duplicateFinding(key, groups[key]))
+		}
 	}
 	return findings
+}
+
+// maxOtherLiterals is how many literals two copies in one file may differ in: those are what a caller could pass in. With
+// more, the functions are tables that stand side by side — the names and the labels of the same states, a text in two
+// languages — and only their form is the same.
+const maxOtherLiterals = 4
+
+// sameLiterals cuts the bodies of one file with the same tokens into the sets whose literals are nearly the same.
+func sameLiterals(bodies []model.Body) [][]model.Body {
+	var sets [][]model.Body
+	for _, body := range bodies {
+		at := slices.IndexFunc(sets, func(set []model.Body) bool { return otherLiterals(set[0], body) <= maxOtherLiterals })
+		if at < 0 {
+			sets = append(sets, []model.Body{body})
+		} else {
+			sets[at] = append(sets[at], body)
+		}
+	}
+	return slices.DeleteFunc(sets, func(set []model.Body) bool { return len(set) < 2 })
+}
+
+func otherLiterals(one, other model.Body) int {
+	count := 0
+	for i := 0; i+1 < min(len(one.Literals), len(other.Literals)); i += 2 {
+		if one.Literals[i:i+2] != other.Literals[i:i+2] {
+			count++
+		}
+	}
+	return count
 }
 
 // sharing tells which files could share code: those of one package root, or of two package roots where one depends
@@ -177,18 +207,21 @@ func covered(body model.Body, reported map[string][]model.Body) bool {
 	})
 }
 
-func shownName(body model.Body) string {
+func shownName(body model.Body) string { return functionName(body.Name, body.Within) }
+
+// functionName is how a function is shown: one with no name by the declaration it is in.
+func functionName(name, within string) string {
 	switch {
-	case body.Name != "":
-		return body.Name
-	case body.Within != "":
-		return "a function in " + body.Within
+	case name != "":
+		return name
+	case within != "":
+		return "a function in " + within
 	}
 	return "a function"
 }
 
-// duplicateFinding is the finding for the sets of copies between one set of files, anchored at the first copy in
-// the first file.
+// duplicateFinding is the finding for the sets of copies between one set of files, anchored at the first copy in the
+// first file.
 func duplicateFinding(key string, sets [][]model.Body) Finding {
 	files := filesOf(sets[0])
 	var firsts []model.Body
@@ -203,9 +236,7 @@ func duplicateFinding(key string, sets [][]model.Body) Finding {
 	var notes []Note
 	var message string
 	if len(sets) == 1 {
-		lines := anchor.EndLine - anchor.Line + 1
-		message = fmt.Sprintf("the body of %s is copied in %d files: %d %s, %d tokens", shownName(anchor), len(files),
-			lines, pluralWord(lines, "line", "lines"), anchor.Tokens)
+		message = fmt.Sprintf("the body of %s is copied in %d files: %s", shownName(anchor), len(files), sizeOf(anchor))
 		var others []string
 		for _, body := range sets[0] {
 			if body != anchor {
@@ -216,22 +247,58 @@ func duplicateFinding(key string, sets [][]model.Body) Finding {
 	} else {
 		message = fmt.Sprintf("%d function bodies of %s are copied in %d files: %d tokens", len(sets), files[0],
 			len(files), tokens)
-		names := make([]string, len(firsts))
-		for i, body := range firsts {
-			names[i] = fmt.Sprintf("%s (line %d)", shownName(body), body.Line)
-		}
-		notes = append(notes, note("copied: "+listed(names, maxPlaces)), note("the copies are in "+listed(files[1:], maxPlaces)))
+		notes = append(notes, note("copied: "+listed(namesOf(firsts), maxPlaces)), note("the copies are in "+listed(files[1:], maxPlaces)))
 	}
 	notes = append(notes, help("keep one copy in a module every place can use and call it from each, or let them differ where they must"))
+	return copiesFinding(key, anchor, message, notes, tokens*(len(files)-1))
+}
+
+// repeatedFinding is the finding for the sets of bodies written more than once in one file, anchored at the first.
+func repeatedFinding(file string, sets [][]model.Body) Finding {
+	slices.SortFunc(sets, func(a, b []model.Body) int { return a[0].Line - b[0].Line })
+	anchor := sets[0][0]
+	message := fmt.Sprintf("the body of %s is written %d times in %s: %s", shownName(anchor), len(sets[0]), file, sizeOf(anchor))
+	var notes []Note
+	tokens := 0
+	for i, bodies := range sets {
+		tokens += bodies[0].Tokens * (len(bodies) - 1)
+		if i < maxPlaces {
+			notes = append(notes, note(fmt.Sprintf("%s has the body of %s", listed(namesOf(bodies[1:]), maxPlaces), namesOf(bodies)[0])))
+		}
+	}
+	if len(sets) > 1 {
+		message = fmt.Sprintf("%d function bodies of %s are written more than once in it: %d tokens", len(sets), file, tokens)
+	}
+	if len(sets) > maxPlaces {
+		notes = append(notes, note(fmt.Sprintf("… %d more", len(sets)-maxPlaces)))
+	}
+	notes = append(notes, help("write it once and pass in what differs, or let them differ where they must"))
+	return copiesFinding(file, anchor, message, notes, tokens)
+}
+
+func namesOf(bodies []model.Body) []string {
+	names := make([]string, len(bodies))
+	for i, body := range bodies {
+		names[i] = fmt.Sprintf("%s (line %d)", shownName(body), body.Line)
+	}
+	return names
+}
+
+func sizeOf(body model.Body) string {
+	lines := body.EndLine - body.Line + 1
+	return fmt.Sprintf("%d %s, %d tokens", lines, pluralWord(lines, "line", "lines"), body.Tokens)
+}
+
+func copiesFinding(files string, anchor model.Body, message string, notes []Note, metric int) Finding {
 	return Finding{
 		Rule:     DuplicateCode,
-		Key:      "duplicate-code:" + key,
+		Key:      "duplicate-code:" + files,
 		Severity: "warning",
 		Message:  message,
 		File:     anchor.File,
 		Line:     anchor.Line,
 		Column:   1,
 		Notes:    notes,
-		Metric:   tokens * (len(files) - 1),
+		Metric:   metric,
 	}
 }
