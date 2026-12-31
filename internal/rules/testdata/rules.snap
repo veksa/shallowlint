@@ -1686,6 +1686,15 @@ exports[`long-function > fires where it should, with a stable message 1`] = `
    = note: the functions inside it are not counted
    = help: find what it decides that a module of its own could hide — a calculation, a state, a part of the screen — and move that out whole
    = key: long-function:src/plan.ts#plan
+"
+`;
+
+exports[`go dead-member > fires where it should, with a stable message 1`] = `
+"warning[dead-member]: Sum.MarshalJSONTo is never called
+  --> money/money.go:8:14
+   = help: delete it
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:money/money.go#Sum
 
 shallowlint: 0 errors, 1 warning
 "

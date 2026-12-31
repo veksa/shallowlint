@@ -131,7 +131,9 @@ func platform(goos, goarch string) build.Context {
 	c.GOOS, c.GOARCH = goos, goarch
 	c.CgoEnabled = true
 	c.BuildTags = nil
-	c.ToolTags = nil
+	// Not the toolchain's own tags, which tell how shallowlint was built. The second version of encoding/json is behind
+	// one, on by default from Go 1.27: whoever imports it or its Marshaler has it on.
+	c.ToolTags = []string{"goexperiment.jsonv2"}
 	c.Dir = ""
 	return c
 }

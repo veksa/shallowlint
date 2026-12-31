@@ -45,7 +45,11 @@ func frontendFindings(t *testing.T, d frontend.Descriptor, rule rules.RuleID, si
 func TestFrontendRulesFireAndStayQuiet(t *testing.T) {
 	expected := snapshots(t)
 	for _, d := range frontend.All {
-		for _, rule := range []rules.RuleID{rules.FieldLeak, rules.ShallowModule, rules.ModuleCycle, rules.SharedMutableState, rules.Layers} {
+		cases := []rules.RuleID{rules.FieldLeak, rules.ShallowModule, rules.ModuleCycle, rules.SharedMutableState, rules.Layers}
+		if d.Language == "go" {
+			cases = append(cases, rules.DeadMember)
+		}
+		for _, rule := range cases {
 			t.Run(d.Language+" "+string(rule), func(t *testing.T) {
 				findings := frontendFindings(t, d, rule, "fires")
 				if len(findings) == 0 {
