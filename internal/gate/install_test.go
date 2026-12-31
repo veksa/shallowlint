@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -112,9 +113,12 @@ func TestTheCodexCommandEntersTheFolderTheGateIsFor(t *testing.T) {
 				t.Errorf("%s: %v", event, got)
 			}
 		}
-		shell := exec.Command("sh", "-c", codex.enter(folder)+" && pwd -P")
+		// git says where the shell is: a shell on Windows writes paths of its own kind.
+		shell := exec.Command("sh", "-c", codex.enter(folder)+" && git rev-parse --show-toplevel --show-prefix")
 		shell.Dir = filepath.Join(p.folder, "docs")
-		if out, err := shell.CombinedOutput(); err != nil || string(out) != folder+"\n" {
+		out, err := shell.CombinedOutput()
+		top, prefix, _ := strings.Cut(string(out), "\n")
+		if err != nil || top != filepath.ToSlash(p.folder) || strings.TrimSuffix(strings.TrimSpace(prefix), "/") != inside {
 			t.Errorf("%q enters %q, %v", codex.enter(folder), out, err)
 		}
 	}

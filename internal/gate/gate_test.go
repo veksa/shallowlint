@@ -310,7 +310,7 @@ func TestStopChecksTheWorktreeTheAgentWorksIn(t *testing.T) {
 	}
 	blocked := p.stop(there)
 	p.blocks(blocked, "added")
-	if !strings.Contains(blocked.Reason, "since this session started. In "+side+":") {
+	if !strings.Contains(blocked.Reason, "since this session started. In "+filepath.ToSlash(side)+":") {
 		t.Errorf("reason %q", blocked.Reason)
 	}
 	// Another repository is not this session's.
@@ -378,7 +378,7 @@ func TestStopBlocksForAFileTheSessionBroke(t *testing.T) {
 	p.write("src/a.txt", "old=1 added=1 {")
 	blocked := p.stop(one)
 	want := "shallowlint: files that no longer parse since this session started, so nothing in them is checked. Mend them, unless another " +
-		"session working in this folder is in the middle of an edit.\n- " + p.folder + "/src/a.txt:2:3: '}' expected.\n"
+		"session working in this folder is in the middle of an edit.\n- " + filepath.Join(p.folder, "src", "a.txt") + ":2:3: '}' expected.\n"
 	if blocked.Decision != "block" || strings.TrimSpace(blocked.Reason) != strings.TrimSpace(want) {
 		t.Errorf("got %+v, want %s", blocked, want)
 	}

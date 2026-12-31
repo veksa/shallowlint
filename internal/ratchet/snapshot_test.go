@@ -140,7 +140,7 @@ func TestSnapshotOfARepositoryInAnUnusualState(t *testing.T) {
 	gitIn(t, repo, "checkout", "--quiet", "main")
 	write("a.ts", "main")
 	gitIn(t, repo, "commit", "--quiet", "-am", "main")
-	if _, err := git.Line(repo, "merge", "--quiet", "side"); err == nil {
+	if _, err := git.Line(repo, "-c", "user.name=test", "-c", "user.email=test@example.com", "merge", "--quiet", "side"); err == nil {
 		t.Fatal("no conflict to test with")
 	}
 	commit := snapshotOf(t, repo)

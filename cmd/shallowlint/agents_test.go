@@ -75,7 +75,7 @@ func TestAgentGateChecksWhatTheSessionChanged(t *testing.T) {
 
 	writeFile(t, filepath.Join(folder, "src/before.ts"), before+"export const size = (\n")
 	reason, _ = field(decode(t, runWith(input, "hook", "stop").out), "reason").(string)
-	if !strings.Contains(reason, "files that no longer parse") || !strings.Contains(reason, "/src/before.ts:4:22: ") {
+	if !strings.Contains(reason, "files that no longer parse") || !strings.Contains(reason, filepath.FromSlash("/src/before.ts")+":4:22: ") {
 		t.Errorf("a file broken by the session: %q", reason)
 	}
 	writeFile(t, filepath.Join(folder, "src/before.ts"), before+"export const size = (queue: RunQueue): number => queue.items.length;\n")
