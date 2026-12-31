@@ -625,17 +625,19 @@ type deadItem struct {
 	tests []string
 	dead  []string
 	unit  *deadUnit
-	// moves is a live Go constant that counts from `iota` after this one: its value changes when this one goes.
+	// moves is a live Go constant that counts from `iota` below this one: its value changes when this one goes.
 	moves string
 }
 
-// movedBy is the first live constant whose place in an `iota` group depends on the item's.
+// movedBy is a live constant that counts from `iota` below the item in its group. Every line of the group is counted,
+// one that gives a value of its own too.
 func (d *liveness) movedBy(item *model.Item) string {
-	if item.Numbered == 0 {
+	if !item.Constant || d.f.languageOf(item.Module) != "go" {
 		return ""
 	}
 	for _, other := range d.byModule[item.Module] {
-		if other.File == item.File && other.Numbered == item.Numbered && other.Line > item.Line && d.alive[other.Key] {
+		inGroup := other.Numbered > 0 && other.File == item.File && other.Numbered <= item.Line && item.Line < other.Line
+		if inGroup && d.alive[other.Key] {
 			return other.Name
 		}
 	}

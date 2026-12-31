@@ -96,8 +96,8 @@ type Item struct {
 	Message bool `json:"message,omitempty"`
 	// Options are the parameters of a function or a method that a caller may leave out; TypeScript only.
 	Options []Option `json:"options,omitempty"`
-	// Numbered is, for a Go constant that takes its value from `iota`, the line its group starts on: without it the
-	// constants after it have other values.
+	// Numbered is, for a Go constant that takes its value from `iota`, the line its group starts on: with a constant
+	// between the two gone, it has another value.
 	Numbered int `json:"numbered,omitempty"`
 }
 
