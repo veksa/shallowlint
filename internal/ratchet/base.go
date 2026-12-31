@@ -232,6 +232,8 @@ func placeOf(root string) (place, error) {
 	if err != nil {
 		return place{}, err
 	}
+	// git writes slashes on Windows too.
+	top = filepath.FromSlash(top)
 	// git prints real paths: `/tmp` is `/private/tmp` on macOS.
 	real, err := filepath.EvalSymlinks(resolve(root))
 	if err != nil {
