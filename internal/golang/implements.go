@@ -216,6 +216,53 @@ func (l *loader) markImplementing(items []model.Item) {
 		named, ok := l.named[*item.Parent].Type().(*types.Named)
 		item.Implements = ok && slices.ContainsFunc(byName[item.Name], func(c contract) bool { return c.meets(named) })
 	}
+	l.markPromoted(items, byName)
+}
+
+// markPromoted marks the methods an interface calls through a type that embeds theirs: a base that has only some of
+// an interface's methods meets it once another type embeds the base and adds the rest.
+func (l *loader) markPromoted(items []model.Item, byName map[string][]contract) {
+	index := map[string]int{}
+	for i := range items {
+		if items[i].Kind == "method" && !items[i].Abstract {
+			index[items[i].Key] = i
+		}
+	}
+	for _, obj := range l.named {
+		named, ok := obj.Type().(*types.Named)
+		if !ok || !embeds(named) {
+			continue
+		}
+		for selection := range types.NewMethodSet(types.NewPointer(named)).Methods() {
+			method, ok := selection.Obj().(*types.Func)
+			if !ok || len(selection.Index()) == 1 || len(byName[method.Name()]) == 0 {
+				continue
+			}
+			declared := l.byTypes[method.Pkg()]
+			if declared == nil {
+				continue
+			}
+			i, ok := index[declared.keys[method.Pos()]]
+			if !ok || items[i].Implements {
+				continue
+			}
+			items[i].Implements = slices.ContainsFunc(byName[method.Name()], func(c contract) bool { return c.meets(named) })
+		}
+	}
+}
+
+// embeds: a struct with an embedded field.
+func embeds(named *types.Named) bool {
+	fields, ok := named.Underlying().(*types.Struct)
+	if !ok {
+		return false
+	}
+	for field := range fields.Fields() {
+		if field.Embedded() {
+			return true
+		}
+	}
+	return false
 }
 
 // isServed: a method of the shape net/rpc serves, `func (t *T) Name(args A, reply *R) error`. It finds the methods of

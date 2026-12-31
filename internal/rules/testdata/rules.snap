@@ -1696,6 +1696,12 @@ exports[`go dead-member > fires where it should, with a stable message 1`] = `
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:calc/calc.go#Calc
 
+warning[dead-member]: spare.Query is never called
+  --> driver/driver.go:26:17
+   = help: delete it
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:driver/driver.go#spare
+
 warning[dead-member]: Sum.MarshalJSONTo is never called
   --> money/money.go:8:14
    = help: delete it
@@ -1720,6 +1726,6 @@ warning[dead-member]: Users.Find is never called
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:store/store.go#Users
 
-shallowlint: 0 errors, 5 warnings
+shallowlint: 0 errors, 6 warnings
 "
 `;
