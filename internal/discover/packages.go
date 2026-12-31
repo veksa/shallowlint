@@ -57,10 +57,24 @@ func matchSegments(glob, folder []string) bool {
 	return err == nil && matched && matchSegments(glob[1:], folder[1:])
 }
 
-// packageRoots are the repository's package.json folders, each with the folders of the repository's own packages it
-// depends on. A dependency is resolved the way its package manager installs it: by a folder spec, or by name among
-// the packages of the same workspace. Two independent projects that each have a package of one name do not share it.
-func packageRoots(packages map[string]*PackageInfo) []model.PackageRoot {
+// PackageRoots are the repository's package.json folders, each with the folders of the repository's own packages it
+// depends on, and those of them that nothing in it uses, by its files and by what the code imports.
+func (w *Workspace) PackageRoots(imports []model.ImportEdge) []model.PackageRoot {
+	own := ownDependencies(w.packages)
+	idle := w.idle(own, imports)
+	roots := make([]model.PackageRoot, 0, len(own))
+	for _, dir := range slices.SortedFunc(maps.Keys(own), textorder.CodeUnits) {
+		uses := slices.SortedFunc(maps.Values(own[dir]), textorder.CodeUnits)
+		roots = append(roots, model.PackageRoot{Dir: dir, Uses: slices.Compact(uses),
+			Declares: slices.SortedFunc(maps.Keys(w.packages[dir].Dependencies), textorder.CodeUnits), Idle: idle[dir]})
+	}
+	return roots
+}
+
+// ownDependencies are the folders of the repository's own packages that each of them depends on, by the name it has them
+// under. A dependency is resolved the way its package manager installs it: by a folder spec, or by name among the
+// packages of the same workspace. Two independent projects that each have a package of one name do not share it.
+func ownDependencies(packages map[string]*PackageInfo) map[string]map[string]string {
 	dirs := make([]string, 0, len(packages))
 	for dir := range packages {
 		dirs = append(dirs, dir)
@@ -93,10 +107,10 @@ func packageRoots(packages map[string]*PackageInfo) []model.PackageRoot {
 			byName[key] = append(byName[key], dir)
 		}
 	}
-	roots := make([]model.PackageRoot, 0, len(dirs))
+	own := map[string]map[string]string{}
 	for _, dir := range dirs {
 		info := packages[dir]
-		var uses []string
+		own[dir] = map[string]string{}
 		for dependency := range info.Dependencies {
 			if spec, ok := info.Specs[dependency]; ok {
 				target := path.Clean(path.Join(dir, folderSpec.ReplaceAllString(spec, "")))
@@ -104,19 +118,17 @@ func packageRoots(packages map[string]*PackageInfo) []model.PackageRoot {
 					target = ""
 				}
 				if _, known := packages[target]; known && target != dir {
-					uses = append(uses, target)
+					own[dir][dependency] = target
 				}
 				continue
 			}
 			// A name two packages of one workspace hold is not resolved: the package manager would refuse it.
 			if found := byName[[2]string{workspaceOf[dir], dependency}]; len(found) == 1 && found[0] != dir {
-				uses = append(uses, found[0])
+				own[dir][dependency] = found[0]
 			}
 		}
-		slices.SortFunc(uses, textorder.CodeUnits)
-		roots = append(roots, model.PackageRoot{Dir: dir, Uses: slices.Compact(uses), Declares: slices.SortedFunc(maps.Keys(info.Dependencies), textorder.CodeUnits)})
 	}
-	return roots
+	return own
 }
 
 // manifests reads what names packages besides the repository's own package.json files.

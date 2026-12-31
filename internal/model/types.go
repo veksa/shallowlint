@@ -245,6 +245,14 @@ type PackageRoot struct {
 	Uses []string `json:"uses,omitempty"`
 	// Declares are the packages its package.json names as a dependency of any kind.
 	Declares []string `json:"declares,omitempty"`
+	// Idle are the repository's own packages its package.json names and nothing in the folder uses.
+	Idle []IdleDependency `json:"idle,omitempty"`
+}
+
+// IdleDependency is a dependency nothing uses, and the line of the package.json it is on.
+type IdleDependency struct {
+	Name string `json:"name"`
+	Line int    `json:"line"`
 }
 
 // Manifests is what names the packages the code may import besides the repository's package.json files.

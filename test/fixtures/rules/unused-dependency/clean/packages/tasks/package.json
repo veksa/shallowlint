@@ -1,0 +1,7 @@
+{
+  "name": "@acme/tasks",
+  "version": "1.0.0",
+  "bin": {
+    "acme-tasks": "src/index.ts"
+  }
+}

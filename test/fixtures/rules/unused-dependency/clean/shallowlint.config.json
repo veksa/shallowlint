@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "dead-export": {
+      "entry": [
+        "packages/*/src/index.ts"
+      ]
+    },
+    "unused-dependency": {
+      "ignore": [
+        "@acme/clock"
+      ]
+    }
+  }
+}

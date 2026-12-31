@@ -44,6 +44,7 @@ type Rules struct {
 	ScatteredEnv         ScatteredEnv         `json:"scattered-env"`
 	DeadHandler          DeadHandler          `json:"dead-handler"`
 	UndeclaredDependency UndeclaredDependency `json:"undeclared-dependency"`
+	UnusedDependency     UnusedDependency     `json:"unused-dependency"`
 	StaleDoc             StaleDoc             `json:"stale-doc"`
 	DocSize              DocSize              `json:"doc-size"`
 	OrphanDoc            OrphanDoc            `json:"orphan-doc"`
@@ -73,6 +74,12 @@ type DocSize struct {
 type OrphanDoc struct {
 	// Entry lists globs of documents that something outside the repository leads to.
 	Entry []string `json:"entry"`
+}
+
+// UnusedDependency tunes the unused-dependency rule.
+type UnusedDependency struct {
+	// Ignore lists packages of the repository that are needed in a way no file shows.
+	Ignore []string `json:"ignore"`
 }
 
 // UndeclaredDependency tunes the undeclared-dependency rule.
@@ -191,6 +198,7 @@ func Default() Config {
 			ScatteredEnv:         ScatteredEnv{MinModules: 3},
 			DeadHandler:          DeadHandler{Matchers: []string{}},
 			UndeclaredDependency: UndeclaredDependency{Ignore: []string{}},
+			UnusedDependency:     UnusedDependency{Ignore: []string{}},
 			StaleDoc:             StaleDoc{History: []string{}},
 			DocSize:              DocSize{Limits: map[string]int{}},
 			OrphanDoc:            OrphanDoc{Entry: []string{}},
@@ -419,6 +427,7 @@ func readTop(value jsjson.Value, config *Config) error {
 			{"scattered-env", section([]field{{"minModules", positive(&rules.ScatteredEnv.MinModules)}})},
 			{"dead-handler", section([]field{{"matchers", names(&rules.DeadHandler.Matchers)}})},
 			{"undeclared-dependency", section([]field{{"ignore", names(&rules.UndeclaredDependency.Ignore)}})},
+			{"unused-dependency", section([]field{{"ignore", names(&rules.UnusedDependency.Ignore)}})},
 			{"stale-doc", section([]field{{"history", globs(&rules.StaleDoc.History)}})},
 			{"doc-size", section([]field{{"limits", limits(&rules.DocSize.Limits)}})},
 			{"orphan-doc", section([]field{{"entry", globs(&rules.OrphanDoc.Entry)}})},

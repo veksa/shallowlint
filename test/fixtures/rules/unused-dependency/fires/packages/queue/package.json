@@ -1,0 +1,11 @@
+{
+  "name": "@acme/queue",
+  "version": "1.0.0",
+  "dependencies": {
+    "@acme/clock": "1.0.0",
+    "@acme/log": "1.0.0"
+  },
+  "devDependencies": {
+    "@acme/testing": "1.0.0"
+  }
+}

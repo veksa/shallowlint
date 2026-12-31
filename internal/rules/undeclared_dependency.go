@@ -117,10 +117,7 @@ func undeclaredFinding(root, name string, imports []*model.ImportEdge) Finding {
 	slices.SortStableFunc(imports, func(a, b *model.ImportEdge) int {
 		return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line)
 	})
-	manifest := "package.json"
-	if root != "" {
-		manifest = root + "/package.json"
-	}
+	manifest := manifestOf(root)
 	files := map[string]bool{}
 	var notes []Note
 	types := true

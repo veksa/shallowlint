@@ -8,16 +8,11 @@ import (
 	"testing"
 )
 
-func TestAFileAConfigExcludesIsNotAdoptedAsAnOrphan(t *testing.T) {
+// written is a folder with the files.
+func written(t *testing.T, files map[string]string) string {
+	t.Helper()
 	root := t.TempDir()
-	for name, text := range map[string]string{
-		"package.json":        `{"name": "demo"}`,
-		"tsconfig.json":       `{"compilerOptions": {"strict": true}, "include": ["src"], "exclude": ["src/vendored", "src/**/*.test.ts"]}`,
-		"src/index.ts":        "export const one = 1;\n",
-		"src/index.test.ts":   "import { one } from './index';\n",
-		"src/vendored/lib.ts": "export const lib = 1;\n",
-		"scripts/seed.ts":     "console.log('seed');\n",
-	} {
+	for name, text := range files {
 		file := filepath.Join(root, name)
 		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 			t.Fatal(err)
@@ -26,6 +21,18 @@ func TestAFileAConfigExcludesIsNotAdoptedAsAnOrphan(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	return root
+}
+
+func TestAFileAConfigExcludesIsNotAdoptedAsAnOrphan(t *testing.T) {
+	root := written(t, map[string]string{
+		"package.json":        `{"name": "demo"}`,
+		"tsconfig.json":       `{"compilerOptions": {"strict": true}, "include": ["src"], "exclude": ["src/vendored", "src/**/*.test.ts"]}`,
+		"src/index.ts":        "export const one = 1;\n",
+		"src/index.test.ts":   "import { one } from './index';\n",
+		"src/vendored/lib.ts": "export const lib = 1;\n",
+		"scripts/seed.ts":     "console.log('seed');\n",
+	})
 	workspace, err := Discover(root, Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -41,8 +48,7 @@ func TestAFileAConfigExcludesIsNotAdoptedAsAnOrphan(t *testing.T) {
 }
 
 func TestAScriptInAHiddenFolderIsAdoptedAsAnOrphan(t *testing.T) {
-	root := t.TempDir()
-	for name, text := range map[string]string{
+	root := written(t, map[string]string{
 		"package.json":             `{"name": "site", "scripts": {"docs": "tsx .gen/docs.ts"}}`,
 		"tsconfig.json":            `{"compilerOptions": {"paths": {"@/*": ["./src/*"]}}, "include": ["**/*.ts"]}`,
 		"src/index.ts":             "export const intro = 'x';\n",
@@ -54,15 +60,7 @@ func TestAScriptInAHiddenFolderIsAdoptedAsAnOrphan(t *testing.T) {
 		".storybook/main.ts":       "import { intro } from '@/index';\nconsole.log(intro);\n",
 		".vitepress/theme.ts":      "import { intro } from 'site/src/index';\nconsole.log(intro);\n",
 		".yarn/.scripts/plugin.ts": "import { intro } from '../../src/index';\nconsole.log(intro);\n",
-	} {
-		file := filepath.Join(root, name)
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-	}
+	})
 	// git lists hidden folders; the walk that stands in outside git skips them.
 	if out, err := exec.Command("git", "-C", root, "init", "-q").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)

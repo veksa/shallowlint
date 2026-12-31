@@ -21,6 +21,7 @@ var advice = []struct {
 	{[]RuleID{WriteOnlyState}, "who was meant to read this? Use the value there, or delete the field with the code that writes it."},
 	{[]RuleID{UnusedOption}, "does anyone need this choice? Delete the parameter and keep its default in the body."},
 	{[]RuleID{UndeclaredDependency}, "add the package to the package.json of the code that imports it, or stop importing it."},
+	{[]RuleID{UnusedDependency}, "was this list copied from another package? Take out what the code here does not need."},
 	{[]RuleID{StaleDoc}, "say what holds now, or delete it. Does the document need a list the code already gives?"},
 	{[]RuleID{DocSize}, "what does every reader need? Move the rest to documents of their own and point to them."},
 	{[]RuleID{OrphanDoc}, "who should read this, and from where do they come? Link it there, or delete it."},

@@ -1853,3 +1853,20 @@ warning[dead-member]: Users.Find is never called
 shallowlint: 0 errors, 9 warnings
 "
 `;
+
+exports[`unused-dependency > fires where it should, with a stable message 1`] = `
+"warning[unused-dependency]: packages/log/package.json names @acme/clock, and nothing in its folder uses it
+  --> packages/log/package.json:5:1
+   = help: take it out, so that the list says what the code needs; one that is needed in a way no file shows goes in rules.unused-dependency.ignore
+   = key: unused-dependency:packages/log
+
+warning[unused-dependency]: packages/queue/package.json names 2 packages of the repository that nothing in its folder uses
+  --> packages/queue/package.json:6:1
+   = note: line 6: @acme/log
+   = note: line 9: @acme/testing
+   = help: take them out, so that the list says what the code needs; one that is needed in a way no file shows goes in rules.unused-dependency.ignore
+   = key: unused-dependency:packages/queue
+
+shallowlint: 0 errors, 2 warnings
+"
+`;

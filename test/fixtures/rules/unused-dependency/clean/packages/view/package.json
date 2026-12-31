@@ -1,0 +1,10 @@
+{
+  "name": "@acme/view",
+  "version": "1.0.0",
+  "peerDependencies": {
+    "@acme/theme": "1.0.0"
+  },
+  "devDependencies": {
+    "@acme/theme": "1.0.0"
+  }
+}

@@ -34,6 +34,8 @@ type PackageInfo struct {
 	Workspaces []string
 	// Scripts are the commands of its `scripts` field.
 	Scripts []string
+	// fields is the package.json itself; nil when it is a list.
+	fields *jsjson.Object
 }
 
 // Project is one TypeScript config and the source files it owns.
@@ -75,10 +77,12 @@ type Workspace struct {
 	Diagnostics []string
 	// Files are the repository's files, as listed.
 	Files RepositoryFiles
-	// PackageRoots are the folders with a package.json and the repository's packages each depends on.
-	PackageRoots []model.PackageRoot
 	// Manifests names more packages the code may import.
 	Manifests *model.Manifests
+	// packages are the package.json files by their folder.
+	packages map[string]*PackageInfo
+	// excluded are the files the config leaves out.
+	excluded func(file string) bool
 }
 
 var (
@@ -220,7 +224,7 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 		if _, known := packages[dir]; !known {
 			order = append(order, dir)
 		}
-		packages[dir] = &PackageInfo{Dir: dir, Name: name, Dependencies: dependencies, Specs: specs, Workspaces: workspaces, Scripts: scripts}
+		packages[dir] = &PackageInfo{Dir: dir, Name: name, Dependencies: dependencies, Specs: specs, Workspaces: workspaces, Scripts: scripts, fields: object}
 	}
 	return packages, order
 }
@@ -389,15 +393,16 @@ func Discover(root string, options Options) (*Workspace, error) {
 	}
 	sum := sha256.Sum256([]byte(strings.Join(repository.Files, "\x00")))
 	return &Workspace{
-		Root:         repository.Root,
-		Projects:     projects,
-		Generated:    sources.generated,
-		Packages:     packageFolders(packages, packageOrder),
-		PackageRoots: packageRoots(packages),
-		Manifests:    manifests(repository),
-		Listing:      hex.EncodeToString(sum[:]),
-		Diagnostics:  diagnostics,
-		Files:        repository,
+		Root:        repository.Root,
+		Projects:    projects,
+		Generated:   sources.generated,
+		Packages:    packageFolders(packages, packageOrder),
+		Manifests:   manifests(repository),
+		Listing:     hex.EncodeToString(sum[:]),
+		Diagnostics: diagnostics,
+		Files:       repository,
+		packages:    packages,
+		excluded:    sources.excluded,
 	}, nil
 }
 

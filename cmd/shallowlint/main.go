@@ -435,7 +435,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	result.Model.AddTests(config.GlobMatcher(cfg.Tests))
 	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)
 	result.Model.Scanned = clones.Scan(workspace.Files.Root, result.Model, extended.Unread...)
-	result.Model.PackageRoots = workspace.PackageRoots
+	result.Model.PackageRoots = workspace.PackageRoots(result.Model.Imports)
 	result.Model.Manifests = workspace.Manifests
 	result.Model.Docs = docs.Scan(docs.Repository{Root: workspace.Files.Root, Files: workspace.Files.Files, Skip: config.GlobMatcher(cfg.Exclude)})
 	if len(workspace.Projects) == 0 {

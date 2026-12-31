@@ -1,0 +1,13 @@
+{
+  "name": "@acme/queue",
+  "version": "1.0.0",
+  "scripts": {
+    "build": "acme-tasks build"
+  },
+  "dependencies": {
+    "@acme/camera": "1.0.0",
+    "@acme/clock": "1.0.0",
+    "@acme/theme": "1.0.0",
+    "@acme/view": "1.0.0"
+  }
+}

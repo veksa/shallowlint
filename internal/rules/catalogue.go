@@ -20,6 +20,7 @@ const (
 	WriteOnlyState       RuleID = "write-only-state"
 	UnusedOption         RuleID = "unused-option"
 	UndeclaredDependency RuleID = "undeclared-dependency"
+	UnusedDependency     RuleID = "unused-dependency"
 	StaleDoc             RuleID = "stale-doc"
 	DocSize              RuleID = "doc-size"
 	OrphanDoc            RuleID = "orphan-doc"
@@ -41,7 +42,7 @@ var catalogue = []struct {
 	{Layers, "A layer uses a layer above it.", layers},
 	{DeadExport, "An exported item nothing alive reaches.", deadExport},
 	{DeadMember, "A method of a live class that nothing but tests calls.", deadMember},
-	{DuplicateCode, "A function body is copied into other files.", duplicateCode},
+	{DuplicateCode, "A function body is written more than once.", duplicateCode},
 	{ClonedModule, "Modules are near copies of each other.", clonedModule},
 	{TwinConstant, "A constant's value is written again in another module.", twinConstant},
 	{ScatteredEnv, "An environment variable is read in several modules.", scatteredEnv},
@@ -49,6 +50,7 @@ var catalogue = []struct {
 	{WriteOnlyState, "State is written and never read.", writeOnlyState},
 	{UnusedOption, "An optional parameter that no call passes.", unusedOption},
 	{UndeclaredDependency, "A package is imported that no package.json declares.", undeclaredDependency},
+	{UnusedDependency, "A package.json names a package of the repository that nothing in its folder uses.", unusedDependency},
 	{StaleDoc, "A document points to files, scripts or pages that are gone.", staleDoc},
 	{DocSize, "A document is longer than its reader takes in.", docSize},
 	{OrphanDoc, "Nothing in the repository points to a document.", orphanDoc},
