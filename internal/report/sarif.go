@@ -106,7 +106,7 @@ type sarifProperties struct {
 }
 
 // FormatSarif writes judged findings as a SARIF log; version is the shallowlint version.
-func FormatSarif(comparison ratchet.Comparison, baselined bool, version string) string {
+func FormatSarif(compared ratchet.Result, version string) string {
 	driverRules := make([]sarifRule, 0, len(rules.RULES))
 	for _, id := range rules.RULES {
 		driverRules = append(driverRules, sarifRule{
@@ -115,8 +115,8 @@ func FormatSarif(comparison ratchet.Comparison, baselined bool, version string) 
 			HelpURI:          docs + "/" + string(id) + ".md",
 		})
 	}
-	results := make([]sarifResult, 0, len(comparison.Findings))
-	for _, finding := range comparison.Findings {
+	results := make([]sarifResult, 0, len(compared.Comparison.Findings))
+	for _, finding := range compared.Comparison.Findings {
 		text := []string{finding.Message}
 		for _, note := range finding.Notes {
 			text = append(text, note.Kind+": "+note.Text)
@@ -133,7 +133,7 @@ func FormatSarif(comparison ratchet.Comparison, baselined bool, version string) 
 			PartialFingerprints: sarifFingerprints{finding.Key},
 			Properties:          sarifProperties{finding.Metric},
 		}
-		if baselined {
+		if compared.Baselined {
 			result.BaselineState = baselineState[finding.Status]
 		}
 		results = append(results, result)

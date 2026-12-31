@@ -181,9 +181,6 @@ func Compare(findings []rules.Finding, baseline *Baseline) Comparison {
 // Changed is a finding the baseline does not cover: new, or worse than recorded.
 func Changed(finding Judged) bool { return finding.Status == New || finding.Status == Worse }
 
-// Failing is a finding the check fails on: an error the baseline does not cover.
-func Failing(finding Judged) bool { return finding.Severity == "error" && Changed(finding) }
-
 // Shrink is `--shrink`: drop stale keys and lower the metrics that got better. It never adds a key or raises one, so
 // it is safe to run unattended: only a person, with `--update-baseline`, lets a finding in.
 func Shrink(baseline *Baseline, findings []rules.Finding) *Baseline {

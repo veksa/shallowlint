@@ -100,7 +100,7 @@ func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
 	writeFile(t, filepath.Join(folder, "src/report.ts"), worseReport)
 	worse := check(folder, "--base", "HEAD")
 	equal(t, "worse code", worse.code, 1)
-	if !strings.Contains(worse.out, "worse than the baseline: 1 → 2") {
+	if !strings.Contains(worse.out, "worse than HEAD: 1 → 2") {
 		t.Errorf("worse:\n%s", worse.out)
 	}
 
@@ -232,5 +232,28 @@ func TestBaseInAPreCommitHookLeavesTheCommitAlone(t *testing.T) {
 		}
 		equal(t, step.name+": what the commit takes", git(t, folder, "write-tree"), staged)
 		os.Unsetenv("GIT_INDEX_FILE")
+	}
+}
+
+func TestAWarningFailsTheCheckOnceThereIsSomethingToCompareWith(t *testing.T) {
+	folder := copyFixture(t, "rules/unused-option/fires")
+	git(t, folder, "init", "--quiet")
+	git(t, folder, "add", ".")
+	git(t, folder, "commit", "--quiet", "-m", "start")
+	if first := check(folder); first.code != 0 || !strings.Contains(first.out, "shallowlint: 0 errors, ") {
+		t.Fatalf("with no baseline: code %d, %q", first.code, first.out)
+	}
+	equal(t, "record", check(folder, "--update-baseline").code, 0)
+	equal(t, "recorded", check(folder).code, 0)
+
+	main := filepath.Join(folder, "src/main.ts")
+	writeFile(t, main, readFile(t, main)+"import { greet } from './greet';\nconsole.log(greet('a'));\n")
+	writeFile(t, filepath.Join(folder, "src/greet.ts"),
+		"export function greet(name: string, loud = false): string {\n  return loud ? name.toUpperCase() : name;\n}\n")
+	for _, against := range [][]string{nil, {"--base", "HEAD"}} {
+		result := check(append([]string{folder}, against...)...)
+		if result.code != 1 || !strings.Contains(result.out, "warning[unused-option]") || !strings.Contains(result.out, "(1 new)") {
+			t.Errorf("%v: code %d, %q", against, result.code, result.out)
+		}
 	}
 }

@@ -117,8 +117,9 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `--claude` | `init`: write the Claude Code hooks. |
 | `-h`, `--help` / `-v`, `--version` | Show the help or the version. |
 
-**Exit codes:** `0` clean, warnings only, or nothing new or worse than the baseline; `1` new or worse errors (also an
-unexpected internal failure); `2` usage, config or git error, or no project found under the path.
+**Exit codes:** `0` clean, or nothing new or worse than the baseline or `--base` revision; `1` a new or worse finding,
+warnings included (also an unexpected internal failure); `2` usage, config or git error, or no project found under the
+path. With nothing to compare with, only errors give `1`.
 
 ### Output
 
@@ -177,7 +178,8 @@ Each finding has a key without line numbers (`field-leak:src/queue/ring.ts#RunQu
 modules, exports): moving code around keeps the key, and adding one more place that reaches into the field makes it
 worse. With a baseline the text output lists only the new and worse findings (`--all` lists every one) and the keys
 that no longer fire. `--base` checks the revision out into a temporary git worktree under `.git/shallowlint/`, links
-the current `node_modules` into it and caches its findings by commit.
+the installed packages into it and remembers its findings, so the next check against the same code is quick. New and
+worse warnings fail the check as errors do; the ones recorded never do.
 
 ### In CI
 

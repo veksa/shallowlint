@@ -275,7 +275,7 @@ func stopSession(root string, input hookInput, gate string, check func(start str
 	var blocking []ratchet.Judged
 	if result != nil {
 		for _, finding := range result.Comparison.Findings {
-			if ratchet.Failing(finding) {
+			if result.Fails(finding) {
 				blocking = append(blocking, finding)
 			}
 		}
@@ -315,7 +315,7 @@ func stopSession(root string, input hookInput, gate string, check func(start str
 			"Only a person moves the gate: restore them and fix the findings instead, or ask the user to make that change."}
 	}
 	reason := "shallowlint found structural findings that are new or worse since this session started:\n\n" +
-		report.FormatComparison(result.Comparison, true, false) + "\n" + agentsBlock
+		report.FormatText(*result, false) + "\n" + agentsBlock
 	if unitLength(reason) > maxReason {
 		reason = sliceUnits(reason, maxReason) + "\n…"
 	}

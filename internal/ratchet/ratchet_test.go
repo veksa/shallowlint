@@ -49,8 +49,24 @@ func TestCompareTellsNewWorseKnownBetterAndStaleApart(t *testing.T) {
 	if !reflect.DeepEqual(comparison.Stale, []Stale{{"gone", 1}}) {
 		t.Errorf("stale %v", comparison.Stale)
 	}
-	if Failing(comparison.Findings[0]) || !Failing(comparison.Findings[1]) || Failing(comparison.Findings[2]) || !Failing(comparison.Findings[3]) {
-		t.Error("failing")
+}
+
+func TestAWarningFailsOnlyAgainstWhatItIsComparedWith(t *testing.T) {
+	warn := func(finding rules.Finding) rules.Finding { finding.Severity = "warning"; return finding }
+	findings := []rules.Finding{finding("known", 2), finding("worse", 3), warn(finding("known warning", 1)), warn(finding("fresh warning", 1))}
+	fails := func(baseline *Baseline) []bool {
+		result := Result{Comparison: Compare(findings, baseline), Baselined: baseline != nil}
+		var fails []bool
+		for _, finding := range result.Comparison.Findings {
+			fails = append(fails, result.Fails(finding))
+		}
+		return fails
+	}
+	if got := fails(baselineOf("known", 2, "worse", 2, "known warning", 1)); !reflect.DeepEqual(got, []bool{false, true, false, true}) {
+		t.Errorf("with a baseline: %v", got)
+	}
+	if got := fails(nil); !reflect.DeepEqual(got, []bool{true, true, false, false}) {
+		t.Errorf("with nothing to compare with: %v", got)
 	}
 }
 

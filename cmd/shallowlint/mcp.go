@@ -103,14 +103,8 @@ func mcpCheck(cwd string, args *jsjson.Object) (result *jsjson.Object) {
 		return toolText(errorsText, true)
 	}
 	all, _ := args.Get("all")
-	text := report.FormatComparison(checked.Comparison, checked.Baselined, all == true)
-	blocking := 0
-	for _, finding := range checked.Comparison.Findings {
-		if ratchet.Failing(finding) {
-			blocking++
-		}
-	}
-	if blocking > 0 {
+	text := report.FormatText(*checked, all == true)
+	if checked.Failed {
 		text += "\nFix these at the root; `shallowlint_explain` tells how.\n"
 	}
 	return toolText(text, false)

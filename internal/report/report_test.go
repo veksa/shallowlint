@@ -38,22 +38,31 @@ func findings() []rules.Finding {
 	return []rules.Finding{f("known", 2, "error", "src/a.ts"), f("worse", 3, "warning", "src/b,c.ts"), f("fresh", 1, "error", "src/d.ts")}
 }
 
-func baselined() ratchet.Comparison {
+func baselined() ratchet.Result {
 	baseline := ratchet.NewBaseline()
 	baseline.Set("known", 2)
 	baseline.Set("worse", 2)
 	baseline.Set("gone", 1)
-	return ratchet.Compare(findings(), baseline)
+	against := ".shallowlint-baseline.json"
+	return ratchet.Result{Comparison: ratchet.Compare(findings(), baseline), Baselined: true, Against: &against}
+}
+
+func atRevision() ratchet.Result {
+	result := baselined()
+	against := "rev:origin/main"
+	result.Against = &against
+	return result
 }
 
 func TestFormatsMatchTheGoldenOutput(t *testing.T) {
 	want := golden(t)
 	got := map[string]string{
-		"comparison": FormatComparison(baselined(), true, false),
-		"all":        FormatComparison(baselined(), true, true),
-		"plain":      FormatComparison(ratchet.Compare(findings(), nil), false, false),
-		"github":     FormatGithub(baselined(), true),
-		"sarif":      FormatSarif(baselined(), true, "1.2.3"),
+		"comparison": FormatText(baselined(), false),
+		"all":        FormatText(baselined(), true),
+		"plain":      FormatText(ratchet.Result{Comparison: ratchet.Compare(findings(), nil)}, false),
+		"revision":   FormatText(atRevision(), false),
+		"github":     FormatGithub(baselined()),
+		"sarif":      FormatSarif(baselined(), "1.2.3"),
 	}
 	for name, text := range got {
 		if text != want[name] {
@@ -63,8 +72,7 @@ func TestFormatsMatchTheGoldenOutput(t *testing.T) {
 }
 
 func TestFormatJSON(t *testing.T) {
-	against := ".shallowlint-baseline.json"
-	text := FormatJSON(ratchet.Result{Comparison: baselined(), Baselined: true, Against: &against}, "1.2.3")
+	text := FormatJSON(baselined(), "1.2.3")
 	if !strings.HasPrefix(text, "{\n  \"version\": \"1.2.3\",\n  \"baseline\": \".shallowlint-baseline.json\",\n  \"findings\": [\n    {\n      \"rule\": \"field-leak\",") ||
 		!strings.Contains(text, "\"metric\": 2,\n      \"status\": \"known\",\n      \"was\": 2\n    }") ||
 		!strings.HasSuffix(text, "\"stale\": [\n    {\n      \"key\": \"gone\",\n      \"metric\": 1\n    }\n  ]\n}\n") {

@@ -21,10 +21,10 @@ func escapeProperty(text string) string {
 }
 
 // FormatGithub writes judged findings as workflow commands, then the summary line.
-func FormatGithub(comparison ratchet.Comparison, baselined bool) string {
+func FormatGithub(result ratchet.Result) string {
 	var lines []string
-	for _, finding := range comparison.Findings {
-		if baselined && !ratchet.Changed(finding) {
+	for _, finding := range result.Comparison.Findings {
+		if result.Baselined && !ratchet.Changed(finding) {
 			continue
 		}
 		command := "warning"
@@ -44,6 +44,6 @@ func FormatGithub(comparison ratchet.Comparison, baselined bool) string {
 		body = append(body, "key: "+finding.Key)
 		lines = append(lines, fmt.Sprintf("::%s %s::%s", command, properties, escapeData(strings.Join(body, "\n"))))
 	}
-	lines = append(lines, SummaryLine(comparison, baselined))
+	lines = append(lines, SummaryLine(result))
 	return strings.Join(lines, "\n") + "\n"
 }

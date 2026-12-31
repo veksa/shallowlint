@@ -51,7 +51,7 @@ func fixtureConfig(t *testing.T, dir string) config.Config {
 // snapshots reads testdata/rules.snap: the text each rule's findings must print.
 // formatted is the text report of findings without a baseline, as the snapshots hold it.
 func formatted(findings []rules.Finding) string {
-	return report.FormatComparison(ratchet.Compare(findings, nil), false, false)
+	return report.FormatText(ratchet.Result{Comparison: ratchet.Compare(findings, nil)}, false)
 }
 
 func snapshots(t *testing.T) map[string]string {

@@ -43,10 +43,10 @@ Usage:
   shallowlint hook session-start|stop      the gate itself, run by Claude Code hooks (JSON on stdin)
   shallowlint mcp                          serve the check and explain tools over MCP (stdio)
 
-A check fails on an error that is not in the baseline (` + ratchet.BaselineFile + ` at the repository root, used when it
-exists) or is worse than recorded there.
+A check fails on a finding that is not in the baseline (` + ratchet.BaselineFile + ` at the repository root, used when it
+exists) or is worse than recorded there. With no baseline it fails on errors only.
 
-Exit codes: 0 clean, warnings only or nothing new; 1 new or worse errors; 2 usage, config or git error.
+Exit codes: 0 clean, nothing new, or no baseline and only warnings; 1 new or worse findings; 2 usage, config or git error.
 
 Options:
   --format <f>        text (default), json, sarif or github (workflow annotations)
@@ -263,11 +263,11 @@ func mainCommand(argv []string, io Io) int {
 	case "json":
 		io.Out(report.FormatJSON(*result, version))
 	case "sarif":
-		io.Out(report.FormatSarif(result.Comparison, result.Baselined, version))
+		io.Out(report.FormatSarif(*result, version))
 	case "github":
-		io.Out(report.FormatGithub(result.Comparison, result.Baselined))
+		io.Out(report.FormatGithub(*result))
 	default:
-		io.Out(report.FormatComparison(result.Comparison, result.Baselined, parsed.flags["all"]))
+		io.Out(report.FormatText(*result, parsed.flags["all"]))
 	}
 	if result.Failed {
 		return 1

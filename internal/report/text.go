@@ -14,6 +14,21 @@ import (
 
 const maxStale = 10
 
+const baseline = "the baseline"
+
+// reference names what the findings were compared with: the baseline or the revision; "" for nothing.
+func reference(result ratchet.Result) string {
+	if !result.Baselined {
+		return ""
+	}
+	if result.Against != nil {
+		if rev, ok := strings.CutPrefix(*result.Against, "rev:"); ok {
+			return rev
+		}
+	}
+	return baseline
+}
+
 func plural(count int, word string) string {
 	if count == 1 {
 		return fmt.Sprintf("%d %s", count, word)
@@ -21,7 +36,8 @@ func plural(count int, word string) string {
 	return fmt.Sprintf("%d %ss", count, word)
 }
 
-func block(finding ratchet.Judged, baselined bool) string {
+// FormatFinding writes one finding; against names what it was compared with, "" for nothing.
+func FormatFinding(finding ratchet.Judged, against string) string {
 	lines := []string{
 		fmt.Sprintf("%s[%s]: %s", finding.Severity, finding.Rule, finding.Message),
 		fmt.Sprintf("  --> %s:%d:%d", finding.File, finding.Line, finding.Column),
@@ -29,84 +45,96 @@ func block(finding ratchet.Judged, baselined bool) string {
 	for _, note := range finding.Notes {
 		lines = append(lines, fmt.Sprintf("   = %s: %s", note.Kind, note.Text))
 	}
-	if baselined {
+	if against != "" {
 		was := ""
 		if finding.Was != nil {
 			was = jsjson.FormatNumber(*finding.Was)
 		}
 		switch finding.Status {
 		case ratchet.New:
-			lines = append(lines, "   = note: new: not in the baseline")
+			lines = append(lines, "   = note: new: not in "+against)
 		case ratchet.Worse:
-			lines = append(lines, fmt.Sprintf("   = note: worse than the baseline: %s → %d", was, finding.Metric))
+			lines = append(lines, fmt.Sprintf("   = note: worse than %s: %s → %d", against, was, finding.Metric))
 		case ratchet.Better:
-			lines = append(lines, fmt.Sprintf("   = note: better than the baseline: %s → %d", was, finding.Metric))
+			lines = append(lines, fmt.Sprintf("   = note: better than %s: %s → %d", against, was, finding.Metric))
 		}
 	}
 	lines = append(lines, "   = key: "+finding.Key)
 	return strings.Join(lines, "\n")
 }
 
-// SummaryLine is the last line, for badges: `shallowlint: 3 errors (1 new), 0 warnings`.
-func SummaryLine(comparison ratchet.Comparison, baselined bool) string {
-	findings := comparison.Findings
+// SummaryLine is the last line, for badges: `shallowlint: 3 errors (1 new), 2 warnings (0 new, 1 worse)`.
+func SummaryLine(result ratchet.Result) string {
+	findings := result.Comparison.Findings
 	if len(findings) == 0 {
 		return "shallowlint: clean"
 	}
-	errors, fresh, worse := 0, 0, 0
-	for _, finding := range findings {
-		if finding.Severity != "error" {
-			continue
+	count := func(severity string) string {
+		total, fresh, worse := 0, 0, 0
+		for _, finding := range findings {
+			if finding.Severity != severity {
+				continue
+			}
+			total++
+			switch finding.Status {
+			case ratchet.New:
+				fresh++
+			case ratchet.Worse:
+				worse++
+			}
 		}
-		errors++
-		switch finding.Status {
-		case ratchet.New:
-			fresh++
-		case ratchet.Worse:
-			worse++
+		text := plural(total, severity)
+		switch {
+		case !result.Baselined || total == 0:
+			return text
+		case worse > 0:
+			return fmt.Sprintf("%s (%d new, %d worse)", text, fresh, worse)
 		}
+		return fmt.Sprintf("%s (%d new)", text, fresh)
 	}
-	warnings := len(findings) - errors
-	if !baselined {
-		return fmt.Sprintf("shallowlint: %s, %s", plural(errors, "error"), plural(warnings, "warning"))
-	}
-	worseText := ""
-	if worse > 0 {
-		worseText = fmt.Sprintf(", %d worse", worse)
-	}
-	return fmt.Sprintf("shallowlint: %s (%d new%s), %s", plural(errors, "error"), fresh, worseText, plural(warnings, "warning"))
+	return fmt.Sprintf("shallowlint: %s, %s", count("error"), count("warning"))
 }
 
-// FormatComparison writes judged findings as text; all lists the findings the baseline covers too.
-func FormatComparison(comparison ratchet.Comparison, baselined, all bool) string {
+// FormatText writes judged findings as text; all lists the ones that are no worse than what they were compared with too.
+func FormatText(result ratchet.Result, all bool) string {
 	var blocks []string
 	shown := 0
-	for _, finding := range comparison.Findings {
-		if !baselined || all || ratchet.Changed(finding) {
-			blocks = append(blocks, block(finding, baselined))
+	against := reference(result)
+	for _, finding := range result.Comparison.Findings {
+		if !result.Baselined || all || ratchet.Changed(finding) {
+			blocks = append(blocks, FormatFinding(finding, against))
 			shown++
 		}
 	}
-	if baselined {
-		if hidden := len(comparison.Findings) - shown; hidden > 0 {
-			blocks = append(blocks, plural(hidden, "finding")+" no worse than the baseline (--all lists them)")
+	if result.Baselined {
+		if hidden := len(result.Comparison.Findings) - shown; hidden > 0 {
+			blocks = append(blocks, plural(hidden, "finding")+" no worse than "+against+" (--all lists them)")
 		}
-		if count := len(comparison.Stale); count > 0 {
-			verb := "fire"
-			if count == 1 {
-				verb = "fires"
-			}
-			lines := []string{fmt.Sprintf("%s no longer %s:", plural(count, "baseline key"), verb)}
-			for _, stale := range comparison.Stale[:min(count, maxStale)] {
-				lines = append(lines, "  "+stale.Key)
-			}
-			if count > maxStale {
-				lines = append(lines, fmt.Sprintf("  … and %d more", count-maxStale))
-			}
-			lines = append(lines, "   = help: run with --shrink to drop them from the baseline")
-			blocks = append(blocks, strings.Join(lines, "\n"))
+		if count := len(result.Comparison.Stale); count > 0 {
+			blocks = append(blocks, gone(result))
 		}
 	}
-	blocks = append(blocks, SummaryLine(comparison, baselined))
+	blocks = append(blocks, SummaryLine(result))
 	return strings.Join(blocks, "\n\n") + "\n"
+}
+
+// gone lists the findings that no longer fire. Only a baseline file has to be told: a revision stays what it is.
+func gone(result ratchet.Result) string {
+	stale := result.Comparison.Stale
+	what, help := plural(len(stale), "finding")+" of "+reference(result), ""
+	if reference(result) == baseline {
+		what, help = plural(len(stale), "baseline key"), "\n   = help: run with --shrink to drop them from the baseline"
+	}
+	verb := "fire"
+	if len(stale) == 1 {
+		verb = "fires"
+	}
+	lines := []string{what + " no longer " + verb + ":"}
+	for _, key := range stale[:min(len(stale), maxStale)] {
+		lines = append(lines, "  "+key.Key)
+	}
+	if len(stale) > maxStale {
+		lines = append(lines, fmt.Sprintf("  … and %d more", len(stale)-maxStale))
+	}
+	return strings.Join(lines, "\n") + help
 }

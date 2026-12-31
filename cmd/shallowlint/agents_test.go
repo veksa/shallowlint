@@ -67,7 +67,7 @@ func TestAgentGateBlocksOnceAndStaysOutOfTheWayOtherwise(t *testing.T) {
 	output := decode(t, blocked.out)
 	equal(t, "decision", field(output, "decision"), "block")
 	reason, _ := field(output, "reason").(string)
-	if !strings.Contains(reason, "worse than the baseline: 1 → 2") || !strings.Contains(reason, "Run `npx shallowlint`") {
+	if !strings.Contains(reason, ": 1 → 2") || !strings.Contains(reason, "Run `npx shallowlint`") {
 		t.Errorf("reason %q", reason)
 	}
 

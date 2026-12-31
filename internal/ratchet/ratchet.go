@@ -37,8 +37,14 @@ type Result struct {
 	Against *string
 	// Notice is what happened to the file, for the person running it; "" for nothing.
 	Notice string
-	// Failed: an error is new or worse.
+	// Failed: there is a finding the check fails on.
 	Failed bool
+}
+
+// Fails tells whether the check fails on a finding: an error or a warning that is new or worse than what the findings
+// were compared with, and only an error when there was nothing to compare with.
+func (r Result) Fails(finding Judged) bool {
+	return Changed(finding) && (r.Baselined || finding.Severity == "error")
 }
 
 // Run is the ratchet in one call.
@@ -76,11 +82,7 @@ func Run(findings []rules.Finding, options Options) (Result, error) {
 		rel := relative(options.WorkspaceRoot, file)
 		against = &rel
 	}
-	return Result{
-		Comparison: comparison,
-		Baselined:  baseline != nil,
-		Against:    against,
-		Notice:     notice,
-		Failed:     slices.ContainsFunc(comparison.Findings, Failing),
-	}, nil
+	result := Result{Comparison: comparison, Baselined: baseline != nil, Against: against, Notice: notice}
+	result.Failed = slices.ContainsFunc(comparison.Findings, result.Fails)
+	return result, nil
 }
