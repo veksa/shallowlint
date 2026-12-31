@@ -653,9 +653,9 @@ func Discover(root string, options Options) (*Workspace, error) {
 		}
 		return false
 	}
-	run := scriptRun(packages)
+	loose := &looseFiles{root: repository.Root, run: scriptRun(packages), known: known, packages: packages, projects: projects}
 	orphan := func(file string) bool {
-		if _, ok := owners[file]; ok || leftOut(file) || excluded(file) || hiddenAway(file, run) {
+		if _, ok := owners[file]; ok || leftOut(file) || excluded(file) || loose.hiddenAway(file) {
 			return false
 		}
 		if _, skipped := generated[file]; skipped || GeneratedByPath(file) != "" || configGenerated(file) {
@@ -663,8 +663,8 @@ func Discover(root string, options Options) (*Workspace, error) {
 		}
 		return !slices.Contains(strings.Split(path.Dir(file), "/"), "node_modules")
 	}
-	homeless := adoptOrphans(projects, repository, orphan, run, generated)
-	if scripts := scriptProjects(repository, homeless, orphan, run, projects, packages, generated, host); len(scripts) > 0 {
+	homeless := adoptOrphans(projects, repository, orphan, loose, generated)
+	if scripts := scriptProjects(repository, homeless, orphan, loose, projects, packages, generated, host); len(scripts) > 0 {
 		projects = append(projects, scripts...)
 		slices.SortStableFunc(projects, func(a, b *Project) int { return textorder.Compare(a.Config, b.Config) })
 	}
@@ -694,34 +694,34 @@ var tsSource = regexp.MustCompile(`\.[cm]?tsx?$`)
 
 // adoptOrphans gives each TypeScript file no config includes or excludes — a script run with tsx, a tool's entry — to
 // the nearest project whose folder holds it, with that project's options: the file is the package's code, read the way
-// its own sources are. orphan leaves out files under node_modules, excluded (a hidden folder's files are, but for
-// scripts: see hiddenAway), generated, declaration and git-ignored files. It returns the files a package.json script
-// runs, TypeScript or JavaScript, that no project's folder holds: scriptProjects reads them.
-func adoptOrphans(projects []*Project, repository RepositoryFiles, orphan func(string) bool, run map[string]string,
+// its own sources are. A hidden folder's file that no project's folder holds goes to the project whose code it uses.
+// orphan leaves out files under node_modules, excluded (a hidden folder's files are, but for the code's own: see
+// hiddenAway), generated, declaration and git-ignored files. It returns the files that need options of their own, for
+// scriptProjects: those a package.json script runs, TypeScript or JavaScript, that no project's folder holds, and the
+// JavaScript of a hidden folder that uses a project which allows none (`.storybook/preview.js`).
+func adoptOrphans(projects []*Project, repository RepositoryFiles, orphan func(string) bool, loose *looseFiles,
 	generated map[string]string) []string {
 	adopted := map[*Project][]string{}
 	var homeless []string
 	for _, file := range repository.Files {
-		_, script := run[file]
-		if !(tsSource.MatchString(file) || script && sourcePattern.MatchString(file)) || declaration.MatchString(file) ||
-			!orphan(file) {
+		_, script := loose.run[file]
+		folder := hiddenFolder(file)
+		if !(tsSource.MatchString(file) || (script || folder != "") && sourcePattern.MatchString(file)) ||
+			declaration.MatchString(file) || !orphan(file) {
 			continue
 		}
-		var best *Project
-		for _, project := range projects {
-			if !isUnder(file, project.Dir) {
-				continue
-			}
-			if best == nil || len(project.Dir) > len(best.Dir) ||
-				(len(project.Dir) == len(best.Dir) && path.Base(project.Config) == "tsconfig.json" &&
-					path.Base(best.Config) != "tsconfig.json") {
-				best = project
-			}
+		best := nearestProject(projects, file)
+		var used *Project
+		if folder != "" && !script && (best == nil || !tsSource.MatchString(file)) {
+			used = loose.uses(file, folder)
+		}
+		if best == nil {
+			best = used
 		}
 		switch {
-		case best != nil && tsSource.MatchString(file):
+		case best != nil && (tsSource.MatchString(file) || used != nil && best.Options().GetAllowJS()):
 			adopted[best] = append(adopted[best], file)
-		case best == nil && script:
+		case best == nil && script, used != nil:
 			homeless = append(homeless, file)
 		}
 	}
@@ -742,6 +742,23 @@ func adoptOrphans(projects []*Project, repository RepositoryFiles, orphan func(s
 		slices.SortFunc(project.Files, textorder.CodeUnits)
 	}
 	return homeless
+}
+
+// nearestProject is the project whose folder holds the file most closely, tsconfig.json over other names; nil when none
+// does.
+func nearestProject(projects []*Project, file string) *Project {
+	var best *Project
+	for _, project := range projects {
+		if !isUnder(file, project.Dir) {
+			continue
+		}
+		if best == nil || len(project.Dir) > len(best.Dir) ||
+			(len(project.Dir) == len(best.Dir) && path.Base(project.Config) == "tsconfig.json" &&
+				path.Base(best.Config) != "tsconfig.json") {
+			best = project
+		}
+	}
+	return best
 }
 
 // includes: the config's include patterns match the file, whatever its exclude says.

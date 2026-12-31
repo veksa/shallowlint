@@ -24,18 +24,15 @@ func scriptOptions() map[string]any {
 	}
 }
 
-// scriptProjects reads the scripts a package.json runs that no project's folder holds (`tsx scripts/gen.ts` in a
-// folder with no tsconfig), with the files they import by a relative path that no project has either. Each package's
-// scripts make one project, named by its package.json and read with scriptOptions; what they import from a project's
-// files stays that project's and only counts as used.
-func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(string) bool, run map[string]string,
+// scriptProjects reads the files that need options of their own: the scripts a package.json runs that no project's
+// folder holds (`tsx scripts/gen.ts` in a folder with no tsconfig) and the rest of what adoptOrphans leaves, with the
+// files they import by a relative path that no project has either. Each package's files make one project, named by its
+// package.json and read with scriptOptions; what they import from a project's files stays that project's and only
+// counts as used.
+func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(string) bool, loose *looseFiles,
 	projects []*Project, packages map[string]*PackageInfo, generated map[string]string, host *configHost) []*Project {
 	if len(homeless) == 0 {
 		return nil
-	}
-	known := make(map[string]bool, len(repository.Files))
-	for _, file := range repository.Files {
-		known[file] = true
 	}
 	taken := map[string]bool{}
 	for _, project := range projects {
@@ -46,7 +43,7 @@ func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(s
 	group := map[string]string{}
 	queue := slices.Clone(homeless)
 	for _, file := range homeless {
-		group[file] = run[file]
+		group[file] = loose.packageOf(file)
 	}
 	for len(queue) > 0 {
 		file := queue[0]
@@ -56,7 +53,7 @@ func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(s
 			continue
 		}
 		for _, imported := range syntax.ReadFacts(file, string(text)).Imports {
-			target := resolveRelative(file, imported.Specifier, known)
+			target := resolveRelative(file, imported.Specifier, loose.known)
 			if _, seen := group[target]; target == "" || seen || taken[target] || declaration.MatchString(target) ||
 				!orphan(target) {
 				continue
@@ -127,6 +124,11 @@ func resolveRelative(from, specifier string, known map[string]bool) string {
 	if strings.HasPrefix(target, "../") || target == ".." {
 		return ""
 	}
+	return sourceAt(target, known)
+}
+
+// sourceAt is the repository file a path names, with its extension or without.
+func sourceAt(target string, known map[string]bool) string {
 	if known[target] && sourcePattern.MatchString(target) {
 		return target
 	}

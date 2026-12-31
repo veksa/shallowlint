@@ -186,32 +186,3 @@ func scriptRun(packages map[string]*PackageInfo) map[string]string {
 	}
 	return run
 }
-
-// toolDirs are hidden folders of tools, never the code's own: version control, package managers, build output.
-var toolDirs = map[string]bool{
-	".git": true, ".hg": true, ".svn": true, ".yarn": true, ".pnpm-store": true, ".npm": true, ".next": true,
-	".nuxt": true, ".expo": true, ".turbo": true, ".cache": true, ".gradle": true, ".build": true, ".venv": true,
-	".idea": true, ".vscode": true, ".swiftpm": true, ".parcel-cache": true, ".svelte-kit": true, ".output": true,
-}
-
-// scriptDirs are the hidden folders that hold scripts run by hand: `.scripts`, `.bin`, `.tools`.
-var scriptDirs = map[string]bool{".scripts": true, ".script": true, ".bin": true, ".tools": true}
-
-// hiddenAway tells a file under a hidden folder that is not read as an orphan. A tsconfig's wildcards skip hidden
-// folders, yet a script there is the package's code when a package.json script runs it, or when it sits in a
-// script folder (`.scripts/`) — unless a tool's folder (`.git`, `.yarn`, `.next`) holds it.
-func hiddenAway(file string, run map[string]string) bool {
-	parts := strings.Split(path.Dir(file), "/")
-	hidden, scripts := false, false
-	for _, part := range parts {
-		if toolDirs[part] {
-			return true
-		}
-		if strings.HasPrefix(part, ".") && part != "." {
-			hidden = true
-			scripts = scripts || scriptDirs[part]
-		}
-	}
-	_, started := run[file]
-	return hidden && !scripts && !started
-}

@@ -369,3 +369,20 @@ func TestAMemberReadThroughAUnionIsOneOfEach(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestAFileInAHiddenFolderUsesTheCode: no tsconfig's wildcard reaches `.storybook/preview.ts` or a release script in a
+// hidden folder above every tsconfig, yet what they import is used; what they leave beside it is still reported.
+func TestAFileInAHiddenFolderUsesTheCode(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/hidden-folder") {
+		keys = append(keys, finding.Key)
+	}
+	want := []string{
+		"dead-export:web/src/frame.ts#wideFrame",
+		"dead-export:web/src/plans.ts#planTitle",
+		"dead-export:web/src/theme.ts#nightTheme",
+	}
+	if !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}
