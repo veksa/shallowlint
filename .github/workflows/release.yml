@@ -3,9 +3,10 @@
 #           launcher lists as optional dependencies; @veksa/shallowlint-kotlin, the Kotlin frontend's jar;
 #           @veksa/shallowlint-swift-darwin-<arch>, the Swift frontend's binaries, and @veksa/shallowlint-swift,
 #           which lists them as optional dependencies; the same for the Rust frontend and the C# one
-#           (@veksa/shallowlint-rust-<platform>-<arch> and @veksa/shallowlint-rust, @veksa/shallowlint-csharp-…).
-#           The ones for macOS are built and tested by the checks, on the only macOS machine a release needs.
+#           (@veksa/shallowlint-rust-<platform>-<arch> and @veksa/shallowlint-rust, @veksa/shallowlint-csharp-…)
 #   GitHub  a release with the six binaries and their SHA256SUMS
+# What the checks have built and tested is not built again: the six binaries, Kotlin's jar and all that is for macOS, so
+# that a release needs one macOS machine. The Rust and C# binaries for Linux and Windows are built here.
 # npm gets the versions staged, not published: a maintainer approves them with 2FA (`npm run approve`), and only then
 # can they be installed. Needs the NPM_TOKEN secret: a granular token with "Read and write (stage only)" on @veksa and on
 # shallowlint.
@@ -30,12 +31,6 @@ jobs:
       id-token: write
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-go@v6
-        with:
-          go-version-file: go.mod
-          cache-dependency-path: |
-            go.sum
-            shim/go.sum
       - uses: actions/setup-node@v7
         with:
           node-version: 22
@@ -43,14 +38,15 @@ jobs:
           registry-url: https://registry.npmjs.org
       - name: The tag matches package.json
         run: test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
-      - uses: actions/setup-java@v5
+      - uses: actions/download-artifact@v5
         with:
-          distribution: temurin
-          java-version: '17'
-      - run: scripts/build-binaries.sh
+          name: shallowlint-binaries
+          path: dist/bin
+      - uses: actions/download-artifact@v5
+        with:
+          name: shallowlint-kotlin
+          path: kotlin/build/libs
       - run: node scripts/npm-packages.mjs
-      - run: ./gradlew --no-daemon shadowJar
-        working-directory: kotlin
       - run: node scripts/npm-packages.mjs kotlin
       # `npm stage` needs npm 11.15 or later; Node 22 comes with npm 10.
       - run: npm install --global npm@11
@@ -65,10 +61,6 @@ jobs:
             npm stage publish "./dist/npm/$platform" --provenance --access public --tag "$DIST_TAG"
           done
           npm stage publish --provenance --access public --tag "$DIST_TAG"
-      - uses: actions/upload-artifact@v5
-        with:
-          name: shallowlint-binaries
-          path: dist/bin/
 
   swift:
     needs: checks
