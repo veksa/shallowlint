@@ -22,7 +22,10 @@ One finding for each type, listing its fields.
     browser's object with an `onopen`;
   - a field whose name is read off a value of type `any`, or written as a string where a property's name may stand
     (`state['theme']`, `pick(state, 'theme')`, a list of keys to keep, `{ dataIndex: 'total' }`);
-  - a field read through another type of the same shape: one whose every field this type has too;
+  - a field read through another type of the same shape: a named type whose every field this type has too, or a type
+    with no name — a parameter's (`(state: {theme: string}) => state.theme`), or one inside another type — that the code
+    hands a value of this type to. Where nothing says whose value it is, as in a hook's selector
+    (`useSelector((state: {theme: string}) => state.theme)`), any type with all those fields may be the one read;
   - a field changed in place (`this.items.push(x)`): the object may be someone else's as well;
   - a field with only a declaration or an initializer, and a field with a decorator.
 

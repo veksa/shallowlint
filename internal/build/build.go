@@ -112,6 +112,8 @@ type Pass struct {
 	Implemented []string
 	// Untyped are the names the file reads off a value of type `any`: a member of that name may be the one read.
 	Untyped []string
+	// Taken is what functions read of values the file hands them, through types with no name.
+	Taken semantic.Taken
 	// Messages are the message factories the file declares.
 	Messages []string
 	// Owned are the references a mutating method is called on (`gauge` in `gauge.set(1)`) whose method the repository
@@ -131,7 +133,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 15
+const stateSchema = 16
 
 // State is what a build hands the next one.
 type State struct {
@@ -575,6 +577,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						Dependencies: semanticProject.Dependencies(file),
 						Implemented:  reached.Implemented,
 						Untyped:      reached.Untyped,
+						Taken:        reached.Taken,
 						Messages:     messages,
 						Owned:        owned,
 					})
@@ -586,6 +589,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 	}
 
 	untypedNames := map[string]bool{}
+	shapes := map[string][]string{}
 	for _, project := range workspace.Projects {
 		ownedList := ownedFiles(project)
 		for _, platform := range project.Platforms {
@@ -614,6 +618,16 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					// Only a name some member has may be the member read; the filter is here, not in the cached pass.
 					if memberNames[name] {
 						untypedNames[file+": "+name] = true
+					}
+				}
+				if !discover.IsTestFile(file) {
+					for _, key := range pass.Taken.Fields {
+						if item := items[key]; item != nil {
+							item.Implements = true
+						}
+					}
+					for _, names := range pass.Taken.Shapes {
+						shapes[strings.Join(names, " ")] = names
 					}
 				}
 
@@ -865,6 +879,10 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 			}
 		}
 	}
+	var shapeList [][]string
+	for _, names := range slices.SortedFunc(maps.Keys(shapes), textorder.CodeUnits) {
+		shapeList = append(shapeList, shapes[names])
+	}
 	if diagnostics == nil {
 		diagnostics = []string{}
 	}
@@ -874,7 +892,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 			Version: version, Backend: semantic.Name, Root: root, Projects: projects, Modules: moduleList,
 			Items: itemList, References: referenceList, Imports: importList, Generated: generatedPairs,
 			UnresolvedImports: unresolvedList, UnresolvedNames: untypedList,
-			QuotedNames: slices.SortedFunc(maps.Keys(quoted), textorder.CodeUnits), Diagnostics: diagnostics,
+			QuotedNames: slices.SortedFunc(maps.Keys(quoted), textorder.CodeUnits), Shapes: shapeList, Diagnostics: diagnostics,
 		},
 		State:    &State{Version: version, Schema: stateSchema, Key: stateKey, Files: records, Outside: outside, Listing: workspace.Listing},
 		Resolved: resolved,

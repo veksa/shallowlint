@@ -31,10 +31,26 @@ func writeOnlyState(c *context) []Finding {
 			tested[reference.Target] = true
 		}
 	}
-	var shapes []*model.Item
+	// shapes are the object types code reads, by each member read: the named ones, and those with no name that nothing
+	// says whose value is taken for.
+	shapes := map[string][]shape{}
 	for _, item := range f.all {
-		if (item.Kind == "interface" || item.Kind == "type") && f.languageOf(item.Module) == "" {
-			shapes = append(shapes, item)
+		if (item.Kind != "interface" && item.Kind != "type") || f.languageOf(item.Module) != "" {
+			continue
+		}
+		named := shape{key: item.Key}
+		for _, member := range f.children[item.Key] {
+			named.members = append(named.members, member.Name)
+		}
+		for _, member := range f.children[item.Key] {
+			if into := f.into[member.Key]; len(into) > 0 && !onlyWritten(into) {
+				shapes[member.Name] = append(shapes[member.Name], named)
+			}
+		}
+	}
+	for _, members := range c.model.Shapes {
+		for _, name := range members {
+			shapes[name] = append(shapes[name], shape{members: members})
 		}
 	}
 	fields := map[string][]*model.Item{}
@@ -47,7 +63,7 @@ func writeOnlyState(c *context) []Finding {
 		}
 		owner := f.items[*field.Parent]
 		if owner == nil || !onlyWritten(f.into[key]) || !c.keepsState(owner, field, f.into[key]) ||
-			!hidden(field) && readThroughAnother(f, owner, field, shapes) {
+			!hidden(field) && readThroughAnother(f, owner, shapes[field.Name]) {
 			continue
 		}
 		if fields[owner.Key] == nil {
@@ -96,30 +112,22 @@ func (c *context) keepsState(owner, field *model.Item, writes []*model.Reference
 	return false
 }
 
-// readThroughAnother: a type whose every field the owner has too has this field, and code reads it there. TypeScript
+// shape is an object type by the names of its members, and its item's key when it is one.
+type shape struct {
+	key     string
+	members []string
+}
+
+// readThroughAnother: one of the types off which code reads the field's name has no field the owner lacks. TypeScript
 // checks types by shape, so an owner's value may be passed as that type.
-func readThroughAnother(f *facts, owner, field *model.Item, shapes []*model.Item) bool {
+func readThroughAnother(f *facts, owner *model.Item, types []shape) bool {
 	names := map[string]bool{}
 	for _, member := range f.children[owner.Key] {
 		names[member.Name] = true
 	}
-	for _, shape := range shapes {
-		if shape.Key == owner.Key {
-			continue
-		}
-		read, fits := false, true
-		for _, member := range f.children[shape.Key] {
-			if !names[member.Name] {
-				fits = false
-				break
-			}
-			read = read || member.Name == field.Name && len(f.into[member.Key]) > 0 && !onlyWritten(f.into[member.Key])
-		}
-		if fits && read {
-			return true
-		}
-	}
-	return false
+	return slices.ContainsFunc(types, func(other shape) bool {
+		return other.key != owner.Key && !slices.ContainsFunc(other.members, func(name string) bool { return !names[name] })
+	})
 }
 
 func writeOnlyFinding(f *facts, owner *model.Item, fields []*model.Item, tested map[string]bool) Finding {

@@ -84,11 +84,12 @@ type Item struct {
 	// without type arguments: TypeScript `extends` and `implements`, Kotlin and Swift supertype lists, Python bases,
 	// Go embedded types, the traits a Rust type implements and a trait's supertraits.
 	Supertypes []string `json:"supertypes,omitempty"`
-	// Implements is a member called through another type: it overrides or implements a member of a supertype, or,
+	// Implements is a member used through another type: it overrides or implements a member of a supertype, or,
 	// in TypeScript, which checks types by shape, a type its class's instances or constructor are handed to has a
-	// member of its name. Kotlin and Swift read `override`, Rust a trait impl's functions, Go a method an interface
-	// of the program or its dependencies has, TypeScript the checker's supertypes and the expected types of the
-	// places a class's values go; Python reads none.
+	// member of its name, or one with no name that a function takes its type's values for (`isOpen(state)`, where
+	// isOpen takes `{open: boolean}`). Kotlin and Swift read `override`, Rust a trait impl's functions, Go a method an
+	// interface of the program or its dependencies has, TypeScript the checker's supertypes and the expected types of
+	// the places values go; Python reads none.
 	Implements bool `json:"implements,omitempty"`
 	// Message is a message factory: a value built by a call that can be called and has a `type` or a `match` —
 	// an action creator of typescript-fsa, Redux Toolkit or NgRx. TypeScript only.
@@ -196,7 +197,12 @@ type Model struct {
 	// QuotedNames are the members' names TypeScript code writes as strings where a property's name may stand
 	// (`state['total']`, `pick(state, 'total')`, a list of keys): a member of that name may be the one read.
 	QuotedNames []string `json:"quotedNames,omitempty"`
-	Diagnostics []string `json:"diagnostics"`
+	// Shapes are the object types with no name — written in place as a parameter's type, inside another type, or declared
+	// in a function — that TypeScript code takes a value for where nothing says whose it is
+	// (`useSelector((state: {open: boolean}) => state.open)`), by their members: a value of any type with the same
+	// members may be the one read.
+	Shapes      [][]string `json:"shapes,omitempty"`
+	Diagnostics []string   `json:"diagnostics"`
 	// Entries is what reaches the code from outside it, read from file names and manifests; nil when not read.
 	Entries *Entries `json:"entries,omitempty"`
 	Scanned

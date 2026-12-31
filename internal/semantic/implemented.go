@@ -24,6 +24,8 @@ type Reached struct {
 	// Modules are the places where the file hands a module object to code that takes it for another type, or reads its
 	// exports by a key.
 	Modules []ModuleUse
+	// Taken is what functions read of values the file hands them, through types with no name.
+	Taken Taken
 }
 
 // Reached reads what the file's code reaches through a type.
@@ -72,6 +74,7 @@ func (p *Project) Reached(file string) (reached Reached) {
 		if ast.IsCallExpression(node) {
 			at(node, func(found reach) { p.calledBack(node, found) })
 		}
+		p.takenAt(node, &reached.Taken)
 		if object := wholeObject(node); object != nil {
 			at(object, func(found reach) { p.readWhole(node, object, found) })
 		}

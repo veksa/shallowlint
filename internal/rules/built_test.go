@@ -405,3 +405,21 @@ func TestPlatformVariantsShareTheTestsThatUseThem(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestAFieldReadThroughATypeWithNoNameIsRead: a function that takes a value for a type written in place reads the fields
+// of the value's own type; a type of the same members that no such value goes to says nothing of them.
+func TestAFieldReadThroughATypeWithNoNameIsRead(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "write-only-state/in-place") {
+		if finding.Rule == rules.WriteOnlyState {
+			got = append(got, finding.Message)
+		}
+	}
+	want := []string{
+		"Row.unreadNote is written, but nothing reads it",
+		"4 fields of State are written, but nothing reads them: unreadPayload, unreadProps, unreadOther, unreadTotal",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

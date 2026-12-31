@@ -249,6 +249,7 @@ func (w *Workspace) OpenProject(project *discover.Project, platform discover.Pla
 	return &Project{
 		workspace: w, program: program, checker: c, done: done, options: options, host: h,
 		holders: map[*checker.Type]bool{}, together: map[*ast.Node]*checker.Type{},
+		takers: map[*checker.Type][]taker{}, unnamed: map[*checker.Type]bool{},
 	}
 }
 
@@ -269,6 +270,9 @@ type Project struct {
 	// expressions where several values meet (typeOfAll).
 	holders  map[*checker.Type]bool
 	together map[*ast.Node]*checker.Type
+	// takers are the functions already asked for takersOf, unnamed the types already asked whether they are inPlace.
+	takers  map[*checker.Type][]taker
+	unnamed map[*checker.Type]bool
 }
 
 // Close lets go of the program.
@@ -277,7 +281,7 @@ func (p *Project) Close() {
 		p.done()
 	}
 	p.program, p.checker, p.done, p.resolver, p.lastTable = nil, nil, nil, nil, nil
-	p.holders, p.together = nil, nil
+	p.holders, p.together, p.takers, p.unnamed = nil, nil, nil, nil
 }
 
 func (p *Project) sourceFile(file string) *ast.SourceFile {
