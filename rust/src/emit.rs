@@ -8,7 +8,7 @@ use syn::{Attribute, Item};
 
 use crate::body::{Access, Out};
 use crate::json::{self, Record};
-use crate::tree::{self, decorators, First, Kind, ModId, Ns, Src, Vis, World};
+use crate::tree::{self, decorators, Def, DefId, First, Kind, ModId, Ns, Src, Vis, World};
 
 pub const FRONTEND: &str = concat!("shallowlint-rust ", env!("CARGO_PKG_VERSION"));
 pub const BACKEND: &str = "syn 2.0.117";
@@ -102,47 +102,79 @@ pub fn model(w: &World, out: &Out) -> String {
     json::string(&mut s, FRONTEND);
     s.push_str(",\"backend\":");
     json::string(&mut s, BACKEND);
-
-    // Files that are modules: a crate's walk read them as a module, not through include!.
-    let mut module_files: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
-    let mut package_files: BTreeMap<usize, BTreeSet<String>> = BTreeMap::new();
-    let mut module_package: HashMap<String, usize> = HashMap::new();
-    for (_, m) in w.modules() {
-        let file = m.file;
-        if w.file_owner[file] != Some(m.krate) {
-            continue;
-        }
-        let Some(package) = w.file_package.get(&file).copied() else { continue };
-        let rel = &w.file(file).rel;
-        let id = model_id(rel);
-        module_files.entry(id.clone()).or_default().insert(rel.clone());
-        // A package counts its own code, not its tests.
-        let own = package_files.entry(package).or_default();
-        if !crate::cargo::is_excluded(&w.packages[package].dir, rel) {
-            own.insert(rel.clone());
-        }
-        module_package.entry(id).or_insert(package);
+    let files = Files::of(w);
+    let mut edges = Edges::new();
+    let references = references(w, out, &mut edges);
+    package_uses(w, &mut edges);
+    let lists = [
+        ("projects", projects(w, &files)),
+        ("modules", modules(w, &files)),
+        ("items", items(w)),
+        ("references", references),
+        ("imports", imports(edges)),
+        ("diagnostics", diagnostics(w)),
+    ];
+    for (i, (name, lines)) in lists.into_iter().enumerate() {
+        s.push_str(if i == 0 { ",\"" } else { "],\"" });
+        s.push_str(name);
+        s.push_str("\":[\n");
+        push_lines(&mut s, lines.into_iter());
     }
+    s.push_str("]}\n");
+    s
+}
 
-    // Projects.
-    s.push_str(",\"projects\":[\n");
+/// The files that are modules: a crate's walk read them as a module, not through include!.
+struct Files {
+    /// By the module's id.
+    of_module: BTreeMap<String, BTreeSet<String>>,
+    /// By the package: its own code, not its tests.
+    of_package: BTreeMap<usize, BTreeSet<String>>,
+    /// The package of each module.
+    package: HashMap<String, usize>,
+}
+
+impl Files {
+    fn of(w: &World) -> Files {
+        let mut files = Files { of_module: BTreeMap::new(), of_package: BTreeMap::new(), package: HashMap::new() };
+        for (_, m) in w.modules() {
+            let file = m.file;
+            if w.file_owner[file] != Some(m.krate) {
+                continue;
+            }
+            let Some(package) = w.file_package.get(&file).copied() else { continue };
+            let rel = &w.file(file).rel;
+            let id = model_id(rel);
+            files.of_module.entry(id.clone()).or_default().insert(rel.clone());
+            let own = files.of_package.entry(package).or_default();
+            if !crate::cargo::is_excluded(&w.packages[package].dir, rel) {
+                own.insert(rel.clone());
+            }
+            files.package.entry(id).or_insert(package);
+        }
+        files
+    }
+}
+
+fn projects(w: &World, files: &Files) -> Vec<String> {
     let mut projects: Vec<(String, String)> = vec![];
-    for (package, files) in &package_files {
+    for (package, files) in &files.of_package {
         let p = &w.packages[*package];
         let mut r = String::new();
         Record::new(&mut r).str("config", &p.manifest).str("dir", &p.dir).num("files", files.len()).end();
         projects.push((p.manifest.clone(), r));
     }
     projects.sort();
-    push_lines(&mut s, projects.into_iter().map(|(_, r)| r));
+    projects.into_iter().map(|(_, r)| r).collect()
+}
 
-    // Modules: every file module, and the folders above it up to its package's folder.
-    s.push_str("],\"modules\":[\n");
+/// Every file module, and the folders above it up to its package's folder.
+fn modules(w: &World, files: &Files) -> Vec<String> {
     let mut modules: BTreeMap<String, (Option<String>, Vec<String>, String)> = BTreeMap::new();
-    for (id, files) in &module_files {
-        let package = &w.packages[module_package[id]];
+    for (id, own) in &files.of_module {
+        let package = &w.packages[files.package[id]];
         let mut current = id.clone();
-        let mut files: Vec<String> = files.iter().cloned().collect();
+        let mut own: Vec<String> = own.iter().cloned().collect();
         loop {
             let parent = if current == package.dir || (package.dir.is_empty() && !current.contains('/')) {
                 None
@@ -151,7 +183,7 @@ pub fn model(w: &World, out: &Out) -> String {
             };
             let entry =
                 modules.entry(current.clone()).or_insert_with(|| (parent.clone(), vec![], package.manifest.clone()));
-            for f in files.drain(..) {
+            for f in own.drain(..) {
                 if !entry.1.contains(&f) {
                     entry.1.push(f);
                 }
@@ -174,97 +206,112 @@ pub fn model(w: &World, out: &Out) -> String {
             .end();
         lines.push(r);
     }
-    push_lines(&mut s, lines.into_iter());
+    lines
+}
 
-    // Items.
-    s.push_str("],\"items\":[\n");
+fn items(w: &World) -> Vec<String> {
     let mut items: Vec<ItemRec> = vec![];
     for (id, d) in w.all_defs() {
         let Some(key) = &d.key else { continue };
         if d.kind == Kind::Mod {
             continue;
         }
-        let parent_key = match d.parent {
+        let parent = match d.parent {
             Some(p) => match &w.def(p).key {
-                Some(k) => Some(k.clone()),
+                Some(k) => Some(k.as_str()),
                 None => continue,
             },
             None => None,
         };
-        let file = w.file(d.file);
-        let (line, column, offset) = file.pos(d.at);
-        let attrs = attrs_of(d.src);
-        let info = w.type_info(id);
-        let is_static = match d.kind {
-            Kind::Variant | Kind::AssocConst => true,
-            Kind::Method => match d.src {
-                Src::ImplFn(f, _) => f.sig.receiver().is_none(),
-                Src::TraitFn(f, _) => f.sig.receiver().is_none(),
-                _ => false,
-            },
-            _ => false,
-        };
-        let readonly = match d.kind {
-            Kind::Const | Kind::Variant | Kind::AssocConst => true,
-            Kind::Static => {
-                !matches!(d.src, Src::Item(Item::Static(st)) if !matches!(st.mutability, syn::StaticMutability::None))
-            }
-            _ => false,
-        };
-        let extends =
-            matches!(d.kind, Kind::Struct | Kind::Enum | Kind::Union) && info.map(|i| i.error).unwrap_or(false);
-        let abstract_ = matches!(d.src, Src::TraitFn(f, _) if f.default.is_none());
-        // A function of a trait impl is called through the trait.
-        let implements = matches!(d.src, Src::ImplFn(_, item) | Src::ImplConst(_, item) if item.trait_.is_some());
-        let data_shape = match d.kind {
-            Kind::Struct | Kind::Union => {
-                info.map(|i| i.self_methods == 0 && !i.behaviour_trait).unwrap_or(true)
-                    || tree::derives(attrs).iter().any(|name| VALUE_DERIVES.contains(&name.as_str()))
-                    || all_fields_pub(d.src)
-            }
-            _ => false,
-        };
-        let mut r = String::new();
-        let mut rec = Record::new(&mut r);
-        rec.str("key", key)
-            .str("name", &d.name)
-            .str("kind", kind_name(d.kind))
-            .str("module", &module_id(w, d.module))
-            .str("file", &file.rel)
-            .num("line", line)
-            .num("column", column)
-            .opt("parent", parent_key.as_deref())
-            .bool("exported", d.vis != Vis::Private)
-            .str("visibility", vis_name(d.vis))
-            .bool("static", is_static)
-            .bool("readonly", readonly)
-            .strs("decorators", &decorators(attrs))
-            .raw("forwardsTo", "null")
-            .bool("constructorLogic", false)
-            .bool("constant", d.kind == Kind::Const)
-            .opt("extends", extends.then_some("Error"));
-        if abstract_ {
-            rec.bool("abstract", true);
-        }
-        if data_shape {
-            rec.bool("dataShape", true);
-        }
-        if implements {
-            rec.bool("implements", true);
-        }
-        if let Some(info) = info.filter(|i| !i.supertypes.is_empty()) {
-            rec.strs("supertypes", &info.supertypes);
-        }
-        rec.end();
-        items.push(ItemRec { file: file.rel.clone(), offset, text: r });
+        items.push(item(w, id, d, key, parent));
     }
     items.sort_by(|a, b| a.file.cmp(&b.file).then(a.offset.cmp(&b.offset)));
-    push_lines(&mut s, items.into_iter().map(|i| i.text));
+    items.into_iter().map(|i| i.text).collect()
+}
 
-    // References, and the import edges they make.
-    s.push_str("],\"references\":[\n");
+fn item(w: &World, id: DefId, d: &Def, key: &str, parent: Option<&str>) -> ItemRec {
+    let file = w.file(d.file);
+    let (line, column, offset) = file.pos(d.at);
+    let attrs = attrs_of(d.src);
+    let info = w.type_info(id);
+    let extends = matches!(d.kind, Kind::Struct | Kind::Enum | Kind::Union) && info.map(|i| i.error).unwrap_or(false);
+    let abstract_ = matches!(d.src, Src::TraitFn(f, _) if f.default.is_none());
+    // A function of a trait impl is called through the trait.
+    let implements = matches!(d.src, Src::ImplFn(_, item) | Src::ImplConst(_, item) if item.trait_.is_some());
+    let data_shape = match d.kind {
+        Kind::Struct | Kind::Union => {
+            info.map(|i| i.self_methods == 0 && !i.behaviour_trait).unwrap_or(true)
+                || tree::derives(attrs).iter().any(|name| VALUE_DERIVES.contains(&name.as_str()))
+                || all_fields_pub(d.src)
+        }
+        _ => false,
+    };
+    let mut r = String::new();
+    let mut rec = Record::new(&mut r);
+    rec.str("key", key)
+        .str("name", &d.name)
+        .str("kind", kind_name(d.kind))
+        .str("module", &module_id(w, d.module))
+        .str("file", &file.rel)
+        .num("line", line)
+        .num("column", column)
+        .opt("parent", parent)
+        .bool("exported", d.vis != Vis::Private)
+        .str("visibility", vis_name(d.vis))
+        .bool("static", is_static(d))
+        .bool("readonly", is_readonly(d))
+        .strs("decorators", &decorators(attrs))
+        .raw("forwardsTo", "null")
+        .bool("constructorLogic", false)
+        .bool("constant", d.kind == Kind::Const)
+        .opt("extends", extends.then_some("Error"));
+    if abstract_ {
+        rec.bool("abstract", true);
+    }
+    if data_shape {
+        rec.bool("dataShape", true);
+    }
+    if implements {
+        rec.bool("implements", true);
+    }
+    if let Some(info) = info.filter(|i| !i.supertypes.is_empty()) {
+        rec.strs("supertypes", &info.supertypes);
+    }
+    rec.end();
+    ItemRec { file: file.rel.clone(), offset, text: r }
+}
+
+/// The type has it, not a value of the type.
+fn is_static(d: &Def) -> bool {
+    match (d.kind, d.src) {
+        (Kind::Variant | Kind::AssocConst, _) => true,
+        (Kind::Method, Src::ImplFn(f, _)) => f.sig.receiver().is_none(),
+        (Kind::Method, Src::TraitFn(f, _)) => f.sig.receiver().is_none(),
+        _ => false,
+    }
+}
+
+fn is_readonly(d: &Def) -> bool {
+    match d.kind {
+        Kind::Const | Kind::Variant | Kind::AssocConst => true,
+        Kind::Static => {
+            !matches!(d.src, Src::Item(Item::Static(st)) if !matches!(st.mutability, syn::StaticMutability::None))
+        }
+        _ => false,
+    }
+}
+
+/// The first line on which a file makes a module need another one, by both modules, the kind of the need and the file.
+type Edges = BTreeMap<(String, String, &'static str, String), usize>;
+
+fn note_edge(edges: &mut Edges, from: String, to: String, kind: &'static str, file: &str, line: usize) {
+    let entry = edges.entry((from, to, kind, file.to_string())).or_insert(line);
+    *entry = (*entry).min(line);
+}
+
+/// The references, and the edges they make.
+fn references(w: &World, out: &Out, edges: &mut Edges) -> Vec<String> {
     let mut refs: Vec<(String, usize, String, String)> = vec![];
-    let mut edges: BTreeMap<(String, String, &'static str, String), usize> = BTreeMap::new();
     let mut seen: BTreeSet<(String, usize, String, &'static str)> = BTreeSet::new();
     for r in &out.refs {
         let target = w.def(r.target);
@@ -279,8 +326,7 @@ pub fn model(w: &World, out: &Out) -> String {
         let target_module = module_id(w, target.module);
         if target_module != module && !r.test {
             let kind = if r.access == Access::Type { "type" } else { "value" };
-            let entry = edges.entry((module.clone(), target_module.clone(), kind, file.rel.clone())).or_insert(line);
-            *entry = (*entry).min(line);
+            note_edge(edges, module.clone(), target_module, kind, &file.rel, line);
         }
         let mut text = String::new();
         let mut rec = Record::new(&mut text);
@@ -307,9 +353,11 @@ pub fn model(w: &World, out: &Out) -> String {
         refs.push((file.rel.clone(), offset, target_key.clone(), text));
     }
     refs.sort();
-    push_lines(&mut s, refs.into_iter().map(|r| r.3));
+    refs.into_iter().map(|r| r.3).collect()
+}
 
-    // Imports: the module edges references make, and `use` of other packages.
+/// The edges that `use` of other packages makes.
+fn package_uses(w: &World, edges: &mut Edges) {
     for u in &w.uses {
         if !w.emits(u.module, u.file) || w.module(u.module).test {
             continue;
@@ -317,15 +365,14 @@ pub fn model(w: &World, out: &Out) -> String {
         let Some((first, _)) = u.path.first() else { continue };
         if u.leading || !matches!(first.as_str(), "crate" | "self" | "super") {
             if let First::External(package) = w.resolve_first(u.module, first, Ns::Type, u.leading) {
-                let module = module_id(w, u.module);
-                let entry = edges
-                    .entry((module, format!("package:{package}"), "value", w.file(u.file).rel.clone()))
-                    .or_insert(u.line);
-                *entry = (*entry).min(u.line);
+                let (module, file) = (module_id(w, u.module), &w.file(u.file).rel);
+                note_edge(edges, module, format!("package:{package}"), "value", file, u.line);
             }
         }
     }
-    s.push_str("],\"imports\":[\n");
+}
+
+fn imports(edges: Edges) -> Vec<String> {
     let mut lines = vec![];
     for ((from, to, kind, file), line) in edges {
         let specifier = to.strip_prefix("package:").unwrap_or(&to).to_string();
@@ -342,9 +389,10 @@ pub fn model(w: &World, out: &Out) -> String {
             .end();
         lines.push(r);
     }
-    push_lines(&mut s, lines.into_iter());
+    lines
+}
 
-    s.push_str("],\"diagnostics\":[\n");
+fn diagnostics(w: &World) -> Vec<String> {
     let mut diagnostics = w.diagnostics.clone();
     if w.stats.item_macros > 0 {
         diagnostics.push(format!(
@@ -352,17 +400,12 @@ pub fn model(w: &World, out: &Out) -> String {
             w.stats.item_macros
         ));
     }
-    let lines: Vec<String> = diagnostics
-        .iter()
-        .map(|d| {
-            let mut r = String::new();
-            json::string(&mut r, d);
-            r
-        })
-        .collect();
-    push_lines(&mut s, lines.into_iter());
-    s.push_str("]}\n");
-    s
+    let quoted = |d: &String| {
+        let mut r = String::new();
+        json::string(&mut r, d);
+        r
+    };
+    diagnostics.iter().map(quoted).collect()
 }
 
 fn push_lines(s: &mut String, lines: impl Iterator<Item = String>) {
