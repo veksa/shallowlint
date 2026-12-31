@@ -1070,103 +1070,78 @@ shallowlint: 0 errors, 1 warning
 `;
 
 exports[`kotlin twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of Queues.DEFAULT, "jobs-default", is written again in 1 other module
-  --> events/Events.kt:6:25
-   = note: app/Announce.kt:5:26 writes it inline
-   = help: use Queues.DEFAULT where the value is needed, so that it changes in one place
-   = key: twin-constant:events/Events.kt#Queues.DEFAULT
-
-warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in 1 other module
+"warning[twin-constant]: 2 values are written both in events and in app
   --> events/Events.kt:3:25
-   = note: app/Announce.kt:5:10 writes it inline
-   = help: use READY_EVENT where the value is needed, so that it changes in one place
-   = key: twin-constant:events/Events.kt#READY_EVENT
+   = note: app/Announce.kt:5:10 writes READY_EVENT, "worker:ready", of events/Events.kt:3, inline
+   = note: app/Announce.kt:5:26 writes Queues.DEFAULT, "jobs-default", of events/Events.kt:6, inline
+   = help: keep each value in one of the two and import it in the other, or move them to a module both can import
+   = key: twin-constant:app+events
 
-shallowlint: 0 errors, 2 warnings
+shallowlint: 0 errors, 1 warning
 "
 `;
 
 exports[`swift twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of Events.ready, "worker:ready", is written again in 1 other module
+"warning[twin-constant]: 2 values are written both in Events and in App
   --> Events/Events.swift:2:24
-   = note: App/Announce.swift:3:10 writes it inline
-   = help: use Events.ready where the value is needed, so that it changes in one place
-   = key: twin-constant:Events/Events.swift#Events.ready
+   = note: App/Announce.swift:3:10 writes Events.ready, "worker:ready", of Events/Events.swift:2, inline
+   = note: App/Announce.swift:3:26 writes Queue.standard, "jobs-default", of Events/Events.swift:6, inline
+   = help: keep each value in one of the two and import it in the other, or move them to a module both can import
+   = key: twin-constant:App+Events
 
-warning[twin-constant]: the value of Queue.standard, "jobs-default", is written again in 1 other module
-  --> Events/Events.swift:6:21
-   = note: App/Announce.swift:3:26 writes it inline
-   = help: use Queue.standard where the value is needed, so that it changes in one place
-   = key: twin-constant:Events/Events.swift#Queue.standard
-
-shallowlint: 0 errors, 2 warnings
+shallowlint: 0 errors, 1 warning
 "
 `;
 
 exports[`rust twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in 1 other module
+"warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in ui
   --> core/events.rs:2:31
    = note: ui/api.ts:5:10 writes it inline, in TypeScript
    = help: keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart
-   = key: twin-constant:core/events.rs#READY_EVENT
+   = key: twin-constant:core+ui
 
 shallowlint: 0 errors, 1 warning
 "
 `;
 
 exports[`go twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of QueueName, "jobs-default", is written again in 1 other module
-  --> events/events.go:8:21
-   = note: app/app.go:8:30 writes it inline
-   = help: use QueueName where the value is needed, so that it changes in one place
-   = key: twin-constant:events/events.go#QueueName
-
-warning[twin-constant]: the value of ReadyEvent, "worker:ready", is written again in 1 other module
+"warning[twin-constant]: 2 values are written both in events and in app
   --> events/events.go:4:20
-   = note: app/app.go:7:7 writes it inline
-   = help: use ReadyEvent where the value is needed, so that it changes in one place
-   = key: twin-constant:events/events.go#ReadyEvent
+   = note: app/app.go:7:7 writes ReadyEvent, "worker:ready", of events/events.go:4, inline
+   = note: app/app.go:8:30 writes QueueName, "jobs-default", of events/events.go:8, inline
+   = help: keep each value in one of the two and import it in the other, or move them to a module both can import
+   = key: twin-constant:app+events
 
-shallowlint: 0 errors, 2 warnings
+shallowlint: 0 errors, 1 warning
 "
 `;
 
 exports[`python twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of QUEUE_NAME, "jobs-default", is written again in 1 other module
-  --> events/names.py:2:19
-   = note: app/announce.py:4:26 writes it inline
-   = help: use QUEUE_NAME where the value is needed, so that it changes in one place
-   = key: twin-constant:events/names.py#QUEUE_NAME
-
-warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in 1 other module
+"warning[twin-constant]: 3 values are written both in events and in app
   --> events/names.py:1:15
-   = note: app/announce.py:3:10 writes it inline
-   = help: use READY_EVENT where the value is needed, so that it changes in one place
-   = key: twin-constant:events/names.py#READY_EVENT
+   = note: app/announce.py:3:10 writes READY_EVENT, "worker:ready", of events/names.py:1, inline
+   = note: app/announce.py:4:26 writes QUEUE_NAME, "jobs-default", of events/names.py:2, inline
+   = note: app/announce.py:4:10 writes Topics.ALERTS, "topic.alerts", of events/names.py:6, inline
+   = help: keep each value in one of the two and import it in the other, or move them to a module both can import
+   = key: twin-constant:app+events
 
-warning[twin-constant]: the value of Topics.ALERTS, "topic.alerts", is written again in 1 other module
-  --> events/names.py:6:14
-   = note: app/announce.py:4:10 writes it inline
-   = help: use Topics.ALERTS where the value is needed, so that it changes in one place
-   = key: twin-constant:events/names.py#Topics.ALERTS
-
-shallowlint: 0 errors, 3 warnings
+shallowlint: 0 errors, 1 warning
 "
 `;
 
 exports[`twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of Channel.Updates, "channel-updates", is written again in 1 other module
-  --> src/events.ts:6:13
-   = note: src/bridge.ts:9:32 writes it inline
-   = help: use Channel.Updates where the value is needed, so that it changes in one place
-   = key: twin-constant:src/events.ts#Channel.Updates
-
-warning[twin-constant]: the value of READY_EVENT, "app:ready", is written again in 2 other modules
+"warning[twin-constant]: 2 values are written both in src/events and in src/bridge
   --> src/events.ts:2:28
-   = note: src/bridge.ts:5:8 writes it inline
+   = note: src/bridge.ts:5:8 writes READY_EVENT, "app:ready", of src/events.ts:2, inline
+   = note: src/bridge.ts:9:32 writes Channel.Updates, "channel-updates", of src/events.ts:6, inline
+   = help: keep each value in one of the two and import it in the other, or move them to a module both can import
+   = key: twin-constant:src/bridge+src/events
+
+warning[twin-constant]: the value of READY_EVENT, "app:ready", is written again in src/legacy/names
+  --> src/events.ts:2:28
    = note: src/legacy/names.ts:2:31 declares it again as LegacyNames.APP_READY
    = help: use READY_EVENT where the value is needed, so that it changes in one place
-   = key: twin-constant:src/events.ts#READY_EVENT
+   = key: twin-constant:src/events+src/legacy/names
 
 shallowlint: 0 errors, 2 warnings
 "
@@ -1396,11 +1371,11 @@ shallowlint: 0 errors, 1 warning
 `;
 
 exports[`csharp twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of Events.ReadyEvent, "worker:ready", is written again in 1 other module
+"warning[twin-constant]: the value of Events.ReadyEvent, "worker:ready", is written again in Ui
   --> Core/Events.cs:6:38
    = note: Ui/Api.ts:5:10 writes it inline, in TypeScript
    = help: keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart
-   = key: twin-constant:Core/Events.cs#Events.ReadyEvent
+   = key: twin-constant:Core+Ui
 
 shallowlint: 0 errors, 1 warning
 "

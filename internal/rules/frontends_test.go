@@ -233,7 +233,7 @@ func TestTwinConstantKeepsAnOwnerPerLanguage(t *testing.T) {
 			keys = append(keys, finding.Key)
 		}
 	}
-	if want := []string{"twin-constant:b/events.ts#READY_EVENT"}; !slices.Equal(keys, want) {
+	if want := []string{"twin-constant:b+c"}; !slices.Equal(keys, want) {
 		t.Errorf("findings %v, want %v", keys, want)
 	}
 }

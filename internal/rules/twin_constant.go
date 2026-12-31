@@ -3,6 +3,7 @@ package rules
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -16,8 +17,12 @@ import (
 var languageNames = map[string]string{"ts": "TypeScript", "kotlin": "Kotlin", "swift": "Swift", "go": "Go",
 	"rust": "Rust", "python": "Python", "csharp": "C#"}
 
-// twinConstant reports a value a constant declares that another module writes again: as a literal of its own, or as
-// a constant of its own. The constant the code uses most is the owner; the other places are listed under it.
+// twin is a value written again: the constant that owns it, and a place in another module.
+type twin struct{ owner, use model.StringUse }
+
+// twinConstant reports the values a constant declares that another module writes again: as a literal of its own, or as a
+// constant of its own. The constant the code uses most is the owner. What two modules both write is one finding: a list
+// kept twice is one thing to fix, however long it is.
 func twinConstant(c *context) []Finding {
 	share := newSharing(c.model.PackageRoots)
 	crossLanguage := c.config.Rules.TwinConstant.CrossLanguage
@@ -76,7 +81,7 @@ func twinConstant(c *context) []Finding {
 		}
 		return reached[from][to]
 	}
-	var findings []Finding
+	between := map[string][]twin{}
 	for _, value := range values {
 		var owner *model.StringUse
 		for i := range byValue[value] {
@@ -93,7 +98,6 @@ func twinConstant(c *context) []Finding {
 			continue
 		}
 		language := clones.Language(owner.File)
-		var others []model.StringUse
 		for _, use := range byValue[value] {
 			if use.Module == owner.Module {
 				continue
@@ -102,61 +106,75 @@ func twinConstant(c *context) []Finding {
 				(!share.related(share.rootOf(owner.File), share.rootOf(use.File)) || language == "go" && reaches(owner.Module, use.Module)) {
 				continue
 			}
-			others = append(others, use)
+			// The two in one order: which of them owns a value may change with the references.
+			pair := []string{Show(owner.Module), Show(use.Module)}
+			slices.SortFunc(pair, textorder.Compare)
+			key := strings.Join(pair, "+")
+			between[key] = append(between[key], twin{*owner, use})
 		}
-		if len(others) > 0 {
-			findings = append(findings, twinFinding(*owner, others))
-		}
+	}
+	var findings []Finding
+	for _, pair := range slices.Sorted(maps.Keys(between)) {
+		findings = append(findings, twinFinding(pair, between[pair]))
 	}
 	return findings
 }
 
-func twinFinding(owner model.StringUse, others []model.StringUse) Finding {
-	slices.SortFunc(others, func(a, b model.StringUse) int {
-		return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line, a.Column-b.Column)
+func twinFinding(pair string, twins []twin) Finding {
+	slices.SortFunc(twins, func(a, b twin) int {
+		return cmp.Or(textorder.Compare(a.owner.File, b.owner.File), a.owner.Line-b.owner.Line, a.owner.Column-b.owner.Column,
+			textorder.Compare(a.use.File, b.use.File), a.use.Line-b.use.Line, a.use.Column-b.use.Column)
 	})
-	language := clones.Language(owner.File)
-	modules := map[string]bool{}
+	first := twins[0].owner
+	constants := map[string]bool{}
 	crossed := false
-	var places []string
-	for _, use := range others {
-		modules[use.Module] = true
-		where := fmt.Sprintf("%s:%d:%d", use.File, use.Line, use.Column)
-		suffix := ""
-		if other := clones.Language(use.File); other != language {
-			crossed = true
-			suffix = ", in " + languageNames[other]
-		}
-		if use.Constant != "" {
-			places = append(places, fmt.Sprintf("%s declares it again as %s%s", where, use.Constant, suffix))
-		} else {
-			places = append(places, fmt.Sprintf("%s writes it inline%s", where, suffix))
-		}
+	for _, t := range twins {
+		constants[t.owner.File+"#"+t.owner.Constant] = true
+		crossed = crossed || clones.Language(t.owner.File) != clones.Language(t.use.File)
+	}
+	named := func(constant model.StringUse) string {
+		return constant.Constant + ", " + strconv.Quote(constant.Value) + ","
+	}
+	message := fmt.Sprintf("the value of %s is written again in %s", named(first), Show(twins[0].use.Module))
+	if len(constants) > 1 {
+		message = fmt.Sprintf("%d values are written both in %s and in %s", len(constants), Show(first.Module), Show(twins[0].use.Module))
 	}
 	var notes []Note
-	for i, place := range places {
+	for i, t := range twins {
 		if i == maxPlaces {
-			notes = append(notes, note(fmt.Sprintf("… %d more", len(places)-maxPlaces)))
+			notes = append(notes, note(fmt.Sprintf("… %d more", len(twins)-maxPlaces)))
 			break
 		}
-		notes = append(notes, note(place))
+		what := "it"
+		if len(constants) > 1 {
+			what = fmt.Sprintf("%s of %s:%d,", named(t.owner), t.owner.File, t.owner.Line)
+		}
+		does := "writes " + what + " inline"
+		if t.use.Constant != "" {
+			does = "declares " + what + " again as " + t.use.Constant
+		}
+		if other := clones.Language(t.use.File); other != clones.Language(t.owner.File) {
+			does += ", in " + languageNames[other]
+		}
+		notes = append(notes, note(fmt.Sprintf("%s:%d:%d %s", t.use.File, t.use.Line, t.use.Column, does)))
 	}
-	if crossed {
+	switch {
+	case crossed:
 		notes = append(notes, help("keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart"))
-	} else {
-		notes = append(notes, help(fmt.Sprintf("use %s where the value is needed, so that it changes in one place", owner.Constant)))
+	case len(constants) > 1:
+		notes = append(notes, help("keep each value in one of the two and import it in the other, or move them to a module both can import"))
+	default:
+		notes = append(notes, help(fmt.Sprintf("use %s where the value is needed, so that it changes in one place", first.Constant)))
 	}
-	count := len(modules)
 	return Finding{
 		Rule:     TwinConstant,
-		Key:      "twin-constant:" + owner.File + "#" + owner.Constant,
+		Key:      "twin-constant:" + pair,
 		Severity: "warning",
-		Message: fmt.Sprintf("the value of %s, %s, is written again in %d other %s", owner.Constant,
-			strconv.Quote(owner.Value), count, pluralWord(count, "module", "modules")),
-		File:   owner.File,
-		Line:   owner.Line,
-		Column: owner.Column,
-		Notes:  notes,
-		Metric: len(others),
+		Message:  message,
+		File:     first.File,
+		Line:     first.Line,
+		Column:   first.Column,
+		Notes:    notes,
+		Metric:   len(twins),
 	}
 }

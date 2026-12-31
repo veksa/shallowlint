@@ -1,6 +1,7 @@
 package rules_test
 
 import (
+	"fmt"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -83,6 +84,20 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 			}
 		}
 		if want := []string{"module-cycle:src/routes/+shop+src/routes/+shop/cart"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	t.Run("a list of values kept twice is one finding", func(t *testing.T) {
+		got := map[string]string{}
+		for _, finding := range checkBuilt(t, "twin-constant/lists") {
+			got[finding.Key] = fmt.Sprintf("%s (%d)", finding.Message, finding.Metric)
+		}
+		want := map[string]string{
+			"twin-constant:src/events+src/legacy": "2 values are written both in src/events and in src/legacy (2)",
+			"twin-constant:src/events+src/worker": `the value of RETRY_QUEUE, "jobs-retry", is written again in src/worker (2)`,
+		}
+		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
 		}
 	})

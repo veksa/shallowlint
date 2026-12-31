@@ -3,7 +3,8 @@
 A value that names something — an event, a key, an error code, a file — has a constant, and another module writes
 the same value again: inline, or as a constant of its own. The value has two sources of truth.
 
-One finding for each such value, at the constant that owns it, listing the other places.
+One finding for each pair of modules that write the same values, at the first constant, listing the places. A list of
+names kept in two modules is one thing to fix, however long it is.
 
 ## What counts
 
@@ -54,25 +55,35 @@ checks it, not even a compiler.
 ## The message
 
 ```text
-warning[twin-constant]: the value of READY_EVENT, "app:ready", is written again in 2 other modules
+warning[twin-constant]: the value of READY_EVENT, "app:ready", is written again in src/bridge
   --> src/events.ts:2:28
    = note: src/bridge.ts:5:8 writes it inline
-   = note: src/legacy/names.ts:2:31 declares it again as LegacyNames.APP_READY
    = help: use READY_EVENT where the value is needed, so that it changes in one place
-   = key: twin-constant:src/events.ts#READY_EVENT
+   = key: twin-constant:src/bridge+src/events
+```
+
+Two modules that share more than one:
+
+```text
+warning[twin-constant]: 2 values are written both in src/events and in src/legacy/names
+  --> src/events.ts:2:28
+   = note: src/legacy/names.ts:2:31 declares READY_EVENT, "app:ready", of src/events.ts:2, again as LegacyNames.APP_READY
+   = note: src/legacy/names.ts:7:12 declares CLOSE_EVENT, "app:close", of src/events.ts:3, again as LegacyNames.APP_CLOSE
+   = help: keep each value in one of the two and import it in the other, or move them to a module both can import
+   = key: twin-constant:src/events+src/legacy/names
 ```
 
 Across languages:
 
 ```text
-warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in 1 other module
+warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in ui
   --> core/events.rs:2:31
    = note: ui/api.ts:5:10 writes it inline, in TypeScript
    = help: keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart
-   = key: twin-constant:core/events.rs#READY_EVENT
+   = key: twin-constant:core+ui
 ```
 
-The key is the owner's file and name; the metric is the number of other places.
+The key is the two modules; the metric is the number of places in the module that does not own the value.
 
 ## How to fix
 
