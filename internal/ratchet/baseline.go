@@ -93,7 +93,8 @@ type Comparison struct {
 	Stale []Stale
 }
 
-func readBaseline(file string) (*Baseline, error) {
+// ReadBaseline reads a baseline file; nil when there is none.
+func ReadBaseline(file string) (*Baseline, error) {
 	if _, err := os.Stat(file); err != nil {
 		return nil, nil
 	}
@@ -128,6 +129,27 @@ func readBaseline(file string) (*Baseline, error) {
 		baseline.Set(key, metric+0)
 	}
 	return baseline, nil
+}
+
+// Covers tells whether the baseline lets in a finding: its key, with a metric no smaller.
+func (b *Baseline) Covers(key string, metric int) bool {
+	recorded, ok := b.metrics[key]
+	return ok && float64(metric) <= recorded
+}
+
+// Beyond is what the baseline lets in that an earlier one, nil for none, did not.
+func (b *Baseline) Beyond(earlier *Baseline) *Baseline {
+	beyond := NewBaseline()
+	for _, key := range b.keys {
+		metric := b.metrics[key]
+		if earlier != nil {
+			if was, ok := earlier.metrics[key]; ok && metric <= was {
+				continue
+			}
+		}
+		beyond.Set(key, metric)
+	}
+	return beyond
 }
 
 // BaselineOf is the baseline of a set of findings; two findings under one key keep the worse metric.
@@ -247,7 +269,7 @@ func UseBaseline(file string, action Action, findings []rules.Finding) (*Baselin
 		}
 		return recorded, fmt.Sprintf("recorded %d %s in %s", recorded.Len(), plural(recorded.Len(), "key", "keys"), shown), nil
 	}
-	baseline, err := readBaseline(file)
+	baseline, err := ReadBaseline(file)
 	if err != nil {
 		return nil, "", err
 	}

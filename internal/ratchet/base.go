@@ -99,6 +99,39 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 	return findings, seen.keep(findings)
 }
 
+// FindingsNow are the findings of a folder as it is, when now is a commit of the same files: remembered from the last
+// check of these files, or what analyse finds. settings and version are those of FindingsAt.
+func FindingsNow(root, now string, settings any, version string, analyse func() ([]rules.Finding, error)) ([]rules.Finding, error) {
+	place, err := placeOf(root)
+	if err != nil {
+		return nil, err
+	}
+	packages, err := packageFolders(place.top)
+	if err != nil {
+		return nil, err
+	}
+	seen, err := place.memory(now, packages, settings, version)
+	if err != nil {
+		return nil, err
+	}
+	if findings, ok := seen.recall(); ok {
+		return findings, nil
+	}
+	findings, err := analyse()
+	if err != nil {
+		return nil, err
+	}
+	after, err := Snapshot(root)
+	if err != nil {
+		return nil, err
+	}
+	// Files changed in the meantime: the findings are not those of now.
+	if same, err := SameFiles(root, now, after); err != nil || !same {
+		return findings, err
+	}
+	return findings, seen.keep(findings)
+}
+
 // place is a folder of a checkout: where the checkout is, the folder's path in it, and where shallowlint keeps its own
 // things in the repository.
 type place struct{ top, prefix, store string }
