@@ -1,6 +1,7 @@
 package frontend
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/model"
@@ -8,15 +9,41 @@ import (
 
 // dropGenerated leaves generated files out of a frontend's output, as the TypeScript build leaves them out: the
 // frontend read them for resolution, but they are not the repository's own code. Each file is listed in Generated with
-// its reason.
-func dropGenerated(output *Output, reason func(string) string) {
-	dropFiles(output, func(file string) bool {
-		why := reason(file)
-		if why != "" {
-			output.Generated = append(output.Generated, model.Pair{Key: file, Value: why})
+// its reason. What one uses is in use, as a program runs it: that stays, in LeftOutUses. A test keeps nothing in use.
+func dropGenerated(output *Output, reason func(string) string, tests []string) {
+	generated, seen := map[string]bool{}, map[string]bool{}
+	// ownCode are the modules that keep a file.
+	ownCode := map[string]bool{}
+	for _, module := range output.Modules {
+		for _, file := range module.Files {
+			if !seen[file] {
+				seen[file] = true
+				if why := reason(file); why != "" {
+					generated[file] = true
+					output.Generated = append(output.Generated, model.Pair{Key: file, Value: why})
+				}
+			}
+			ownCode[module.ID] = ownCode[module.ID] || !generated[file]
 		}
-		return why != ""
-	})
+	}
+	if len(generated) == 0 {
+		return
+	}
+	noted := map[model.LeftOutUse]bool{}
+	for _, reference := range output.References {
+		if !generated[reference.File] || generated[keyFile(reference.Target)] || reference.Test || slices.Contains(tests, reference.File) {
+			continue
+		}
+		use := model.LeftOutUse{Target: reference.Target}
+		if ownCode[reference.Module] {
+			use.Module = reference.Module
+		}
+		if !noted[use] {
+			noted[use] = true
+			output.LeftOutUses = append(output.LeftOutUses, use)
+		}
+	}
+	dropFiles(output, func(file string) bool { return generated[file] })
 }
 
 // dropExcluded leaves the files the config excludes out of a frontend's output. A frontend that is given the list of
@@ -68,20 +95,15 @@ func dropExcluded(output *Output, excluded func(string) bool) {
 }
 
 // dropFiles takes files out of a frontend's output: their items, the references from and to them, the imports in them
-// and the modules made only of them, which it returns. It asks about each file once.
+// and the modules made only of them, which it returns.
 func dropFiles(output *Output, drop func(string) bool) map[string]bool {
-	asked := map[string]bool{}
 	dropped := map[string]bool{}
 	gone := map[string]bool{}
 	modules := output.Modules[:0]
 	for _, module := range output.Modules {
 		files := module.Files[:0]
 		for _, file := range module.Files {
-			if !asked[file] {
-				asked[file] = true
-				dropped[file] = drop(file)
-			}
-			if !dropped[file] {
+			if dropped[file] = drop(file); !dropped[file] {
 				files = append(files, file)
 			}
 		}

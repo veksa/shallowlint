@@ -756,7 +756,7 @@ func extend(d Descriptor, m *model.Model, options Options) (note, failure string
 	}
 	dropExcluded(output, options.excluded())
 	if options.Generated != nil {
-		dropGenerated(output, options.Generated)
+		dropGenerated(output, options.Generated, testsOf(d, output))
 	}
 	Merge(d, m, output)
 	return "", "", fresh

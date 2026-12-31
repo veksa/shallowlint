@@ -12,7 +12,7 @@ func TestGeneratedFilesAreLeftOutOfAFrontendsOutput(t *testing.T) {
 	output := &Output{
 		Modules: []model.Module{
 			{ID: "App", Files: []string{"App/Store.swift", "App/Wire.pb.swift"}},
-			{ID: "Proto", Files: []string{"Proto/__proto-generator/Frame.swift"}},
+			{ID: "Proto", Files: []string{"Proto/__proto-generator/Frame.swift", "Proto/__proto-generator/FrameTests.swift"}},
 		},
 		Items: []model.Item{
 			{Key: "App/Store.swift:10", File: "App/Store.swift"},
@@ -20,9 +20,13 @@ func TestGeneratedFilesAreLeftOutOfAFrontendsOutput(t *testing.T) {
 			{Key: "Proto/__proto-generator/Frame.swift:5", File: "Proto/__proto-generator/Frame.swift"},
 		},
 		References: []model.Reference{
-			{Target: "App/Wire.pb.swift:10", File: "App/Store.swift"},
-			{Target: "App/Store.swift:10", File: "App/Wire.pb.swift"},
-			{Target: "App/Store.swift:10", File: "App/Store.swift"},
+			{Target: "App/Wire.pb.swift:10", File: "App/Store.swift", Module: "App"},
+			{Target: "App/Store.swift:10", File: "App/Wire.pb.swift", Module: "App"},
+			{Target: "App/Store.swift:10", File: "App/Store.swift", Module: "App"},
+			{Target: "App/Store.swift:10", File: "App/Wire.pb.swift", Module: "App", Line: 7},
+			{Target: "Proto/__proto-generator/Frame.swift:5", File: "App/Wire.pb.swift", Module: "App"},
+			{Target: "App/Store.swift:10", File: "Proto/__proto-generator/Frame.swift", Module: "Proto"},
+			{Target: "App/Store.swift:30", File: "Proto/__proto-generator/FrameTests.swift", Module: "Proto"},
 		},
 		Imports: []model.ImportEdge{
 			{From: "App", To: "Proto", File: "App/Store.swift"},
@@ -31,12 +35,12 @@ func TestGeneratedFilesAreLeftOutOfAFrontendsOutput(t *testing.T) {
 	}
 	reason := func(file string) string {
 		switch file {
-		case "App/Wire.pb.swift", "Proto/__proto-generator/Frame.swift":
+		case "App/Wire.pb.swift", "Proto/__proto-generator/Frame.swift", "Proto/__proto-generator/FrameTests.swift":
 			return "generated path"
 		}
 		return ""
 	}
-	dropGenerated(output, reason)
+	dropGenerated(output, reason, []string{"Proto/__proto-generator/FrameTests.swift"})
 	if len(output.Modules) != 1 || !reflect.DeepEqual(output.Modules[0].Files, []string{"App/Store.swift"}) {
 		t.Errorf("modules %+v", output.Modules)
 	}
@@ -49,9 +53,15 @@ func TestGeneratedFilesAreLeftOutOfAFrontendsOutput(t *testing.T) {
 	if len(output.Imports) != 1 || output.Imports[0].To != "package:Foundation" {
 		t.Errorf("imports %+v", output.Imports)
 	}
-	want := model.Ordered{{Key: "App/Wire.pb.swift", Value: "generated path"}, {Key: "Proto/__proto-generator/Frame.swift", Value: "generated path"}}
+	want := model.Ordered{{Key: "App/Wire.pb.swift", Value: "generated path"}, {Key: "Proto/__proto-generator/Frame.swift", Value: "generated path"},
+		{Key: "Proto/__proto-generator/FrameTests.swift", Value: "generated path"}}
 	if !reflect.DeepEqual(output.Generated, want) {
 		t.Errorf("generated %+v", output.Generated)
+	}
+	// Once for a module that keeps a file, once for the code of no module.
+	uses := []model.LeftOutUse{{Module: "App", Target: "App/Store.swift:10"}, {Target: "App/Store.swift:10"}}
+	if !reflect.DeepEqual(output.LeftOutUses, uses) {
+		t.Errorf("uses %+v", output.LeftOutUses)
 	}
 }
 
@@ -70,7 +80,7 @@ func TestTheDefaultGeneratedListCoversEveryLanguage(t *testing.T) {
 
 func TestAModuleWithNoFilesOfItsOwnStays(t *testing.T) {
 	output := &Output{Modules: []model.Module{{ID: "app"}, {ID: "app/core", Files: []string{"app/core/A.kt"}}}}
-	dropGenerated(output, func(string) string { return "" })
+	dropGenerated(output, func(string) string { return "" }, nil)
 	if len(output.Modules) != 2 {
 		t.Errorf("modules %+v", output.Modules)
 	}
