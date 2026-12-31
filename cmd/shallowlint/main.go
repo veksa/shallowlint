@@ -23,7 +23,6 @@ import (
 	"github.com/veksa/shallowlint/internal/docs"
 	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/frontend"
-	"github.com/veksa/shallowlint/internal/gate"
 	"github.com/veksa/shallowlint/internal/genheader"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/ratchet"
@@ -112,10 +111,8 @@ var commands = []string{"check", "model", "explain", "agents-md", "init", "hook"
 func mainCommand(argv []string, io Io) int {
 	parsed, err := parseArgs(argv)
 	if err != nil {
-		io.Err(err.Error() + "\n\n" + helpText())
-		return 2
+		return misused(err.Error(), io)
 	}
-	positionals := parsed.positionals
 	if parsed.flags["version"] {
 		io.Out(version + "\n")
 		return 0
@@ -124,130 +121,98 @@ func mainCommand(argv []string, io Io) int {
 		io.Out(helpText())
 		return 0
 	}
-	first := ""
-	if len(positionals) > 0 {
-		first = positionals[0]
+	command, rest := "check", parsed.positionals
+	if len(rest) > 0 && slices.Contains(commands, rest[0]) {
+		command, rest = rest[0], rest[1:]
 	}
-	explicit := slices.Contains(commands, first)
-	command := "check"
-	if explicit {
-		command = first
-	}
-	if command == "agents-md" {
+	switch command {
+	case "agents-md":
 		io.Out(agentsBlock)
 		return 0
+	case "explain":
+		return explainCommand(rest, io)
+	case "hook":
+		return hook(at(rest, 0), at(rest, 1), io)
 	}
-	if command == "explain" {
-		rule := ""
-		if len(positionals) > 1 {
-			rule = positionals[1]
-		}
-		docs, ok := explain(rule)
-		if !ok || len(positionals) > 2 {
-			io.Err("explain one rule: " + ruleList() + "\n")
-			return 2
-		}
-		io.Out(docs)
-		return 0
+	if len(rest) > 1 {
+		return misused("unexpected arguments: "+strings.Join(rest[1:], " "), io)
 	}
-	if command == "hook" {
-		var event, target *string
-		if len(positionals) > 1 {
-			event = &positionals[1]
-		}
-		if len(positionals) > 2 {
-			target = &positionals[2]
-		}
-		return hook(event, target, io)
+	folder := at(rest, 0)
+	if folder == nil {
+		here := "."
+		folder = &here
 	}
-	rest := positionals
-	if explicit {
-		rest = positionals[1:]
-	}
-	var target *string
-	if len(rest) > 0 {
-		target = &rest[0]
-		rest = rest[1:]
-	}
-	if len(rest) > 0 {
-		io.Err("unexpected arguments: " + strings.Join(rest, " ") + "\n\n" + helpText())
-		return 2
-	}
-	started := time.Now()
-	folder := "."
-	if target != nil {
-		folder = *target
-	}
-	root := resolvePath(folder)
+	root := resolvePath(*folder)
 	if _, err := os.Stat(root); err != nil {
-		shown := "undefined"
-		if target != nil {
-			shown = *target
-		}
-		io.Err("no such folder or command: " + shown + "\n\n" + helpText())
-		return 2
+		return misused("no such folder or command: "+*folder, io)
 	}
+	cfg, ok := loadConfig(root, parsed.text("config"), io)
+	switch {
+	case !ok:
+		return 2
+	case command == "init":
+		return initCommand(root, parsed, io)
+	case command == "model":
+		return modelCommand(root, cfg, parsed, io)
+	}
+	return checkCommand(root, cfg, parsed, io)
+}
+
+// misused tells what is wrong with the command line, and how it is written.
+func misused(problem string, io Io) int {
+	io.Err(problem + "\n\n" + helpText())
+	return 2
+}
+
+// at is an argument, nil when there are not as many.
+func at(arguments []string, index int) *string {
+	if index < len(arguments) {
+		return &arguments[index]
+	}
+	return nil
+}
+
+// loadConfig reads the config of root, or the file that takes its place; false when it is wrong.
+func loadConfig(root string, file *string, io Io) (config.Config, bool) {
 	var loaded config.LoadedConfig
-	if file := parsed.text("config"); file != nil {
+	var err error
+	if file != nil {
 		loaded, err = config.LoadFile(resolvePath(*file))
 	} else {
 		loaded, err = config.Load(root)
 	}
-	if err != nil {
-		var configError *config.ConfigError
-		if !errors.As(err, &configError) {
-			panic(err)
-		}
-		io.Err("config error: " + configError.Message + "\n")
+	var wrong *config.ConfigError
+	switch {
+	case errors.As(err, &wrong):
+		io.Err("config error: " + wrong.Message + "\n")
+		return config.Config{}, false
+	case err != nil:
+		panic(err)
+	}
+	return loaded.Config, true
+}
+
+// modelCommand prints what the rules read of the code.
+func modelCommand(root string, cfg config.Config, parsed parsedArgs, io Io) int {
+	started := time.Now()
+	workspace := discoverOrFail(root, cfg, io)
+	if workspace == nil {
 		return 2
 	}
-	cfg := loaded.Config
-	if command == "init" {
-		chosen := slices.DeleteFunc(slices.Clone(gate.Agents), func(a gate.Agent) bool { return !parsed.flags[a.Name] })
-		if len(chosen) == 0 {
-			io.Err("init needs a target: --claude, --codex or both\n")
-			return 2
+	loaded := loadModel(workspace, cfg, !parsed.flags["no-cache"])
+	if parsed.flags["json"] {
+		if err := report.WriteJSON(os.Stdout, loaded.Model); err != nil {
+			panic(err)
 		}
-		for _, a := range chosen {
-			set, err := a.Install(root)
-			switch {
-			case err != nil:
-				io.Err("shallowlint: " + err.Error() + "\n")
-				return 2
-			case len(set) == 0:
-				io.Out("shallowlint: the hooks are already in " + a.File + "\n")
-			default:
-				io.Out("shallowlint: wrote the " + strings.Join(set, " and ") + " hooks to " + a.File + "\n")
-				if a.Note != "" {
-					io.Out(a.Note + "\n")
-				}
-			}
-		}
-		if wrote, err := ratchet.SetMerge(root); err != nil {
-			io.Err("shallowlint: " + err.Error() + "\n")
-			return 2
-		} else if wrote {
-			io.Out("shallowlint: told git in .gitattributes to merge the baselines of two branches line by line\n")
-		}
-		return 0
+		io.Out("\n")
+	} else {
+		io.Out(describeModel(loaded.Model, time.Since(started).Seconds(), loaded.FromCache, loaded.Resolved))
 	}
-	if command == "model" {
-		workspace := discoverOrFail(root, cfg, io)
-		if workspace == nil {
-			return 2
-		}
-		loaded := loadModel(workspace, cfg, !parsed.flags["no-cache"])
-		if parsed.flags["json"] {
-			if err := report.WriteJSON(os.Stdout, loaded.Model); err != nil {
-				panic(err)
-			}
-			io.Out("\n")
-		} else {
-			io.Out(describeModel(loaded.Model, time.Since(started).Seconds(), loaded.FromCache, loaded.Resolved))
-		}
-		return 0
-	}
+	return 0
+}
 
+// checkCommand runs the rules and reports what they find that is not known yet.
+func checkCommand(root string, cfg config.Config, parsed parsedArgs, io Io) int {
 	format := "text"
 	if value := parsed.text("format"); value != nil {
 		format = *value

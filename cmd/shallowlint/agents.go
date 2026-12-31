@@ -35,6 +35,49 @@ func explain(rule string) (string, bool) {
 	return shallowlint.RuleDocs(rule)
 }
 
+// explainCommand prints the docs page of the rule it is given.
+func explainCommand(rest []string, io Io) int {
+	if len(rest) == 1 {
+		if docs, ok := explain(rest[0]); ok {
+			io.Out(docs)
+			return 0
+		}
+	}
+	io.Err("explain one rule: " + ruleList() + "\n")
+	return 2
+}
+
+// initCommand writes the hooks of the agents asked for, and tells git how to merge two branches' baselines.
+func initCommand(root string, parsed parsedArgs, io Io) int {
+	chosen := slices.DeleteFunc(slices.Clone(gate.Agents), func(a gate.Agent) bool { return !parsed.flags[a.Name] })
+	if len(chosen) == 0 {
+		io.Err("init needs a target: --claude, --codex or both\n")
+		return 2
+	}
+	for _, a := range chosen {
+		set, err := a.Install(root)
+		switch {
+		case err != nil:
+			io.Err("shallowlint: " + err.Error() + "\n")
+			return 2
+		case len(set) == 0:
+			io.Out("shallowlint: the hooks are already in " + a.File + "\n")
+		default:
+			io.Out("shallowlint: wrote the " + strings.Join(set, " and ") + " hooks to " + a.File + "\n")
+			if a.Note != "" {
+				io.Out(a.Note + "\n")
+			}
+		}
+	}
+	if wrote, err := ratchet.SetMerge(root); err != nil {
+		io.Err("shallowlint: " + err.Error() + "\n")
+		return 2
+	} else if wrote {
+		io.Out("shallowlint: told git in .gitattributes to merge the baselines of two branches line by line\n")
+	}
+	return 0
+}
+
 // hook is `hook session-start|stop [path]`, the agent gate. It never fails the session: problems go to stderr and the
 // exit code is 0; what the agent has to know is on stdout.
 func hook(event, target *string, io Io) int {
