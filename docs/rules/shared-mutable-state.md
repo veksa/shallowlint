@@ -32,7 +32,8 @@ A global that code changes while the program runs is shared by more than one mod
   initializer or changed in place. A `static readonly` collection changed through a mutating call counts too.
 - **Go**: package `var`s written, or changed through their fields or keys, or through a pointer: one a call gets
   (`json.Unmarshal(data, &settings)`) or a local variable writes through (`hit := &hits[i]; hit.visits++`). A pointer
-  a function only returns (`return &plans[i]`) changes nothing, and neither does locking a `sync.Mutex`.
+  a function only returns (`return &plans[i]`) changes nothing, and neither does locking a `sync.Mutex`. `init` runs
+  at load time: a table it fills is being built. A function literal inside it runs later, and counts.
 - **Python**: module globals written (`global x` in a function, or `module.x = …` from outside), or changed in place,
   and class attributes set on the class. One that code sets only on instances (`out.done = True`) is each
   instance's own.

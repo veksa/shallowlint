@@ -663,8 +663,8 @@ error[shared-mutable-state]: Default is global state changed at runtime and shar
    = key: shared-mutable-state:state/state.go#Default
 
 warning[shared-mutable-state]: Hits is global state changed at runtime and shared by 2 modules: 1 write
-  --> state/state.go:17:5
-   = note: Visit mutates it at state/state.go:21:10
+  --> state/state.go:27:5
+   = note: Visit mutates it at state/state.go:31:10
    = note: read by b
    = help: hand Hits out through state's operations, or pass the state to the code that needs it, instead of a global others read
    = key: shared-mutable-state:state/state.go#Hits
@@ -676,7 +676,14 @@ error[shared-mutable-state]: Hooks is global state changed at runtime and shared
    = help: keep Hooks inside state and give it operations for the changes, or pass the state to the code that needs it
    = key: shared-mutable-state:state/state.go#Hooks
 
-shallowlint: 2 errors, 2 warnings
+warning[shared-mutable-state]: OnReload is global state changed at runtime and shared by 2 modules: 1 write
+  --> state/state.go:15:5
+   = note: mutates it at state/state.go:19:17
+   = note: read by b
+   = help: hand OnReload out through state's operations, or pass the state to the code that needs it, instead of a global others read
+   = key: shared-mutable-state:state/state.go#OnReload
+
+shallowlint: 2 errors, 3 warnings
 "
 `;
 

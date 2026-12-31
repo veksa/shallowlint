@@ -627,8 +627,8 @@ func (w *walker) visit(n ast.Node) bool {
 		w.addParams(set, node.Type.Params)
 		w.addParams(set, node.Type.Results)
 		w.params = append(w.params, set)
-		if w.depth == 0 {
-			// A function literal at load time; one inside a function is collected with it.
+		if len(w.params) == 1 {
+			// A function literal of the package; one inside a function is collected with it.
 			w.collectBuilt(node.Body)
 			w.collectPointers(node.Body)
 		}
@@ -672,14 +672,14 @@ func (w *walker) keyOr(name *ast.Ident) string {
 }
 
 // isBody: the block, the last node of the stack, is a function's body, whose code runs when the function is called,
-// not at load time.
+// not at load time. The body of `init` is none: it runs once, as its package loads.
 func (w *walker) isBody(block *ast.BlockStmt) bool {
 	if len(w.stack) < 2 {
 		return false
 	}
 	switch fn := w.stack[len(w.stack)-2].(type) {
 	case *ast.FuncDecl:
-		return fn.Body == block
+		return fn.Body == block && (fn.Recv != nil || fn.Name.Name != "init")
 	case *ast.FuncLit:
 		return fn.Body == block
 	}

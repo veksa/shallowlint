@@ -11,6 +11,16 @@ type Config struct{ Name string }
 
 func Bump() { Counter++ }
 
+// OnReload is set while the package loads, and again by the function init leaves running.
+var OnReload = map[string]int{}
+
+func init() {
+	OnReload["loaded"] = 1
+	watch(func() { OnReload["reloaded"]++ })
+}
+
+func watch(changed func()) { changed() }
+
 // Hit is a page's visits.
 type Hit struct{ Visits int }
 

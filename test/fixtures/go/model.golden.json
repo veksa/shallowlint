@@ -65,8 +65,8 @@
 {"target":"store/store.go:644","from":"store/store.go:1095","module":"store","file":"store/store.go","line":54,"column":13,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"store/store.go:644","from":"store/store.go:1095","module":"store","file":"store/store.go","line":54,"column":29,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"store/store.go:182","from":"store/store.go:1095","module":"store","file":"store/store.go","line":54,"column":47,"access":"type","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
-{"target":"store/store.go:368","from":null,"module":"store","file":"store/store.go","line":56,"column":15,"access":"write","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
-{"target":"store/store.go:302","from":null,"module":"store","file":"store/store.go","line":56,"column":25,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"store/store.go:368","from":null,"module":"store","file":"store/store.go","line":56,"column":15,"access":"write","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"store/store.go:302","from":null,"module":"store","file":"store/store.go","line":56,"column":25,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"store/store.go:1095","from":"store/store_test.go:38","module":"store","file":"store/store_test.go","line":5,"column":30,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"store/methods.go:107","from":"store/store_test.go:38","module":"store","file":"store/store_test.go","line":5,"column":36,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null}
 ],"imports":[

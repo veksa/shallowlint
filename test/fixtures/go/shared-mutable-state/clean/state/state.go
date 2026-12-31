@@ -19,6 +19,15 @@ const Limit = 3
 var Names = []string{"a", "b"}
 var Started = time.Now()
 
+// ByPrice is filled in by init, while the package loads, and nothing changes it later.
+var ByPrice = map[int]*Plan{}
+
+func init() {
+	for i := range Plans {
+		ByPrice[Plans[i].Price] = &Plans[i]
+	}
+}
+
 // Plan is one of the plans on sale.
 type Plan struct{ Price int }
 

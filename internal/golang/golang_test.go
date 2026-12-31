@@ -386,3 +386,24 @@ func make3() int { return 3 }
 		t.Errorf("in functions %v, want %v", got, want)
 	}
 }
+
+// init runs once, as its package loads; the functions written inside it run whenever they are called.
+func TestInitRunsAtLoadTime(t *testing.T) {
+	got := inFunctions(t, `package app
+
+type T struct{}
+
+func (T) init() { _ = method }
+
+func init() {
+	_ = loaded
+	go func() { _ = later }()
+}
+
+var loaded, later, method, below = 1, 2, 3, loaded
+`)
+	want := map[string][]bool{"T": {false}, "method": {true}, "loaded": {false, false}, "later": {true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("in functions %v, want %v", got, want)
+	}
+}
