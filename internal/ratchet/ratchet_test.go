@@ -209,3 +209,86 @@ func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
 		t.Errorf("got %v", err)
 	}
 }
+
+// The worktree of a revision gets the checkout's installed packages; the ones that are links to packages of the
+// repository itself lead to their code at that revision, not back into the checkout.
+func TestBaseLinksThePackagesOfTheRepositoryToTheirCodeAtThatRevision(t *testing.T) {
+	repo, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	write := func(name, text string) {
+		t.Helper()
+		file := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	link := func(target, name string) {
+		t.Helper()
+		file := filepath.Join(repo, name)
+		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(filepath.FromSlash(target), file); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(".gitignore", "node_modules\n")
+	write("web/packages/core/index.ts", "old")
+	write("web/packages/plain/index.ts", "old")
+	gitIn(t, repo, "init", "--quiet")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "--quiet", "-m", "start")
+	write("web/packages/core/index.ts", "new")
+	write("web/packages/added/index.ts", "new")
+	write("web/node_modules/installed/index.js", "installed")
+	write("web/node_modules/@vendor/tool/index.js", "installed")
+	write("web/node_modules/.cache/state", "cache")
+	write("web/node_modules/.store/deep/node_modules/deep/index.js", "installed")
+	link("../../packages/core", "web/node_modules/@scope/core")
+	link("../../packages/added", "web/node_modules/@scope/added")
+	link("../packages/plain", "web/node_modules/plain")
+	link(".store/deep/node_modules/deep", "web/node_modules/deep")
+	link("../nowhere", "web/node_modules/dangling")
+
+	read := map[string]string{}
+	base := "HEAD"
+	_, err = Run(nil, Options{Root: repo, WorkspaceRoot: repo, Base: &base, Action: Check, Version: "0.0.0",
+		AnalyseAt: func(folder string) ([]rules.Finding, error) {
+			for _, name := range []string{"installed/index.js", "@vendor/tool/index.js", "@scope/core/index.ts",
+				"@scope/added", "plain/index.ts", "deep/index.js", "dangling", ".cache"} {
+				file := filepath.Join(folder, "web", "node_modules", filepath.FromSlash(name))
+				if real, err := filepath.EvalSymlinks(file); err != nil {
+					read[name] = "missing"
+				} else if data, err := os.ReadFile(file); err != nil {
+					read[name] = "a folder"
+				} else if strings.HasPrefix(real, folder) {
+					read[name] = string(data) + ", in the worktree"
+				} else {
+					read[name] = string(data)
+				}
+			}
+			return nil, nil
+		}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := map[string]string{"installed/index.js": "installed", "@vendor/tool/index.js": "installed",
+		"@scope/core/index.ts": "old, in the worktree", "@scope/added": "missing", "plain/index.ts": "old, in the worktree",
+		"deep/index.js": "installed", "dangling": "missing", ".cache": "missing"}
+	if !reflect.DeepEqual(read, want) {
+		t.Errorf("read %v", read)
+	}
+	if lines := strings.Split(strings.TrimSpace(gitIn(t, repo, "worktree", "list")), "\n"); len(lines) != 1 {
+		t.Errorf("worktrees %v", lines)
+	}
+	for _, name := range []string{"web/node_modules/installed/index.js", "web/packages/core/index.ts", "web/node_modules/@scope/core/index.ts"} {
+		if _, err := os.Stat(filepath.Join(repo, name)); err != nil {
+			t.Errorf("the checkout lost %s", name)
+		}
+	}
+}

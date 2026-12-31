@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -44,8 +45,8 @@ func git(cwd string, args ...string) (string, error) {
 
 // FindingsAt is `--base <rev>`: the findings of a git revision, to compare against without a committed baseline —
 // "did this change make it worse?". The revision is checked out into a temporary worktree under
-// `.git/shallowlint/`, with the current checkout's `node_modules` linked in so packages resolve, and removed after
-// the run. Its findings are cached by commit, config and version.
+// `.git/shallowlint/`, with the packages of the current checkout's `node_modules` linked in so imports resolve, and
+// removed after the run. Its findings are cached by commit, config and version.
 //
 // It runs analyse on the same folder as root at revision rev. settings is everything else the findings depend on
 // (the config), for the cache key, written as JSON.stringify writes it; version is the shallowlint version.
@@ -98,11 +99,11 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 	if _, err := git(top, "worktree", "add", "--detach", "--quiet", tree, sha); err != nil {
 		return nil, err
 	}
-	var links []string
+	var linked []string
 	defer func() {
 		// A failure while cleaning up replaces the run's result, as a throw in a JavaScript `finally` does.
-		for _, link := range links {
-			if removeErr := os.Remove(link); removeErr != nil {
+		for _, folder := range linked {
+			if removeErr := os.RemoveAll(folder); removeErr != nil {
 				findings, err = nil, removeErr
 				return
 			}
@@ -118,7 +119,7 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 			_ = os.RemoveAll(tree)
 		}
 	}()
-	if err := linkDependencies(top, tree, 0, &links); err != nil {
+	if err := linkDependencies(top, tree, "", 0, &linked); err != nil {
 		return nil, err
 	}
 	findings, err = analyse(filepath.Join(tree, prefix))
@@ -138,31 +139,31 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 	return findings, nil
 }
 
-// linkDependencies links every `node_modules` of the checkout into the same place in the worktree.
-func linkDependencies(from, to string, depth int, links *[]string) error {
-	if _, err := os.Stat(to); err != nil {
+// linkDependencies gives the worktree the packages installed in the checkout: every `node_modules` of the checkout
+// becomes a folder of links in the same place of the worktree. linked are the folders it made.
+func linkDependencies(checkout, tree, folder string, depth int, linked *[]string) error {
+	if !exists(filepath.Join(tree, folder)) {
 		return nil
 	}
-	entries, err := os.ReadDir(from)
+	entries, err := os.ReadDir(filepath.Join(checkout, folder))
 	if err != nil {
 		return nil
 	}
 	for _, entry := range entries {
-		if !entry.IsDir() || strings.HasPrefix(entry.Name(), ".") {
-			continue
-		}
-		source := filepath.Join(from, entry.Name())
-		target := filepath.Join(to, entry.Name())
-		if entry.Name() == "node_modules" {
-			_, statErr := os.Stat(target)
-			if statErr != nil && !isLink(target) {
-				if err := os.Symlink(source, target); err != nil {
-					return err
-				}
-				*links = append(*links, target)
+		inner := filepath.Join(folder, entry.Name())
+		switch {
+		case strings.HasPrefix(entry.Name(), "."):
+		case entry.Name() == "node_modules":
+			info, err := os.Stat(filepath.Join(checkout, inner))
+			if err != nil || !info.IsDir() || exists(filepath.Join(tree, inner)) {
+				continue
 			}
-		} else if depth < maxDepth {
-			if err := linkDependencies(source, target, depth+1, links); err != nil {
+			*linked = append(*linked, filepath.Join(tree, inner))
+			if err := linkPackages(checkout, tree, inner); err != nil {
+				return err
+			}
+		case entry.IsDir() && depth < maxDepth:
+			if err := linkDependencies(checkout, tree, inner, depth+1, linked); err != nil {
 				return err
 			}
 		}
@@ -170,7 +171,56 @@ func linkDependencies(from, to string, depth int, links *[]string) error {
 	return nil
 }
 
-func isLink(file string) bool {
-	info, err := os.Lstat(file)
-	return err == nil && info.Mode()&os.ModeSymlink != 0
+// linkPackages links the packages of one `node_modules` folder. A link that leads into the repository itself is one of
+// its own packages, as workspaces install them: in the worktree it leads to the package as it was at that revision, or
+// is left out when there was none. Linked back into the checkout, its code would be no part of the worktree, and every
+// use of one package by another would be lost.
+func linkPackages(checkout, tree, folder string) error {
+	if err := os.Mkdir(filepath.Join(tree, folder), 0o777); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(filepath.Join(checkout, folder))
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), ".") {
+			// The package manager's own files, and the caches of tools: a run on the worktree has none to share.
+			continue
+		}
+		inner := filepath.Join(folder, entry.Name())
+		if entry.IsDir() && strings.HasPrefix(entry.Name(), "@") {
+			if err := linkPackages(checkout, tree, inner); err != nil {
+				return err
+			}
+			continue
+		}
+		target := filepath.Join(checkout, inner)
+		if entry.Type()&os.ModeSymlink != 0 {
+			real, err := filepath.EvalSymlinks(target)
+			if err != nil {
+				continue
+			}
+			if own, ok := strings.CutPrefix(real, checkout+string(filepath.Separator)); ok && !installed(own) {
+				target = filepath.Join(tree, own)
+				if !exists(target) {
+					continue
+				}
+			}
+		}
+		if err := os.Symlink(target, filepath.Join(tree, inner)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// installed tells whether a path of the repository lies in a `node_modules`: a package manager's store, not its code.
+func installed(file string) bool {
+	return slices.Contains(strings.Split(file, string(filepath.Separator)), "node_modules")
+}
+
+func exists(file string) bool {
+	_, err := os.Lstat(file)
+	return err == nil
 }
