@@ -172,7 +172,8 @@ func importBlock(tokens []token, i int) bool {
 // top-level `val`s; Swift `static let`s, top-level `let`s and enum raw values.
 func constants(tokens []token, language string) map[int]string {
 	found := map[int]string{}
-	// valueAt: the literal at j is the whole initializer, the statement ending after it.
+	// valueAt: the literal at j is the whole initializer, the statement ending after it. A comma starts another
+	// declaration, but in Python it makes the value a tuple.
 	valueAt := func(j int) bool {
 		if j >= len(tokens) || tokens[j].kind != text {
 			return false
@@ -181,7 +182,7 @@ func constants(tokens []token, language string) map[int]string {
 			return true
 		}
 		next := tokens[j+1].value
-		if next == ";" || next == "," || next == "}" || next == ")" {
+		if next == ";" || next == "}" || next == ")" || next == "," && language != "python" {
 			return true
 		}
 		// `as const`, a TypeScript literal typed as itself.

@@ -12,7 +12,8 @@ names kept in two modules is one thing to fix, however long it is.
   - TypeScript and JavaScript: a top-level `const`, a `static readonly` field, an enum member, a member of a
     top-level object literal (`const EVENTS = { ready: 'app:ready' }`).
   - Go: a `const`, alone or in a `const ( … )` block.
-  - Python: an `UPPER_CASE` name at module level or directly in a class body.
+  - Python: an `UPPER_CASE` name at module level or directly in a class body. A tuple (`A = "x-1", "x-2"`) is no
+    constant of its first value.
   - Rust: a `const` or a `static`.
   - Kotlin: a `const val`, or a top-level `val`.
   - Swift: a `static let`, a top-level `let`, or an enum case's raw value.
