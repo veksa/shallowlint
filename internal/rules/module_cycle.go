@@ -27,8 +27,8 @@ func (l *link) weight() int { return max(1, l.references.len()) }
 
 // moduleCycle is `module-cycle`: modules that import each other at load time. Type imports are erased and do not
 // count; a cycle closed only by lazy imports — dynamic `import()` or names used only inside functions — is a warning,
-// except in Go, whose compiler rejects any cycle.
-func moduleCycle(c *context) []Finding {
+// except in Go, whose compiler rejects any cycle. The second result is the modules of every cycle at load time.
+func moduleCycle(c *context) ([]Finding, [][]string) {
 	m, facts := c.model, c.facts
 	reexports := graph.NewEdges()
 	for i := range m.Imports {
@@ -240,7 +240,7 @@ func moduleCycle(c *context) []Finding {
 		}
 		report(component, true)
 	}
-	return findings
+	return findings, eager
 }
 
 func cyclesOnly(components [][]string) [][]string {

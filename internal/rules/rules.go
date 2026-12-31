@@ -2,7 +2,6 @@ package rules
 
 import (
 	"slices"
-	"strings"
 
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/model"
@@ -15,16 +14,10 @@ var RULES = []RuleID{ModuleCycle, Tangle, FieldLeak, ShallowModule, SharedMutabl
 // Run runs every rule over a model. Rules cannot be turned off, only tuned in the config. The result is never nil.
 func Run(m *model.Model, cfg config.Config) []Finding {
 	facts := buildFacts(m, config.FileGlobMatcher(cfg.Rules.DeadExport.Entry))
-	cycles := moduleCycle(&context{model: m, facts: facts, config: cfg, cyclic: func(string, string) bool { return false }})
+	cycles, loops := moduleCycle(&context{model: m, facts: facts, config: cfg, cyclic: func(string, string) bool { return false }})
 	group := map[string]int{}
-	for index, finding := range cycles {
-		if finding.Severity != "error" {
-			continue
-		}
-		for _, module := range strings.Split(strings.TrimPrefix(finding.Key, "module-cycle:"), "+") {
-			if module == "." {
-				module = ""
-			}
+	for index, modules := range loops {
+		for _, module := range modules {
 			group[module] = index
 		}
 	}

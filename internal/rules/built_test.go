@@ -74,6 +74,19 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 		}
 	})
 
+	// The path of a route may have a plus in it, as the key of a cycle has between its modules.
+	t.Run("a cycle in a folder named with a plus is not a tangle too", func(t *testing.T) {
+		var got []string
+		for _, finding := range checkBuilt(t, "module-cycle/plus") {
+			if finding.Rule == rules.ModuleCycle || finding.Rule == rules.Tangle {
+				got = append(got, finding.Key)
+			}
+		}
+		if want := []string{"module-cycle:src/routes/+shop+src/routes/+shop/cart"}; !reflect.DeepEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
 	t.Run("a forwarder counts as its target", func(t *testing.T) {
 		findings := checkBuilt(t, "shallow-module/fires")
 		if len(findings) == 0 || findings[0].Key != "shallow-module:src/store<-src/app" ||
