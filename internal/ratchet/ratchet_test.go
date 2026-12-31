@@ -363,3 +363,37 @@ func TestAStoreForgetsWhatWasNotAskedForLongest(t *testing.T) {
 		}
 	}
 }
+
+func TestASetThatGotSmallerIsBetterNotNew(t *testing.T) {
+	baseline := baselineOf("module-cycle:a+b+c+d", 4, "duplicate-code:x.ts+y.ts+z.ts", 90, "duplicate-code:p.ts+q.ts+r.ts", 50,
+		"module-cycle:src/routes/+page.ts+src/routes/shop/+page.ts+src/shop", 3)
+	findings := []rules.Finding{
+		finding("module-cycle:a+c", 2), finding("module-cycle:b+d", 2), // cut in two
+		finding("duplicate-code:x.ts+z.ts", 90), finding("duplicate-code:x.ts+y.ts", 91),
+		finding("duplicate-code:p.ts+q.ts+r.ts", 50), finding("duplicate-code:p.ts+q.ts", 40), // the larger one is still there
+		finding("module-cycle:src/routes/+page.ts+src/shop", 2),
+		finding("module-cycle:a+e", 2), finding("dead-export:a+c", 1),
+	}
+	want := []string{"better", "better", "better", "worse", "known", "new", "better", "new", "new"}
+	var got []string
+	for _, judged := range Compare(findings, baseline).Findings {
+		got = append(got, string(judged.Status))
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("got %v\nwant %v", got, want)
+	}
+
+	shrunk := Shrink(baseline, findings)
+	wanted := []string{"duplicate-code:p.ts+q.ts+r.ts", "module-cycle:a+c", "module-cycle:b+d", "duplicate-code:x.ts+z.ts",
+		"module-cycle:src/routes/+page.ts+src/shop"}
+	if !reflect.DeepEqual(shrunk.Keys(), wanted) {
+		t.Errorf("shrunk to %v", shrunk.Keys())
+	}
+	if beyond := shrunk.Beyond(baseline); beyond.Len() != 0 {
+		t.Errorf("shrinking lets in %v", beyond.Keys())
+	}
+	let := baselineOf("module-cycle:a+b+c+d", 4, "module-cycle:a+b", 2, "duplicate-code:x.ts+y.ts", 91, "duplicate-code:p.ts+q.ts+r.ts", 50)
+	if beyond := let.Beyond(baseline); !reflect.DeepEqual(beyond.Keys(), []string{"module-cycle:a+b", "duplicate-code:x.ts+y.ts"}) {
+		t.Errorf("let in %v", beyond.Keys())
+	}
+}

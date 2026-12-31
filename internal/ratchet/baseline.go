@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/jsjson"
@@ -139,15 +140,18 @@ func (b *Baseline) Covers(key string, metric int) bool {
 
 // Beyond is what the baseline lets in that an earlier one, nil for none, did not.
 func (b *Baseline) Beyond(earlier *Baseline) *Baseline {
+	if earlier == nil {
+		return b
+	}
 	beyond := NewBaseline()
 	for _, key := range b.keys {
-		metric := b.metrics[key]
-		if earlier != nil {
-			if was, ok := earlier.metrics[key]; ok && metric <= was {
-				continue
-			}
+		recorded := key
+		if _, ok := earlier.metrics[key]; !ok {
+			recorded, _ = earlier.cutFrom(key, func(key string) bool { _, ok := b.metrics[key]; return ok })
 		}
-		beyond.Set(key, metric)
+		if was, ok := earlier.metrics[recorded]; !ok || b.metrics[key] > was {
+			beyond.Set(key, b.metrics[key])
+		}
 	}
 	return beyond
 }
@@ -171,16 +175,22 @@ func Compare(findings []rules.Finding, baseline *Baseline) Comparison {
 	firing := map[string]bool{}
 	for _, finding := range findings {
 		firing[finding.Key] = true
+	}
+	for _, finding := range findings {
 		if baseline == nil {
 			judged = append(judged, Judged{Finding: finding, Status: New})
 			continue
 		}
 		was, ok := baseline.Get(finding.Key)
-		if !ok {
-			judged = append(judged, Judged{Finding: finding, Status: New})
-			continue
-		}
 		status := Known
+		if !ok {
+			larger, cut := baseline.cutFrom(finding.Key, func(key string) bool { return firing[key] })
+			if !cut {
+				judged = append(judged, Judged{Finding: finding, Status: New})
+				continue
+			}
+			was, status = baseline.metrics[larger], Better
+		}
 		if metric := float64(finding.Metric); metric > was {
 			status = Worse
 		} else if metric < was {
@@ -200,17 +210,66 @@ func Compare(findings []rules.Finding, baseline *Baseline) Comparison {
 	return Comparison{Findings: judged, Stale: stale}
 }
 
+// cutFrom finds what a finding about a set — the modules of a cycle, the files that share a copy — is the rest of: a
+// record of the same rule about all of the set and more, which is no longer there. A cycle of four cut down to three
+// has another key, but it is no new cycle.
+func (b *Baseline) cutFrom(key string, there func(key string) bool) (string, bool) {
+	rule, set := members(key)
+	if len(set) < 2 {
+		return "", false
+	}
+	found, size := "", 0
+	for _, larger := range b.keys {
+		if !strings.HasPrefix(larger, rule+":") || there(larger) {
+			continue
+		}
+		_, whole := members(larger)
+		if len(whole) <= len(set) || found != "" && len(whole) >= size {
+			continue
+		}
+		if !slices.ContainsFunc(set, func(member string) bool { return !slices.Contains(whole, member) }) {
+			found, size = larger, len(whole)
+		}
+	}
+	return found, found != ""
+}
+
+// members takes the key of a finding apart: its rule, and the set it is about. The members of a set are joined with a
+// plus; one that starts a file's name, as in `routes/+page.ts`, belongs to the name.
+func members(key string) (string, []string) {
+	rule, rest, _ := strings.Cut(key, ":")
+	var set []string
+	start := 0
+	for i := 1; i < len(rest); i++ {
+		if rest[i] == '+' && rest[i-1] != '/' && i > start {
+			set = append(set, rest[start:i])
+			start = i + 1
+		}
+	}
+	return rule, append(set, rest[start:])
+}
+
 // Changed is a finding the baseline does not cover: new, or worse than recorded.
 func Changed(finding Judged) bool { return finding.Status == New || finding.Status == Worse }
 
-// Shrink is `--shrink`: drop stale keys and lower the metrics that got better. It never adds a key or raises one, so
-// it is safe to run unattended: only a person, with `--update-baseline`, lets a finding in.
+// Shrink is `--shrink`: drop stale keys and lower the metrics that got better. It never adds a finding or raises one, so
+// it is safe to run unattended: only a person, with `--update-baseline`, lets a finding in. A set that got smaller is
+// recorded as what is left of it.
 func Shrink(baseline *Baseline, findings []rules.Finding) *Baseline {
 	current := BaselineOf(findings)
+	fires := func(key string) bool { _, ok := current.Get(key); return ok }
 	shrunk := NewBaseline()
 	for _, key := range baseline.keys {
 		if now, ok := current.Get(key); ok {
 			shrunk.Set(key, math.Min(baseline.metrics[key], now))
+		}
+	}
+	for _, key := range current.keys {
+		if _, recorded := baseline.Get(key); recorded {
+			continue
+		}
+		if larger, cut := baseline.cutFrom(key, fires); cut && current.metrics[key] <= baseline.metrics[larger] {
+			shrunk.Set(key, current.metrics[key])
 		}
 	}
 	return shrunk
