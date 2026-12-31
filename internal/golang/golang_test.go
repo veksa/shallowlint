@@ -490,3 +490,33 @@ func TestImportsInACircleAreReadTheSameEveryTime(t *testing.T) {
 		}
 	}
 }
+
+// Each name of `var a, b = f(), g()` uses its own value, and nothing of the others'.
+func TestEachNameOfADeclarationUsesItsOwnValue(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"go.mod": "module example.com/app\n\ngo 1.22\n",
+		"app.go": "package app\n\nfunc host() string { return \"\" }\n\nfunc port() int { return 1 }\n\nfunc both() (int, error) { return 1, nil }\n\n" +
+			"var Host, Port = host(), port()\n\nvar _, Next = host(), port()\n\nvar Size, Err = both()\n",
+	})
+	result, err := Read(Input{Root: root, Projects: []Project{{Dir: "", Files: []string{"app.go"}}}, Toolchain: FindToolchain()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{"": "app"}
+	for _, item := range result.Items {
+		names[item.Key] = item.Name
+	}
+	var got []string
+	for _, reference := range result.References {
+		from := ""
+		if reference.From != nil {
+			from = *reference.From
+		}
+		got = append(got, names[from]+" "+names[reference.Target])
+	}
+	want := []string{"Host host", "Port port", "app host", "Next port", "Size both"}
+	if !slices.Equal(got, want) {
+		t.Errorf("uses %q, want %q", got, want)
+	}
+}

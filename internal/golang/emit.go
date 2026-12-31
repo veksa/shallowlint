@@ -648,6 +648,15 @@ func (w *walker) visit(n ast.Node) bool {
 		}
 		return true
 	}
+	if spec, ok := w.above(0).(*ast.ValueSpec); ok && len(spec.Names) == len(spec.Values) {
+		// `var a, b = f(), g()`: each name has a value of its own.
+		if value, ok := n.(ast.Expr); ok {
+			if i := slices.Index(spec.Values, value); i > 0 {
+				w.owners = w.owners[:len(w.owners)-1]
+				w.owners = append(w.owners, w.keyOr(spec.Names[i]))
+			}
+		}
+	}
 	w.stack = append(w.stack, n)
 	switch node := n.(type) {
 	case *ast.FuncDecl:
