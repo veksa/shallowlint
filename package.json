@@ -37,7 +37,7 @@
     "node": ">=18"
   },
   "scripts": {
-    "check-all": "go vet ./... && go test ./...",
+    "check-all": "go vet ./... && go test ./... && go run ./cmd/shallowlint",
     "release": "node scripts/release.mjs"
   },
   "optionalDependencies": {

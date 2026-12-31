@@ -42,6 +42,8 @@ jobs:
           grep -q 'go.mod' model.txt
           if dist/shallowlint check test/fixtures/go/field-leak/fires --no-cache; then exit 1; fi
           dist/shallowlint check test/fixtures/go/field-leak/clean --no-cache
+      # shallowlint on its own code: Go and Python here, the other languages where their frontends are built.
+      - run: dist/shallowlint --no-cache --format github
 
   npm:
     name: npm packages
@@ -107,6 +109,7 @@ jobs:
           grep -q 'app/build.gradle.kts' model.txt
           if dist/shallowlint check test/fixtures/kotlin/field-leak/fires --no-cache; then exit 1; fi
           dist/shallowlint check test/fixtures/kotlin/field-leak/clean --no-cache
+          dist/shallowlint --no-cache --format github
       - run: node scripts/npm-packages.mjs kotlin
       - run: npm pack --dry-run ./dist/npm/kotlin
       - uses: actions/upload-artifact@v5
@@ -146,6 +149,7 @@ jobs:
           grep -q 'kit/Package.swift' model.txt
           if dist/shallowlint check test/fixtures/swift/field-leak/fires --no-cache; then exit 1; fi
           dist/shallowlint check test/fixtures/swift/field-leak/clean --no-cache
+          dist/shallowlint --no-cache --format github
       - run: node scripts/npm-packages.mjs swift
       # What shallowlint finds once npm has installed the meta package and its arm64 binary.
       - name: The installed binary is found
@@ -201,6 +205,7 @@ jobs:
           grep -q 'crates/core/Cargo.toml' model.txt
           if dist/shallowlint check test/fixtures/rust/field-leak/fires --no-cache; then exit 1; fi
           dist/shallowlint check test/fixtures/rust/field-leak/clean --no-cache
+          dist/shallowlint --no-cache --format github
       # What shallowlint finds once npm has installed the meta package and this platform's binary.
       - name: The installed binary is found
         run: |
@@ -262,6 +267,7 @@ jobs:
           grep -q 'ProjectSettings/ProjectVersion.txt' model.txt
           if dist/shallowlint check test/fixtures/csharp/field-leak/fires --no-cache; then exit 1; fi
           dist/shallowlint check test/fixtures/csharp/field-leak/clean --no-cache
+          dist/shallowlint --no-cache --format github
       # What shallowlint finds once npm has installed the meta package and this platform's binary.
       - name: The installed binary is found
         run: |
