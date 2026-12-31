@@ -87,6 +87,16 @@ func TestInstallKeepsWhatIsThereAndBringsItsOwnOldCommandUpToDate(t *testing.T) 
 		t.Errorf("a person's own command: %v", got)
 	}
 
+	// The lines nobody changed stay as they were, indented as the person has them.
+	const tabs = "{\n\t\"hooks\": {\n\t\t\"SessionStart\": [\n\t\t\t{\n\t\t\t\t\"hooks\": [\n\t\t\t\t\t{\n\t\t\t\t\t\t\"command\": \"npx shallowlint hook session-start\"\n\t\t\t\t\t}\n\t\t\t\t]\n\t\t\t}\n\t\t],\n" +
+		"\t\t\"Stop\": [\n\t\t\t{\n\t\t\t\t\"hooks\": [\n\t\t\t\t\t{\n\t\t\t\t\t\t\"command\": \"cd web && npx shallowlint hook stop\"\n\t\t\t\t\t}\n\t\t\t\t]\n\t\t\t}\n\t\t]\n\t}\n}\n"
+	write(tabs)
+	install("SessionStart")
+	want := strings.Replace(tabs, "npx shallowlint hook session-start", `cd \"$CLAUDE_PROJECT_DIR\" && npx shallowlint hook session-start`, 1)
+	if data, err := os.ReadFile(file); err != nil || string(data) != want {
+		t.Errorf("got\n%s\nwant\n%s", data, want)
+	}
+
 	for _, text := range []string{"[]", `{"hooks":[]}`, `{"hooks":{"Stop":{}}}`, "{"} {
 		write(text)
 		if _, err := agentNamed("claude").Install(folder); err == nil {

@@ -48,8 +48,9 @@ var Agents = []Agent{
 func (a Agent) Install(root string) ([]string, error) {
 	file := filepath.Join(root, filepath.FromSlash(a.File))
 	settings := jsjson.NewObject()
-	if data, err := os.ReadFile(file); err == nil {
-		parsed, err := jsjson.Parse(data)
+	before, err := os.ReadFile(file)
+	if err == nil {
+		parsed, err := jsjson.Parse(before)
 		if err != nil {
 			return nil, fmt.Errorf("%s: %w", a.File, err)
 		}
@@ -98,7 +99,7 @@ func (a Agent) Install(root string) ([]string, error) {
 		return nil, nil
 	}
 	settings.Set("hooks", hooks)
-	out, err := jsjson.MarshalIndent(settings, "")
+	out, err := jsjson.MarshalLike(before, settings)
 	if err != nil {
 		return nil, err
 	}
