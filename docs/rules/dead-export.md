@@ -37,8 +37,9 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
 
 ### Liveness
 
-- **A module's code runs when the module loads.** In TypeScript, JavaScript and Python, a live module loads what it
-  imports (value imports only, not type imports), and the module-level code of a loaded module uses what it refers to.
+- **A module's code runs when the module loads.** In TypeScript, JavaScript, Python and Go, a live module loads what it
+  imports (value imports only, not type imports), and the module-level code of a loaded module uses what it refers to:
+  a Go package imported for its `init` alone (`_ "app/commands/migrate"`) uses what `init` registers.
   A `require('<relative path>')` is an import too, and the names read off it are uses: `require('./a').b`,
   `const {b} = require('./a')`, and `a.b` after `const a = require('./a')`.
 - **A loaded module's exports are read by the type of the place its object goes to.** `lazy(() => import('./page'))`

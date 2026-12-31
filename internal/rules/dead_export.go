@@ -509,7 +509,7 @@ func (d *liveness) drain() {
 				d.mark(d.f.topOf(reference.Target))
 			}
 			language := d.f.languageOf(module)
-			if language != "" && language != "python" {
+			if language != "" && language != "python" && language != "go" {
 				continue
 			}
 			surface := d.isSurface(module)

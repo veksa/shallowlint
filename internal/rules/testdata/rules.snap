@@ -930,7 +930,14 @@ shallowlint: 0 errors, 10 warnings
 `;
 
 exports[`go dead-export > fires where it should, with a stable message 1`] = `
-"warning[dead-export]: Whisper is used only by tests
+"warning[dead-export]: Down is exported but never used
+  --> commands/drop/drop.go:8:6
+   = note: nothing else in commands/drop/drop.go is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:commands/drop/drop.go#Down
+
+warning[dead-export]: Whisper is used only by tests
   --> greet/greet.go:16:6
    = note: used by greet/greet_test.go
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
@@ -963,7 +970,7 @@ warning[dead-export]: nothing in legacy/legacy.go is used: its 2 exports are dea
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:legacy/legacy.go
 
-shallowlint: 0 errors, 5 warnings
+shallowlint: 0 errors, 6 warnings
 "
 `;
 
