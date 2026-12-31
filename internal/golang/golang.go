@@ -73,109 +73,12 @@ func Read(input Input) (*Result, error) {
 	if err != nil {
 		return nil, err
 	}
-	l := &loader{
-		root: root, fset: token.NewFileSet(), toolchain: input.Toolchain, generatedByConfig: input.Generated, files: input.Files,
-		pkgs: map[string]*pkg{}, byTypes: map[*types.Package]*pkg{},
-		dirs: map[string]bool{}, blocked: map[[2]string]bool{}, unresolved: map[string]bool{}, notes: map[string]bool{},
+	l, roots, result := readPackages(root, input, false)
+	if l.circle {
+		// The import that closes a circle goes unresolved, and which one that is depends on who came first: once more,
+		// in order. A library may close one that no build has, between two modules of the repository.
+		l, roots, result = readPackages(root, input, true)
 	}
-	result := &Result{}
-	l.modules = modulesOf(root, input.Projects)
-
-	// Packages: the folders of the files the projects own.
-	type rootPackage struct {
-		p       *pkg
-		project Project
-		tests   map[string]bool
-		testOut *packageModel
-	}
-	var roots []rootPackage
-	for _, project := range input.Projects {
-		mod := readGoMod(filepath.Join(root, filepath.FromSlash(project.Dir), "go.mod"))
-		config := path.Join(project.Dir, "go.mod")
-		result.Projects = append(result.Projects, ProjectSummary{Config: config, Dir: project.Dir, Files: len(project.Files)})
-		if mod == nil || mod.Path == "" {
-			result.Diagnostics = append(result.Diagnostics, fmt.Sprintf("go: %s has no module line; its imports of itself stay unresolved", config))
-			if mod == nil {
-				mod = &goMod{Dir: filepath.Join(root, filepath.FromSlash(project.Dir)), Require: map[string]string{}}
-			}
-		}
-		s := l.scopeFor(l.known(mod))
-		byDir := map[string]map[string]bool{}
-		for _, file := range project.Files {
-			folder := folderOf(file)
-			if byDir[folder] == nil {
-				byDir[folder] = map[string]bool{}
-			}
-			byDir[folder][file] = true
-		}
-		testsByDir := map[string]map[string]bool{}
-		for _, file := range project.Tests {
-			folder := folderOf(file)
-			if testsByDir[folder] == nil {
-				testsByDir[folder] = map[string]bool{}
-			}
-			testsByDir[folder][file] = true
-			// A folder of tests alone is a package too: the build of its tests.
-			if byDir[folder] == nil {
-				byDir[folder] = map[string]bool{}
-			}
-		}
-		for folder, files := range byDir {
-			rel := strings.TrimPrefix(strings.TrimPrefix(folder, project.Dir), "/")
-			importPath := mod.Path
-			if rel != "" {
-				importPath = path.Join(mod.Path, rel)
-			}
-			if importPath == "" {
-				importPath = folder
-			}
-			p := l.get(filepath.Join(root, filepath.FromSlash(folder)), importPath, fromRepo, s, 0)
-			p.emitted = files
-			roots = append(roots, rootPackage{p: p, project: project, tests: testsByDir[folder]})
-		}
-	}
-	sort.Slice(roots, func(i, j int) bool { return roots[i].p.dir < roots[j].p.dir })
-	packages := make([]*pkg, len(roots))
-	for i, r := range roots {
-		packages[i] = r.p
-	}
-	l.breakCycles(packages)
-
-	work := make(chan *pkg)
-	var wg sync.WaitGroup
-	for range max(1, runtime.GOMAXPROCS(0)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for p := range work {
-				l.load(p, []string{p.dir})
-			}
-		}()
-	}
-	for _, p := range packages {
-		work <- p
-	}
-	close(work)
-	wg.Wait()
-
-	// Tests, once every package of the repository is read.
-	testWork := make(chan *rootPackage)
-	for range max(1, runtime.GOMAXPROCS(0)) {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			for r := range testWork {
-				r.testOut = l.readTests(r.p, r.tests)
-			}
-		}()
-	}
-	for i := range roots {
-		if len(roots[i].tests) > 0 {
-			testWork <- &roots[i]
-		}
-	}
-	close(testWork)
-	wg.Wait()
 
 	modules := map[string]*model.Module{}
 	var order []string
@@ -248,6 +151,120 @@ func Read(input Input) (*Result, error) {
 	}
 	result.Stats = l.stats
 	return result, nil
+}
+
+// rootPackage is a package of a project, with its tests.
+type rootPackage struct {
+	p       *pkg
+	project Project
+	tests   map[string]bool
+	testOut *packageModel
+}
+
+// readPackages reads the projects' packages and what they import. inOrder reads one package at a time, and keeps the
+// downloaded ones apart from the repository's.
+func readPackages(root string, input Input, inOrder bool) (*loader, []rootPackage, *Result) {
+	l := &loader{
+		root: root, fset: token.NewFileSet(), toolchain: input.Toolchain, generatedByConfig: input.Generated, files: input.Files,
+		pkgs: map[string]*pkg{}, byTypes: map[*types.Package]*pkg{},
+		dirs: map[string]bool{}, apart: inOrder, unresolved: map[string]bool{}, notes: map[string]bool{},
+	}
+	result := &Result{}
+	l.modules = modulesOf(root, input.Projects)
+
+	// Packages: the folders of the files the projects own.
+	var roots []rootPackage
+	for _, project := range input.Projects {
+		mod := readGoMod(filepath.Join(root, filepath.FromSlash(project.Dir), "go.mod"))
+		config := path.Join(project.Dir, "go.mod")
+		result.Projects = append(result.Projects, ProjectSummary{Config: config, Dir: project.Dir, Files: len(project.Files)})
+		if mod == nil || mod.Path == "" {
+			result.Diagnostics = append(result.Diagnostics, fmt.Sprintf("go: %s has no module line; its imports of itself stay unresolved", config))
+			if mod == nil {
+				mod = &goMod{Dir: filepath.Join(root, filepath.FromSlash(project.Dir)), Require: map[string]string{}}
+			}
+		}
+		s := l.scopeFor(l.known(mod))
+		byDir := map[string]map[string]bool{}
+		for _, file := range project.Files {
+			folder := folderOf(file)
+			if byDir[folder] == nil {
+				byDir[folder] = map[string]bool{}
+			}
+			byDir[folder][file] = true
+		}
+		testsByDir := map[string]map[string]bool{}
+		for _, file := range project.Tests {
+			folder := folderOf(file)
+			if testsByDir[folder] == nil {
+				testsByDir[folder] = map[string]bool{}
+			}
+			testsByDir[folder][file] = true
+			// A folder of tests alone is a package too: the build of its tests.
+			if byDir[folder] == nil {
+				byDir[folder] = map[string]bool{}
+			}
+		}
+		for folder, files := range byDir {
+			rel := strings.TrimPrefix(strings.TrimPrefix(folder, project.Dir), "/")
+			importPath := mod.Path
+			if rel != "" {
+				importPath = path.Join(mod.Path, rel)
+			}
+			if importPath == "" {
+				importPath = folder
+			}
+			p := l.get(filepath.Join(root, filepath.FromSlash(folder)), importPath, fromRepo, s, 0)
+			p.emitted = files
+			roots = append(roots, rootPackage{p: p, project: project, tests: testsByDir[folder]})
+		}
+	}
+	sort.Slice(roots, func(i, j int) bool { return roots[i].p.dir < roots[j].p.dir })
+	packages := make([]*pkg, len(roots))
+	for i, r := range roots {
+		packages[i] = r.p
+	}
+
+	workers := max(1, runtime.GOMAXPROCS(0))
+	if inOrder {
+		workers = 1
+	}
+	work := make(chan *pkg)
+	var wg sync.WaitGroup
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for p := range work {
+				l.load(p, nil)
+			}
+		}()
+	}
+	for _, p := range packages {
+		work <- p
+	}
+	close(work)
+	wg.Wait()
+
+	// Tests, once every package of the repository is read.
+	testWork := make(chan *rootPackage)
+	for range workers {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for r := range testWork {
+				r.testOut = l.readTests(r.p, r.tests)
+			}
+		}()
+	}
+	for i := range roots {
+		if len(roots[i].tests) > 0 {
+			testWork <- &roots[i]
+		}
+	}
+	close(testWork)
+	wg.Wait()
+	return l, roots, result
 }
 
 // known is the module of the list with the same folder as a go.mod read again, so that its scope is shared.

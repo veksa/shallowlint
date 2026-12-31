@@ -57,13 +57,11 @@ func (l *loader) readTests(p *pkg, files map[string]bool) *packageModel {
 	variant := p
 	if len(inside) > 0 {
 		variant = &pkg{dir: p.dir, path: p.path, kind: fromRepo, scope: p.scope, platform: p.platform, emitted: files, keys: p.keys}
-		variant.once.Do(func() {})
 		l.checkTests(variant, append(slices.Clip(p.sources), inside...), inside, nil)
 		out.add(variant.out)
 	}
 	if len(outside) > 0 {
 		external := &pkg{dir: p.dir, path: p.path + "_test", kind: fromRepo, scope: p.scope, platform: p.platform, emitted: files}
-		external.once.Do(func() {})
 		var override map[string]*types.Package
 		if variant.types != nil {
 			override = map[string]*types.Package{p.dir: variant.types}
@@ -82,7 +80,7 @@ func (l *loader) checkTests(p *pkg, sources, tests []*source, override map[strin
 	}
 	info := &types.Info{Uses: map[*ast.Ident]types.Object{}, Defs: map[*ast.Ident]types.Object{}}
 	config := types.Config{
-		Importer:    &importer{l: l, from: p, chain: []string{p.dir}, override: override},
+		Importer:    &importer{l: l, from: p, override: override},
 		FakeImportC: true,
 		Error:       func(error) {},
 		Sizes:       types.SizesFor("gc", "amd64"),

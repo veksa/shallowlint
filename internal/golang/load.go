@@ -12,8 +12,6 @@ import (
 	"os"
 	"path"
 	"path/filepath"
-	"slices"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
@@ -53,7 +51,11 @@ type pkg struct {
 	// sources are the parsed files of a package the model is written for, for the build of its tests.
 	sources []*source
 
-	once  sync.Once
+	// done is closed once the package is read, nil until someone starts; needs is the package it waits for meanwhile.
+	// Both are the loader's, under its lock.
+	done  chan struct{}
+	needs *pkg
+
 	types *types.Package
 	out   *packageModel
 	// keys are the model keys of the items the package declares, by the position of their name.
@@ -94,9 +96,10 @@ type loader struct {
 	pkgs    map[string]*pkg
 	byTypes map[*types.Package]*pkg
 	dirs    map[string]bool
-	// blocked are imports between repository packages that close an import cycle: left unresolved so that no two
-	// packages wait for each other.
-	blocked map[[2]string]bool
+	// circle: a package waited for one that waits for it, and the import between them was left unresolved.
+	circle bool
+	// apart: a downloaded package takes the versions its module asks for, never a package of the repository.
+	apart bool
 	// unresolved are the imports nothing provides, as `file: path`.
 	unresolved map[string]bool
 	notes      map[string]bool
@@ -182,8 +185,9 @@ func (l *loader) resolve(importPath string, from *pkg) (string, kind) {
 			return dir, fromStd
 		}
 	}
+	apart := l.apart && from.kind == fromModule
 	for _, mod := range l.modules {
-		if within(importPath, mod.Path) {
+		if within(importPath, mod.Path) && !apart {
 			dir := filepath.Join(mod.Dir, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(importPath, mod.Path), "/")))
 			if l.isDir(dir) {
 				return dir, l.kindOf(dir)
@@ -206,7 +210,7 @@ func (l *loader) resolve(importPath string, from *pkg) (string, kind) {
 				}
 				rest := strings.TrimPrefix(strings.TrimPrefix(importPath, r.Old), "/")
 				if r.Dir != "" {
-					if dir := filepath.Join(r.Dir, filepath.FromSlash(rest)); l.isDir(dir) {
+					if dir := filepath.Join(r.Dir, filepath.FromSlash(rest)); l.isDir(dir) && !apart {
 						return dir, l.kindOf(dir)
 					}
 				} else if dir := l.cached(r.New, r.NewVersion, rest); dir != "" {
@@ -327,10 +331,8 @@ func (l *loader) work(folder string) *goMod {
 // importer resolves the imports of one package, loading each imported package in the asking goroutine when no one
 // else has started it.
 type importer struct {
-	l     *loader
-	from  *pkg
-	chain []string
-	files map[string]string
+	l    *loader
+	from *pkg
 	// override are packages that stand in for a folder's: an external test package imports the build of its
 	// package that holds the in-package tests.
 	override map[string]*types.Package
@@ -348,27 +350,57 @@ func (im *importer) ImportFrom(importPath, _ string, _ types.ImportMode) (*types
 	if stand, ok := im.override[dir]; ok && dir != "" {
 		return stand, nil
 	}
-	if dir == "" || im.l.blocked[[2]string{im.from.dir, dir}] || slices.Contains(im.chain, dir) {
+	var target *pkg
+	if dir != "" {
+		s := im.from.scope
+		if k == fromRepo || k == fromLocal {
+			s = im.l.scopeOf(dir, s)
+		}
+		target = im.l.get(dir, importPath, k, s, im.from.platform)
+	}
+	if target == nil || !im.l.load(target, im.from) {
 		if im.from.emitted != nil {
 			atomic.AddInt64(&im.l.stats.Unresolved, 1)
 		}
 		return nil, errUnresolved
 	}
-	s := im.from.scope
-	if k == fromRepo || k == fromLocal {
-		s = im.l.scopeOf(dir, s)
-	}
-	target := im.l.get(dir, importPath, k, s, im.from.platform)
-	im.l.load(target, append(slices.Clone(im.chain), dir))
 	if target.types == nil {
 		return nil, errUnresolved
 	}
 	return target.types, nil
 }
 
-// load reads and checks a package once; a caller that comes while another goroutine loads it waits.
-func (l *loader) load(p *pkg, chain []string) {
-	p.once.Do(func() { l.check(p, chain) })
+// load reads and checks a package once, for the one that imports it, nil for none; a caller that comes while another
+// goroutine loads it waits. False when that would last forever: the package waits, itself or through others, for the
+// one that imports it.
+func (l *loader) load(p, from *pkg) bool {
+	l.mu.Lock()
+	if from != nil {
+		for next := p; next != nil; next = next.needs {
+			if next == from {
+				l.circle = true
+				l.mu.Unlock()
+				return false
+			}
+		}
+		from.needs = p
+	}
+	first := p.done == nil
+	if first {
+		p.done = make(chan struct{})
+	}
+	l.mu.Unlock()
+	if first {
+		l.check(p)
+		close(p.done)
+	}
+	<-p.done
+	if from != nil {
+		l.mu.Lock()
+		from.needs = nil
+		l.mu.Unlock()
+	}
+	return true
 }
 
 // filesOf reads the package's Go files that are not tests, with their text.
@@ -489,7 +521,7 @@ func (l *loader) note(text string) {
 
 // check parses and type-checks a package: a repository package in full, with the information the model needs;
 // any other only for its declarations.
-func (l *loader) check(p *pkg, chain []string) {
+func (l *loader) check(p *pkg) {
 	sources := l.parse(p, l.buildable(p, l.filesOf(p)))
 	switch p.kind {
 	case fromRepo:
@@ -508,7 +540,7 @@ func (l *loader) check(p *pkg, chain []string) {
 	for i, s := range sources {
 		files[i] = s.file
 	}
-	im := &importer{l: l, from: p, chain: chain}
+	im := &importer{l: l, from: p}
 	emitted := p.emitted != nil
 	var info *types.Info
 	if emitted {
@@ -586,73 +618,4 @@ func hasGeneratedHeader(text []byte) bool {
 		}
 	}
 	return false
-}
-
-// importsOf are the import paths of a package's files, read without the bodies, for the cycle check.
-func (l *loader) importsOf(p *pkg) []string {
-	seen := map[string]bool{}
-	var paths []string
-	for _, s := range l.buildable(&pkg{dir: p.dir, kind: p.kind, platform: p.platform}, l.filesOf(&pkg{dir: p.dir})) {
-		file, _ := parser.ParseFile(token.NewFileSet(), s.abs, s.text, parser.ImportsOnly)
-		if file == nil {
-			continue
-		}
-		for _, spec := range file.Imports {
-			value := strings.Trim(spec.Path.Value, "\"`")
-			if !seen[value] {
-				seen[value] = true
-				paths = append(paths, value)
-			}
-		}
-	}
-	sort.Strings(paths)
-	return paths
-}
-
-// breakCycles finds imports between repository packages that close a cycle — code the go command would refuse —
-// and blocks them, so that loading never waits in a circle.
-func (l *loader) breakCycles(roots []*pkg) {
-	graph := map[string][]string{}
-	var visit func(p *pkg)
-	visit = func(p *pkg) {
-		if _, ok := graph[p.dir]; ok {
-			return
-		}
-		graph[p.dir] = nil
-		for _, importPath := range l.importsOf(p) {
-			dir, k := l.resolve(importPath, p)
-			if dir == "" || (k != fromRepo && k != fromLocal) {
-				continue
-			}
-			graph[p.dir] = append(graph[p.dir], dir)
-			visit(l.get(dir, importPath, k, l.scopeOf(dir, p.scope), p.platform))
-		}
-	}
-	for _, p := range roots {
-		visit(p)
-	}
-	state := map[string]int{}
-	var walk func(dir string)
-	walk = func(dir string) {
-		state[dir] = 1
-		for _, next := range graph[dir] {
-			switch state[next] {
-			case 0:
-				walk(next)
-			case 1:
-				l.blocked[[2]string{dir, next}] = true
-			}
-		}
-		state[dir] = 2
-	}
-	dirs := make([]string, 0, len(graph))
-	for dir := range graph {
-		dirs = append(dirs, dir)
-	}
-	sort.Strings(dirs)
-	for _, dir := range dirs {
-		if state[dir] == 0 {
-			walk(dir)
-		}
-	}
 }

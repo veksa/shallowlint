@@ -407,3 +407,55 @@ var loaded, later, method, below = 1, 2, 3, loaded
 		t.Errorf("in functions %v, want %v", got, want)
 	}
 }
+
+// Two modules, each fine on its own: app imports a library that imports kit, a copy of which app has in its vendor
+// folder, and the repository's kit imports app. Then a circle inside one module, which go does not build. Neither
+// hangs, and the import left out is the same one every time.
+func TestImportsInACircleAreReadTheSameEveryTime(t *testing.T) {
+	defer runtime.GOMAXPROCS(runtime.GOMAXPROCS(8))
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"app/go.mod":      "module example.com/app\n\ngo 1.22\n\nrequire (\n\texample.com/kit v1.0.0\n\texample.com/lib v1.0.0\n)\n",
+		"app/main.go":     "package main\n\nimport \"example.com/app/core\"\n\nfunc main() { core.Run() }\n",
+		"app/core/run.go": "package core\n\nimport \"example.com/lib\"\n\nfunc Run() { lib.Do().Stop() }\n",
+		"app/vendor/modules.txt": "# example.com/kit v1.0.0\n## explicit\nexample.com/kit/api\n" +
+			"# example.com/lib v1.0.0\n## explicit\nexample.com/lib\n",
+		"app/vendor/example.com/kit/api/api.go": "package api\n\ntype ID int\n\nfunc (ID) Stop() {}\n",
+		"app/vendor/example.com/lib/lib.go":     "package lib\n\nimport \"example.com/kit/api\"\n\nfunc Do() api.ID { return 1 }\n",
+		"kit/go.mod":                            "module example.com/kit\n\ngo 1.22\n\nrequire example.com/app v1.0.0\n",
+		"kit/api/api.go":                        "package api\n\nimport \"example.com/app/core\"\n\ntype ID int\n\nfunc (ID) Stop() { core.Run() }\n",
+		"loop/go.mod":                           "module example.com/loop\n\ngo 1.22\n",
+		"loop/a/a.go":                           "package a\n\nimport \"example.com/loop/b\"\n\nfunc A() { b.B() }\n",
+		"loop/b/b.go":                           "package b\n\nimport \"example.com/loop/c\"\n\nfunc B() { c.C() }\n",
+		"loop/c/c.go":                           "package c\n\nimport \"example.com/loop/a\"\n\nfunc C() { a.A() }\n",
+	})
+	input := Input{Root: root, Toolchain: FindToolchain(), Projects: []Project{
+		{Dir: "app", Files: []string{"app/main.go", "app/core/run.go"}},
+		{Dir: "kit", Files: []string{"kit/api/api.go"}},
+		{Dir: "loop", Files: []string{"loop/a/a.go", "loop/b/b.go", "loop/c/c.go"}},
+	}}
+	names := map[string]string{}
+	for range 50 {
+		result, err := Read(input)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, item := range result.Items {
+			names[item.Key] = item.Name
+		}
+		var got []string
+		for _, reference := range result.References {
+			if reference.Access == "call" {
+				got = append(got, reference.File+": "+names[reference.Target])
+			}
+		}
+		// The library's kit is the one app has vendored, so Stop is no method of the repository's.
+		want := []string{"app/main.go: Run", "kit/api/api.go: Run", "loop/a/a.go: B", "loop/b/b.go: C"}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("calls %q, want %q", got, want)
+		}
+		if edges := len(result.Imports); edges != 6 {
+			t.Fatalf("%d imports, want every one the code states: %+v", edges, result.Imports)
+		}
+	}
+}
