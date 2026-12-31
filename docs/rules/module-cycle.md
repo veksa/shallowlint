@@ -82,6 +82,10 @@ One note per edge in the cycle, with the names it uses. The `help` line names th
 the fewest references, and an edge up to an enclosing folder wins a tie. When a file imports its own folder's
 `index`, the message says which files to import directly instead.
 
+In a language whose files see each other without an import (Kotlin, Swift, Rust, C#) it reads `2 modules use each
+other: src/Alpha, src/Beta`. A cycle closed only by lazy edges reads `a lazy import hides a cycle between 2 modules`
+in TypeScript and Python.
+
 ## How to fix
 
 - Move what both modules need into a third module that imports neither.

@@ -30,6 +30,9 @@ func (l *link) weight() int { return max(1, l.references.len()) }
 // except in Go, whose compiler rejects any cycle.
 func moduleCycle(c *context) []Finding { return c.importCycles().findings }
 
+// noImports are the languages whose files see each other without an import: a cycle there is told as one of uses.
+var noImports = map[string]bool{"kotlin": true, "swift": true, "rust": true, "csharp": true}
+
 // importCycles are the cycles of a model: what module-cycle says of them, and the number of the cycle at load time each
 // module is in.
 type importCycles struct {
@@ -251,6 +254,9 @@ func findCycles(c *context) ([]Finding, [][]string) {
 		if hidden {
 			message = fmt.Sprintf("a lazy import hides a cycle between %d modules: %s", len(component), shown)
 			severity = "warning"
+		}
+		if noImports[c.facts.languageOf(component[0])] {
+			message = fmt.Sprintf("%d modules use each other: %s", len(component), shown)
 		}
 		findings = append(findings, Finding{
 			Rule:     ModuleCycle,

@@ -142,14 +142,14 @@ shallowlint: 1 error, 0 warnings
 `;
 
 exports[`kotlin module-cycle > fires where it should, with a stable message 1`] = `
-"error[module-cycle]: 2 modules import each other: src/main/kotlin/demo/alpha/Alpha, src/main/kotlin/demo/beta/Beta
+"error[module-cycle]: 2 modules use each other: src/main/kotlin/demo/alpha/Alpha, src/main/kotlin/demo/beta/Beta
   --> src/main/kotlin/demo/beta/Beta.kt:7:1
    = note: src/main/kotlin/demo/alpha/Alpha -> src/main/kotlin/demo/beta/Beta at src/main/kotlin/demo/alpha/Alpha.kt:5 uses Beta
    = note: src/main/kotlin/demo/beta/Beta -> src/main/kotlin/demo/alpha/Alpha at src/main/kotlin/demo/beta/Beta.kt:7 uses alphaDefault
    = help: cut src/main/kotlin/demo/beta/Beta -> src/main/kotlin/demo/alpha/Alpha: 1 reference
    = key: module-cycle:src/main/kotlin/demo/alpha/Alpha+src/main/kotlin/demo/beta/Beta
 
-error[module-cycle]: 2 modules import each other: src/main/kotlin/demo/store/Store, src/main/kotlin/demo/sync/Sync
+error[module-cycle]: 2 modules use each other: src/main/kotlin/demo/store/Store, src/main/kotlin/demo/sync/Sync
   --> src/main/kotlin/demo/store/Store.kt:6:1
    = note: src/main/kotlin/demo/store/Store -> src/main/kotlin/demo/sync/Sync at src/main/kotlin/demo/store/Store.kt:6 uses Sync
    = note: src/main/kotlin/demo/sync/Sync -> src/main/kotlin/demo/store/Store at src/main/kotlin/demo/sync/Sync.kt:5 uses Store
@@ -223,7 +223,7 @@ shallowlint: 1 error, 0 warnings
 `;
 
 exports[`swift module-cycle > fires where it should, with a stable message 1`] = `
-"warning[module-cycle]: a lazy import hides a cycle between 2 modules: Sources/Demo/alpha/Alpha, Sources/Demo/beta/Beta
+"warning[module-cycle]: 2 modules use each other: Sources/Demo/alpha/Alpha, Sources/Demo/beta/Beta
   --> Sources/Demo/beta/Beta.swift:3:1
    = note: Sources/Demo/alpha/Alpha -> Sources/Demo/beta/Beta (lazy) at Sources/Demo/alpha/Alpha.swift:3 uses Beta
    = note: Sources/Demo/beta/Beta -> Sources/Demo/alpha/Alpha (lazy) at Sources/Demo/beta/Beta.swift:3 uses alphaDefault
@@ -295,7 +295,7 @@ shallowlint: 1 error, 0 warnings
 `;
 
 exports[`rust module-cycle > fires where it should, with a stable message 1`] = `
-"warning[module-cycle]: a lazy import hides a cycle between 2 modules: src/alpha, src/beta
+"warning[module-cycle]: 2 modules use each other: src/alpha, src/beta
   --> src/alpha.rs:3:1
    = note: src/alpha -> src/beta (lazy) at src/alpha.rs:3 uses BASE
    = note: src/beta -> src/alpha (lazy) at src/beta.rs:4 uses alpha_default
@@ -1550,14 +1550,14 @@ shallowlint: 0 errors, 2 warnings
 `;
 
 exports[`csharp module-cycle > fires where it should, with a stable message 1`] = `
-"warning[module-cycle]: a lazy import hides a cycle between 2 modules: src/Alpha, src/Beta
+"warning[module-cycle]: 2 modules use each other: src/Alpha, src/Beta
   --> src/Alpha.cs:6:1
    = note: src/Alpha -> src/Beta (lazy) at src/Alpha.cs:6 uses Beta
    = note: src/Beta -> src/Alpha (lazy) at src/Beta.cs:7 uses Alpha
    = help: cut src/Alpha -> src/Beta: 2 references
    = key: module-cycle:src/Alpha+src/Beta
 
-error[module-cycle]: 2 modules import each other: src/Cache, src/Store
+error[module-cycle]: 2 modules use each other: src/Cache, src/Store
   --> src/Cache.cs:5:1
    = note: src/Cache -> src/Store at src/Cache.cs:5 uses Store
    = note: src/Store -> src/Cache at src/Store.cs:6 uses Cache
