@@ -367,25 +367,34 @@ func TestAStoreForgetsWhatWasNotAskedForLongest(t *testing.T) {
 func TestASetThatGotSmallerIsBetterNotNew(t *testing.T) {
 	baseline := baselineOf("module-cycle:a+b+c+d", 4, "duplicate-code:x.ts+y.ts+z.ts", 90, "duplicate-code:p.ts+q.ts+r.ts", 50,
 		"module-cycle:src/routes/+page.ts+src/routes/shop/+page.ts+src/shop", 3)
-	findings := []rules.Finding{
-		finding("module-cycle:a+c", 2), finding("module-cycle:b+d", 2), // cut in two
-		finding("duplicate-code:x.ts+z.ts", 90), finding("duplicate-code:x.ts+y.ts", 91),
-		finding("duplicate-code:p.ts+q.ts+r.ts", 50), finding("duplicate-code:p.ts+q.ts", 40), // the larger one is still there
-		finding("module-cycle:src/routes/+page.ts+src/shop", 2),
-		finding("module-cycle:a+e", 2), finding("dead-export:a+c", 1),
+	tests := []struct {
+		finding rules.Finding
+		status  Status
+	}{
+		{finding("module-cycle:a+c", 2), Better}, // cut in two
+		{finding("module-cycle:b+d", 2), Better},
+		{finding("duplicate-code:x.ts+z.ts", 60), Better},
+		{finding("duplicate-code:x.ts+y.ts", 31), New}, // more than the rest of it
+		{finding("duplicate-code:p.ts+q.ts+r.ts", 30), Better},
+		{finding("duplicate-code:p.ts+q.ts", 20), Better}, // one of the copies is gone from r.ts
+		{finding("duplicate-code:q.ts+r.ts", 1), New},
+		{finding("module-cycle:src/routes/+page.ts+src/shop", 2), Better},
+		{finding("module-cycle:a+e", 2), New},
+		{finding("dead-export:a+c", 1), New},
 	}
-	want := []string{"better", "better", "better", "worse", "known", "new", "better", "new", "new"}
-	var got []string
-	for _, judged := range Compare(findings, baseline).Findings {
-		got = append(got, string(judged.Status))
+	var findings []rules.Finding
+	for _, test := range tests {
+		findings = append(findings, test.finding)
 	}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got %v\nwant %v", got, want)
+	for i, judged := range Compare(findings, baseline).Findings {
+		if judged.Status != tests[i].status {
+			t.Errorf("%s is %s, want %s", judged.Finding.Key, judged.Status, tests[i].status)
+		}
 	}
 
 	shrunk := Shrink(baseline, findings)
 	wanted := []string{"duplicate-code:p.ts+q.ts+r.ts", "module-cycle:a+c", "module-cycle:b+d", "duplicate-code:x.ts+z.ts",
-		"module-cycle:src/routes/+page.ts+src/shop"}
+		"duplicate-code:p.ts+q.ts", "module-cycle:src/routes/+page.ts+src/shop"}
 	if !reflect.DeepEqual(shrunk.Keys(), wanted) {
 		t.Errorf("shrunk to %v", shrunk.Keys())
 	}

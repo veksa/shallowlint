@@ -144,13 +144,16 @@ func (b *Baseline) Beyond(earlier *Baseline) *Baseline {
 		return b
 	}
 	beyond := NewBaseline()
+	left := restOf(earlier, b)
 	for _, key := range b.keys {
-		recorded := key
-		if _, ok := earlier.metrics[key]; !ok {
-			recorded, _ = earlier.cutFrom(key, func(key string) bool { _, ok := b.metrics[key]; return ok })
+		metric := b.metrics[key]
+		was, ok := earlier.metrics[key]
+		if !ok {
+			_, ok = left.of(key, metric)
+			was = metric
 		}
-		if was, ok := earlier.metrics[recorded]; !ok || b.metrics[key] > was {
-			beyond.Set(key, b.metrics[key])
+		if !ok || metric > was {
+			beyond.Set(key, metric)
 		}
 	}
 	return beyond
@@ -172,55 +175,69 @@ func BaselineOf(findings []rules.Finding) *Baseline {
 // Compare judges findings against a baseline; a nil baseline makes every finding new.
 func Compare(findings []rules.Finding, baseline *Baseline) Comparison {
 	judged := make([]Judged, 0, len(findings))
-	firing := map[string]bool{}
-	for _, finding := range findings {
-		firing[finding.Key] = true
-	}
-	for _, finding := range findings {
-		if baseline == nil {
+	stale := []Stale{}
+	if baseline == nil {
+		for _, finding := range findings {
 			judged = append(judged, Judged{Finding: finding, Status: New})
-			continue
 		}
+		return Comparison{Findings: judged, Stale: stale}
+	}
+	now := BaselineOf(findings)
+	left := restOf(baseline, now)
+	for _, finding := range findings {
+		metric := float64(finding.Metric)
 		was, ok := baseline.Get(finding.Key)
-		status := Known
 		if !ok {
-			larger, cut := baseline.cutFrom(finding.Key, func(key string) bool { return firing[key] })
+			larger, cut := left.of(finding.Key, metric)
 			if !cut {
 				judged = append(judged, Judged{Finding: finding, Status: New})
 				continue
 			}
-			was, status = baseline.metrics[larger], Better
+			was = baseline.metrics[larger]
 		}
-		if metric := float64(finding.Metric); metric > was {
+		status := Known
+		if metric > was {
 			status = Worse
-		} else if metric < was {
+		} else if metric < was || !ok {
 			status = Better
 		}
 		judged = append(judged, Judged{Finding: finding, Status: status, Was: &was})
 	}
-	stale := []Stale{}
-	if baseline != nil {
-		for _, key := range baseline.keys {
-			if !firing[key] {
-				stale = append(stale, Stale{Key: key, Metric: baseline.metrics[key]})
-			}
+	for _, key := range baseline.keys {
+		if _, fires := now.Get(key); !fires {
+			stale = append(stale, Stale{Key: key, Metric: baseline.metrics[key]})
 		}
 	}
 	slices.SortStableFunc(stale, func(a, b Stale) int { return textorder.Compare(a.Key, b.Key) })
 	return Comparison{Findings: judged, Stale: stale}
 }
 
-// cutFrom finds what a finding about a set — the modules of a cycle, the files that share a copy — is the rest of: a
-// record of the same rule about all of the set and more, which is no longer there. A cycle of four cut down to three
-// has another key, but it is no new cycle.
-func (b *Baseline) cutFrom(key string, there func(key string) bool) (string, bool) {
+// rest tells which findings about a set — the modules of a cycle, the files that share a copy — are what is left of a
+// larger one on record: a cycle of four cut down to three has another key, but it is no new cycle, and a copy in two
+// files is not new when it was in three.
+type rest struct {
+	before *Baseline
+	// room is how much smaller each finding on record has got, less what was told to be left of it.
+	room map[string]float64
+}
+
+func restOf(before, now *Baseline) rest {
+	room := map[string]float64{}
+	for key, was := range before.metrics {
+		room[key] = was - now.metrics[key]
+	}
+	return rest{before, room}
+}
+
+// of finds the larger set a finding that is not on record is left of: the smallest one that has room for it.
+func (r rest) of(key string, metric float64) (string, bool) {
 	rule, set := members(key)
 	if len(set) < 2 {
 		return "", false
 	}
 	found, size := "", 0
-	for _, larger := range b.keys {
-		if !strings.HasPrefix(larger, rule+":") || there(larger) {
+	for _, larger := range r.before.keys {
+		if !strings.HasPrefix(larger, rule+":") || r.room[larger] < metric {
 			continue
 		}
 		_, whole := members(larger)
@@ -231,7 +248,11 @@ func (b *Baseline) cutFrom(key string, there func(key string) bool) (string, boo
 			found, size = larger, len(whole)
 		}
 	}
-	return found, found != ""
+	if found == "" {
+		return "", false
+	}
+	r.room[found] -= metric
+	return found, true
 }
 
 // members takes the key of a finding apart: its rule, and the set it is about. The members of a set are joined with a
@@ -257,18 +278,18 @@ func Changed(finding Judged) bool { return finding.Status == New || finding.Stat
 // recorded as what is left of it.
 func Shrink(baseline *Baseline, findings []rules.Finding) *Baseline {
 	current := BaselineOf(findings)
-	fires := func(key string) bool { _, ok := current.Get(key); return ok }
 	shrunk := NewBaseline()
 	for _, key := range baseline.keys {
 		if now, ok := current.Get(key); ok {
 			shrunk.Set(key, math.Min(baseline.metrics[key], now))
 		}
 	}
+	left := restOf(baseline, current)
 	for _, key := range current.keys {
 		if _, recorded := baseline.Get(key); recorded {
 			continue
 		}
-		if larger, cut := baseline.cutFrom(key, fires); cut && current.metrics[key] <= baseline.metrics[larger] {
+		if _, cut := left.of(key, current.metrics[key]); cut {
 			shrunk.Set(key, current.metrics[key])
 		}
 	}
