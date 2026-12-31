@@ -64,6 +64,11 @@ func TestMcpChecksAFolderAndExplainsARule(t *testing.T) {
 	}
 	clean, _ := useTool(t, "shallowlint_check", `{"path":"clean"}`)
 	equal(t, "clean", clean, "shallowlint: clean\n")
+	unparsed, isError := useTool(t, "shallowlint_check", `{"path":"../../unparsed"}`)
+	equal(t, "unparsed isError", isError, false)
+	if !strings.HasPrefix(unparsed, "warning: web/src/panel.ts:16:1 does not parse, so nothing in it is checked: ") {
+		t.Errorf("unparsed:\n%s", unparsed)
+	}
 	_, isError = useTool(t, "shallowlint_check", `{"path":"no-such-folder"}`)
 	equal(t, "missing folder isError", isError, true)
 	explained, _ := useTool(t, "shallowlint_explain", `{"rule":"tangle"}`)

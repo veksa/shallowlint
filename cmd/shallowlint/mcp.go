@@ -75,7 +75,8 @@ func mcpCheck(cwd string, args *jsjson.Object) (result *jsjson.Object) {
 		root = cwd + "/" + folder
 	}
 	root = resolvePath(root)
-	errorsText := ""
+	// notes are what the check says beside its findings: why it could not run, what it could not read.
+	notes := ""
 	defer func() {
 		if failure := recover(); failure != nil {
 			result = toolText(fmt.Sprintf("shallowlint failed: %v", failure), true)
@@ -94,16 +95,16 @@ func mcpCheck(cwd string, args *jsjson.Object) (result *jsjson.Object) {
 			base = &text
 		}
 	}
-	checked, _ := checkFolder(root, loaded.Config, Io{Out: func(string) {}, Err: func(line string) { errorsText += line }},
+	checked, _ := checkFolder(root, loaded.Config, Io{Out: func(string) {}, Err: func(line string) { notes += line }},
 		checkOptions{cache: true, base: base, action: ratchet.Check})
 	if checked == nil {
-		if errorsText == "" {
-			errorsText = "shallowlint: the check could not run"
+		if notes == "" {
+			notes = "shallowlint: the check could not run"
 		}
-		return toolText(errorsText, true)
+		return toolText(notes, true)
 	}
 	all, _ := args.Get("all")
-	text := report.FormatText(*checked, all == true)
+	text := notes + report.FormatText(*checked, all == true)
 	if checked.Failed {
 		text += "\nFix these at the root; `shallowlint_explain` tells how.\n"
 	}
