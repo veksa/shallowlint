@@ -9,11 +9,12 @@ import (
 )
 
 // ModuleUse is a place where a file hands on a module object — what `import()` gives, a namespace import — to code
-// that takes it for another type: `lazy(() => import('./page'))`. No name in the file says which exports are read.
+// that takes it for another type (`lazy(() => import('./page'))`), or reads its exports by a key (`icons[name]`). No
+// name in the file says which exports are read.
 type ModuleUse struct {
 	// Position is the UTF-16 start of the first name or string in the expression that holds the object.
 	Position int
-	// Exports are the exports the other type names, or all of them when it names none.
+	// Exports are the exports the other type or the key names, or all of them when it names none.
 	Exports []DeclKey
 }
 
@@ -291,6 +292,71 @@ func (p *Project) calledBack(call *ast.Node, add func(*ast.Symbol)) {
 			}
 		}
 	}
+}
+
+// wholeObject is the object of an expression that reads it by a key or takes all it has — `icons[name]`,
+// `name in icons`, `for (const name in icons)`, `{...icons}` — or nil.
+func wholeObject(node *ast.Node) *ast.Node {
+	switch {
+	case ast.IsElementAccessExpression(node), ast.IsSpreadAssignment(node), ast.IsJsxSpreadAttribute(node):
+		return node.Expression()
+	case ast.IsForInStatement(node):
+		return node.AsForInOrOfStatement().Expression
+	case ast.IsBinaryExpression(node) && node.AsBinaryExpression().OperatorToken.Kind == ast.KindInKeyword:
+		return node.AsBinaryExpression().Right
+	}
+	return nil
+}
+
+// readWhole adds the exports of a module object that node, a wholeObject of it, may read: the ones the key's type
+// names, those the place of a spread expects, or all of them.
+func (p *Project) readWhole(node, object *ast.Node, add func(*ast.Symbol)) {
+	actual := p.checker.GetTypeAtLocation(object)
+	if !p.holdsModule(actual) {
+		return
+	}
+	var key *ast.Node
+	switch {
+	case ast.IsElementAccessExpression(node):
+		key = node.AsElementAccessExpression().ArgumentExpression
+	case ast.IsBinaryExpression(node):
+		key = node.AsBinaryExpression().Left
+	case !ast.IsForInStatement(node):
+		if to := p.placeOf(object); to.expected != nil {
+			p.through(actual, to, throughDepth, add)
+			return
+		}
+	}
+	names := p.namesOf(key)
+	for _, module := range p.checker.GetNonNullableType(actual).Distributed() {
+		switch {
+		case p.moduleOf(module) == nil:
+		case names == nil:
+			p.everyExport(module, throughDepth, add)
+		default:
+			for _, name := range names {
+				if export := p.checker.GetPropertyOfType(module, name); export != nil {
+					add(export)
+				}
+			}
+		}
+	}
+}
+
+// namesOf are the names a key may be, when its type is made of literals: `'open'`, `keyof typeof icons`. nil when it
+// may be any.
+func (p *Project) namesOf(key *ast.Node) []string {
+	if key == nil {
+		return nil
+	}
+	var names []string
+	for _, one := range p.checker.GetTypeAtLocation(key).Distributed() {
+		if !one.IsStringLiteral() {
+			return nil
+		}
+		names = append(names, one.AsLiteralType().Value().(string))
+	}
+	return names
 }
 
 // place is where a value goes.

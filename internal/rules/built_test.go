@@ -304,3 +304,23 @@ func TestAValueAndAnImportedTypeOfOneName(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+// TestANamespaceUsedAsAValueKeepsWhatIsRead: a namespace import read by a key, spread, listed or handed on keeps the
+// exports the key's or the place's type names, all of them when it names none, and no other.
+func TestANamespaceUsedAsAValueKeepsWhatIsRead(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/namespace-object") {
+		keys = append(keys, finding.Key)
+	}
+	want := []string{
+		"dead-export:src/asked.ts#askedExtra",
+		"dead-export:src/handed.ts#handedExtra",
+		"dead-export:src/literal.ts#literalExtra",
+		"dead-export:src/narrowed.ts#narrowedExtra",
+		"dead-export:src/props.ts#propsExtra",
+		"dead-export:src/typed.ts#typedExtra",
+	}
+	if !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}

@@ -46,7 +46,9 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   it is still reported. So is a loader kept in a constant, a list or an object first, what `await import()` gives, and
   a callback given to `.then()`. A type parameter reads what its constraint has; a place that names nothing (`unknown`,
   `any`, an index signature, a package with no types) may read them all. `await import('./telemetry')` on its own only
-  runs the module: its exports need a use of their own.
+  runs the module: its exports need a use of their own. A namespace import (`import * as icons`) handed on or spread is
+  read the same way. `icons[name]` and `name in icons` read the exports the key's type names, or all of them when it is
+  a `string`; `for (const name in icons)` reads them all.
 - **Re-exports from a package's surface are alive**: `export * from './greet'` in the published entry of a library
   keeps all of `greet` alive, types included. A named one, `export {configure} from './config'`, keeps only the
   names it lists: a test hook beside them (`resetConfigForTests`) is still reported. A name the rule cannot follow (a

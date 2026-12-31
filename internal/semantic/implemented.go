@@ -21,7 +21,8 @@ type Reached struct {
 	// member's. Every such name is given, not only the names of the repository's members today: the result is cached
 	// per file, and a member added elsewhere later must still find the reads of its name here.
 	Untyped []string
-	// Modules are the places where the file hands a module object to code that takes it for another type.
+	// Modules are the places where the file hands a module object to code that takes it for another type, or reads its
+	// exports by a key.
 	Modules []ModuleUse
 }
 
@@ -71,6 +72,9 @@ func (p *Project) Reached(file string) (reached Reached) {
 		}
 		if ast.IsCallExpression(node) {
 			use(node, func(add func(*ast.Symbol)) { p.calledBack(node, add) })
+		}
+		if object := wholeObject(node); object != nil {
+			use(object, func(add func(*ast.Symbol)) { p.readWhole(node, object, add) })
 		}
 		if ast.IsPropertyAccessExpression(node) {
 			access := node.AsPropertyAccessExpression()
@@ -134,6 +138,8 @@ func handed(node *ast.Node) bool {
 		return true
 	case ast.IsPropertyAssignment(parent):
 		return parent.Initializer() == node
+	case ast.IsShorthandPropertyAssignment(parent):
+		return parent.Name() == node
 	case ast.IsArrayLiteralExpression(parent):
 		return true
 	case ast.IsBinaryExpression(parent):
