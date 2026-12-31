@@ -532,21 +532,30 @@ func calleeName(call *ast.Node) string {
 }
 
 // bindingNames are the names a binding declares: `a`, `{ b, c: d }`, `[e, ...f]`.
-func bindingNames(n *ast.Node, into []string) []string {
+func boundNames(n *ast.Node, into []*ast.Node) []*ast.Node {
 	if n == nil {
 		return into
 	}
 	switch n.Kind {
 	case ast.KindIdentifier:
-		return append(into, n.Text())
+		return append(into, n)
 	case ast.KindObjectBindingPattern, ast.KindArrayBindingPattern:
 		for _, element := range n.Elements() {
 			if element.Kind == ast.KindBindingElement {
-				into = bindingNames(element.Name(), into)
+				into = boundNames(element.Name(), into)
 			}
 		}
 	}
 	return into
+}
+
+// bindingNames are the names a binding declares, as text.
+func bindingNames(n *ast.Node) []string {
+	var names []string
+	for _, name := range boundNames(n, nil) {
+		names = append(names, name.Text())
+	}
+	return names
 }
 
 // isInitialization is `super(...)` or `this.x = value`: setting up fields, not logic of its own.

@@ -106,6 +106,9 @@ type Item struct {
 	// its package it is a value of (`Off State = "off"`, `Low Level = iota`); for a Python name, the line of the
 	// unpacking that declares it with others (`RED, GREEN = range(2)`).
 	Set string `json:"set,omitempty"`
+	// Beside is, for a name a pattern declares after its first one (`export const {add, remove} = slice.actions`), that
+	// first one: the references of the value they are taken from are the first one's, and stand for each of them.
+	Beside DeclKey `json:"beside,omitempty"`
 }
 
 // Option is what a caller may leave out: a parameter, or a member of the object a parameter takes.

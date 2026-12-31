@@ -383,7 +383,7 @@ func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, lo
 		switch statement.Kind {
 		case ast.KindVariableStatement:
 			for _, declarator := range statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList().Declarations.Nodes {
-				for _, name := range bindingNames(declarator.Name(), nil) {
+				for _, name := range bindingNames(declarator.Name()) {
 					addLocal(name)
 				}
 			}

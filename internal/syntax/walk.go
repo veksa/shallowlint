@@ -257,9 +257,11 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 					}
 				})
 			} else {
-				w.bindingPattern(target)
-				w.visitType(annotation)
-				w.visit(init)
+				w.within(w.patternItems(target, init, exported), func() {
+					w.bindingPattern(target)
+					w.visitType(annotation)
+					w.visit(init)
+				})
 			}
 		}
 	case ast.KindModuleDeclaration:
@@ -278,6 +280,28 @@ func (w *walker) declaration(node *ast.Node, exported bool) {
 	default:
 		w.visit(node)
 	}
+}
+
+// patternItems adds the names of `export const {add, remove} = slice.actions` as items, and returns the item its value
+// belongs to: the first of them, or -1 when the module keeps one of the names to itself, or takes them from another
+// module (`const {add} = require('./slice')`), and there is no item.
+func (w *walker) patternItems(pattern, init *ast.Node, exported bool) int {
+	names := boundNames(pattern, nil)
+	if value := skipParens(init); value != nil && ast.IsCallExpression(value) && value.Expression().Kind == ast.KindIdentifier && value.Expression().Text() == "require" {
+		return -1
+	}
+	if len(names) == 0 || slices.ContainsFunc(names, func(name *ast.Node) bool { return !w.exportedName(name.Text(), exported) }) {
+		return -1
+	}
+	first := w.start(names[0])
+	for i, name := range names {
+		item := newItem(w.start(name), name.Text(), "variable", true)
+		if i > 0 {
+			item.Beside = first
+		}
+		w.addItem(item, -1)
+	}
+	return first
 }
 
 // namespaceBody reads a namespace's body: the variables and functions it exports are its members, items of their own
@@ -703,7 +727,7 @@ func draftOf(fn *ast.Node) []string {
 		if isParameterProperty(first) {
 			return nil
 		}
-		return bindingNames(first.Name(), nil)
+		return bindingNames(first.Name())
 	}
 	node, parent := effective(fn)
 	if parent == nil {
@@ -1154,7 +1178,7 @@ func (w *walker) variableDeclaration(declarator *ast.Node) {
 	target := declarator.Name()
 	if len(w.locals) > 0 {
 		scope := w.locals[len(w.locals)-1]
-		for _, name := range bindingNames(target, nil) {
+		for _, name := range bindingNames(target) {
 			scope[name] = true
 		}
 	}

@@ -97,6 +97,8 @@ type ItemFact struct {
 	Supertypes []string `json:"supertypes,omitempty"`
 	// Options are what a caller of a function or a method with a body may leave out.
 	Options []OptionFact `json:"options,omitempty"`
+	// Beside is the position of the first name of the pattern that declares the item with others, 0 for that one itself.
+	Beside int `json:"beside,omitempty"`
 }
 
 // GivenFact is what an argument sets: an object written at the call, or the props of an element.

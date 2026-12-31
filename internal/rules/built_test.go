@@ -226,6 +226,28 @@ func TestPublicMembersOfAnEntryClassAreAPI(t *testing.T) {
 	}
 }
 
+// TestTheNamesAPatternExportsAreExports: `export const { upper, lower } = casesOf('en')` exports two names, each used or
+// not on its own; what they are taken from is alive as long as one of them is.
+func TestTheNamesAPatternExportsAreExports(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "dead-export/pattern-exports") {
+		line := finding.Key
+		for _, note := range finding.Notes {
+			if note.Kind == "note" {
+				line += ": " + note.Text
+			}
+		}
+		got = append(got, line)
+	}
+	want := []string{
+		"dead-export:src/cases.ts#upper",
+		"dead-export:src/marks.ts: only it keeps 1 more dead export: marksOf (src/marksOf.ts) — they go with it",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestANamedReexportKeepsOnlyTheNamesItLists: a library's index that re-exports two names of a module keeps those
 // two, so a test hook beside them is reported; `export *` keeps all.
 func TestANamedReexportKeepsOnlyTheNamesItLists(t *testing.T) {

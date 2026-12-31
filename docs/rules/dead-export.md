@@ -32,8 +32,9 @@ one of three classes:
   above). It gets its own finding (`ping is used only by dead code: pong`) only as the head of a dead ring.
 
 Only top-level items are reported: functions, classes, interfaces, types, enums, constants and variables, and
-namespaces. Members are not reported here: a member keeps its type alive, and a live type keeps all its members
-alive. [`dead-member`](dead-member.md) reports the methods of a live class that nothing calls.
+namespaces. The names of `export const { add, remove } = slice.actions` are exports each on its own. Members are not
+reported here: a member keeps its type alive, and a live type keeps all its members alive.
+[`dead-member`](dead-member.md) reports the methods of a live class that nothing calls.
 
 A closed set is whole or not there, so its values live and die together:
 

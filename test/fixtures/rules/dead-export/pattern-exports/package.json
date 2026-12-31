@@ -1,0 +1,1 @@
+{ "name": "text-kit", "main": "dist/index.js", "files": ["dist/"] }

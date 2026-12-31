@@ -32,7 +32,7 @@ One finding for each such message factory, listing the handlers.
 
 TypeScript and JavaScript only: the factory is told by its type, which only the TypeScript checker gives here.
 Factories that come out of a destructuring (`export const { add } = slice.actions` of Redux Toolkit's `createSlice`)
-are not items of the model and are not read. Enum variants, sealed classes and message classes of the other languages
+are not read: the slice that declares one handles it, so `dead-export` tells the ones nobody sends. Enum variants, sealed classes and message classes of the other languages
 are not read yet.
 
 ## Why

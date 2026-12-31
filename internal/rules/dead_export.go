@@ -218,6 +218,9 @@ func newLiveness(c *context) *liveness {
 			d.out[top.Key] = append(d.out[top.Key], reference)
 		}
 	}
+	for _, item := range d.tops {
+		d.out[item.Key] = append(d.out[item.Key], d.out[item.Beside]...)
+	}
 	for _, edge := range c.model.Imports {
 		if d.f.isTest(edge.File) {
 			continue

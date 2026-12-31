@@ -357,6 +357,9 @@ func (g *graph) itemList() []model.Item {
 		if item.Decorators == nil {
 			item.Decorators = []string{}
 		}
+		if fact.Beside > 0 {
+			item.Beside = declKey(file, fact.Beside)
+		}
 		for _, option := range fact.Options {
 			offered := model.Option{Name: option.Name, Index: option.Index, Object: option.Object}
 			if option.Type > 0 {
