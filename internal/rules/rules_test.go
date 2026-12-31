@@ -214,3 +214,12 @@ func TestShow(t *testing.T) {
 		t.Error("show")
 	}
 }
+
+func TestAdviceCoversEveryRule(t *testing.T) {
+	for _, rule := range rules.RULES {
+		line := rules.Advice(func(asked rules.RuleID) bool { return asked == rule })
+		if !strings.Contains(line, "`"+string(rule)+"`") || strings.Count(line, "  - ") != 1 {
+			t.Errorf("%s: %q", rule, line)
+		}
+	}
+}

@@ -21,22 +21,9 @@ import (
 )
 
 // agentsBlock is the block for AGENTS.md or CLAUDE.md; the README shows the same text.
-const agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
+var agentsBlock = "- Run `npx shallowlint` to check the code's structure.\n" +
 	"- Fix what it flags at the root, not with mechanical moves that hide it.\n" +
-	"  - `module-cycle`, `tangle`: which layer should each module sit on? Which module should know about which?\n" +
-	"  - `field-leak`, `shallow-module`: why do these fields and functions exist, and how are they used? Can they go\n" +
-	"    behind a narrow interface? Fix the leaks of one type together, not one at a time.\n" +
-	"  - `shared-mutable-state`, `layers`: which module should own this state? Which way should the dependency point?\n" +
-	"  - `dead-export`: delete what nothing reaches, with its tests; if a framework starts it, list it as an entry.\n" +
-	"  - `dead-member`: delete the methods nothing calls, with their tests; if a framework calls one by name, say so in the code.\n" +
-	"  - `duplicate-code`: which module should own this code? Keep one copy there and call it from each place.\n" +
-	"  - `cloned-module`: what do these modules have in common? Write it once and let each pass in what is its own.\n" +
-	"  - `twin-constant`: which module owns this name? Import its constant everywhere; across languages, share one file or generate one side.\n" +
-	"  - `scattered-env`: read the variable once, in one config module with one default, and pass the value on.\n" +
-	"  - `dead-handler`: is this message still meant to happen? Dispatch it where it happens, or delete it with its handlers.\n" +
-	"  - `write-only-state`: who was meant to read this? Use the value there, or delete the field with the code that writes it.\n" +
-	"  - `unused-option`: does anyone need this choice? Delete the parameter and keep its default in the body.\n" +
-	"  - `undeclared-dependency`: add the package to the package.json of the code that imports it, or stop importing it.\n"
+	rules.Advice(func(rules.RuleID) bool { return true })
 
 func ruleList() string {
 	names := make([]string, len(rules.RULES))
