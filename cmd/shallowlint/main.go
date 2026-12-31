@@ -375,7 +375,8 @@ func analyseFolder(folder string, cfg config.Config, options checkOptions, told 
 	}
 	writes := options.action == ratchet.Update || options.action == ratchet.ShrinkAction
 	if writes && len(loaded.Model.Unparsed) > 0 {
-		return ratchet.Found{}, &unreadError{[]string{"the baseline stays as it is: written now, it would lose the findings in the files that do not parse"}}
+		return ratchet.Found{}, &unreadError{[]string{"the baseline stays as it is: written now, it would lose the findings in the files that do not parse. " +
+			"List one that is not meant to in \"exclude\""}}
 	}
 	if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
 		return ratchet.Found{}, err
