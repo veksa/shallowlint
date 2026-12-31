@@ -237,3 +237,35 @@ func TestANamedReexportKeepsOnlyTheNamesItLists(t *testing.T) {
 		t.Errorf("got %v, want %v", keys, want)
 	}
 }
+
+// TestALoadedModuleKeepsWhatItsPlaceReads: a module object that `import()` gives, handed to code that takes it for
+// another type, keeps the exports that type names, or all of them when it names none; the others beside them are still
+// reported, and so are those of a module loaded only to run (`await import('./telemetry')`).
+func TestALoadedModuleKeepsWhatItsPlaceReads(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/loaded-modules") {
+		if finding.Rule == rules.DeadExport {
+			keys = append(keys, finding.Key)
+		}
+	}
+	want := []string{
+		"dead-export:src/dialog.ts#closeDialog",
+		"dead-export:src/help-panel.ts#hideHelp",
+		"dead-export:src/pages/about-page.ts#aboutTitle",
+		"dead-export:src/pages/cart.ts#cartTitle",
+		"dead-export:src/pages/cold.ts#Cold",
+		"dead-export:src/pages/home.ts#homeTitle",
+		"dead-export:src/pages/profile.ts#profileTitle",
+		"dead-export:src/pages/settings.ts#settingsTitle",
+		"dead-export:src/plugins/audit.ts#auditExtra",
+		"dead-export:src/plugins/limits.ts#limitsExtra",
+		"dead-export:src/plugins/metrics.ts#metricsExtra",
+		"dead-export:src/plugins/panel.ts#panelExtra",
+		"dead-export:src/plugins/quota.ts#quotaExtra",
+		"dead-export:src/screens/inbox.ts#inboxTitle",
+		"dead-export:src/telemetry.ts#flushTelemetry",
+	}
+	if !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}

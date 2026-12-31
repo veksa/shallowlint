@@ -95,7 +95,8 @@ func hashText(text string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Target is a reference, by its index in the file's facts, and the declaration it names.
+// Target is a reference, by its index in the file's facts, and a declaration it names. One reference may have several:
+// a module object handed on names the exports the code there may read.
 type Target struct {
 	Index int
 	Key   string
@@ -129,7 +130,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 9
+const stateSchema = 10
 
 // State is what a build hands the next one.
 type State struct {
@@ -549,14 +550,24 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 					for i, fact := range facts.Imports {
 						importList[i] = semantic.Import{Specifier: fact.Specifier, Position: fact.Position}
 					}
-					implemented, untyped := semanticProject.Implemented(file)
+					reached := semanticProject.Reached(file)
+					for _, use := range reached.Modules {
+						index := slices.IndexFunc(facts.References, func(reference syntax.ReferenceFact) bool {
+							return reference.Position == use.Position
+						})
+						for _, export := range use.Exports {
+							if _, ok := items[export]; ok && index >= 0 {
+								targets = append(targets, Target{index, export})
+							}
+						}
+					}
 					messages := semanticProject.Messages(file)
 					setPass(file, platformID, Pass{
 						Targets:      targets,
 						Imports:      semanticProject.ResolveImports(file, importList),
 						Dependencies: semanticProject.Dependencies(file),
-						Implemented:  implemented,
-						Untyped:      untyped,
+						Implemented:  reached.Implemented,
+						Untyped:      reached.Untyped,
 						Messages:     messages,
 						Owned:        owned,
 					})

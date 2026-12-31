@@ -246,7 +246,10 @@ func (w *Workspace) OpenProject(project *discover.Project, platform discover.Pla
 	h := &host{CompilerHost: base, workspace: w}
 	program := compiler.NewProgram(compiler.ProgramOptions{Host: h, Config: config, UseSourceOfProjectReference: true})
 	c, done := program.GetTypeChecker(context.Background())
-	return &Project{workspace: w, program: program, checker: c, done: done, options: options, host: h}
+	return &Project{
+		workspace: w, program: program, checker: c, done: done, options: options, host: h,
+		holders: map[*checker.Type]bool{}, bringers: map[*ast.SourceFile]bool{},
+	}
 }
 
 // Project is the program of one project on one platform.
@@ -261,6 +264,11 @@ type Project struct {
 
 	lastFile  string
 	lastTable map[int]*ast.Node
+
+	// holders are the types already asked whether they hold a module object, bringers the files asked whether they
+	// bring one.
+	holders  map[*checker.Type]bool
+	bringers map[*ast.SourceFile]bool
 }
 
 // Close lets go of the program.
@@ -269,6 +277,7 @@ func (p *Project) Close() {
 		p.done()
 	}
 	p.program, p.checker, p.done, p.resolver, p.lastTable = nil, nil, nil, nil, nil
+	p.holders, p.bringers = nil, nil
 }
 
 func (p *Project) sourceFile(file string) *ast.SourceFile {

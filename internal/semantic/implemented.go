@@ -1,37 +1,60 @@
 package semantic
 
 import (
+	"slices"
+
 	"github.com/microsoft/typescript-go/shim/ast"
 	"github.com/microsoft/typescript-go/shim/checker"
 )
 
-// Implemented gives the class members in the repository that code reaches through another type, as the file shows
-// it: a member of a class the file declares that a type the class extends or implements also has, inside the
-// repository or outside it (`render` of a React component, `onModuleInit` of a Nest hook); and a member of a class
-// whose instance or constructor the file hands where another type is expected — an argument, an initializer, a
-// returned value, an object literal's property, an array element, an assigned value — that the expected type also
-// has. TypeScript checks types by shape, so a class can satisfy an interface it never names: the members the
-// interface has are then called through it.
-//
-// It also gives the names the file reads off a value of type `any` — `error.toError` in a `catch` — which may be any
-// member's. Every such name is given, not only the names of the repository's members today: the result is cached per
-// file, and a member added elsewhere later must still find the reads of its name here.
-func (p *Project) Implemented(file string) (keys []DeclKey, untyped []string) {
+// Reached is what a file's code reaches through a type, with no name in the file that says so.
+type Reached struct {
+	// Implemented are the class members in the repository that code reaches through another type, as the file shows
+	// it: a member of a class the file declares that a type the class extends or implements also has, inside the
+	// repository or outside it (`render` of a React component, `onModuleInit` of a Nest hook); and a member of a class
+	// whose instance or constructor the file hands where another type is expected — an argument, an initializer, a
+	// returned value, an object literal's property, an array element, an assigned value — that the expected type also
+	// has. TypeScript checks types by shape, so a class can satisfy an interface it never names: the members the
+	// interface has are then called through it.
+	Implemented []DeclKey
+	// Untyped are the names the file reads off a value of type `any` — `error.toError` in a `catch` — which may be any
+	// member's. Every such name is given, not only the names of the repository's members today: the result is cached
+	// per file, and a member added elsewhere later must still find the reads of its name here.
+	Untyped []string
+	// Modules are the places where the file hands a module object to code that takes it for another type.
+	Modules []ModuleUse
+}
+
+// Reached reads what the file's code reaches through a type.
+func (p *Project) Reached(file string) (reached Reached) {
 	defer func() {
 		if recover() != nil {
-			keys, untyped = nil, nil
+			reached = Reached{}
 		}
 	}()
 	sourceFile := p.sourceFile(file)
 	if sourceFile == nil {
-		return nil, nil
+		return reached
 	}
 	seen := map[DeclKey]bool{}
 	named := map[string]bool{}
 	add := func(symbol *ast.Symbol) {
 		if key := p.keyOf(symbol); key != "" && !seen[key] {
 			seen[key] = true
-			keys = append(keys, key)
+			reached.Implemented = append(reached.Implemented, key)
+		}
+	}
+	// use records the exports that find gives for a place where a module object goes on.
+	use := func(place *ast.Node, find func(add func(*ast.Symbol))) {
+		defer func() { _ = recover() }() // What fails here must not lose the class members the file reaches.
+		var exports []DeclKey
+		find(func(export *ast.Symbol) {
+			if key := p.keyOf(export); key != "" && !slices.Contains(exports, key) {
+				exports = append(exports, key)
+			}
+		})
+		if len(exports) > 0 {
+			reached.Modules = append(reached.Modules, ModuleUse{Position: p.anchorOf(place), Exports: exports})
 		}
 	}
 	var visit func(node *ast.Node) bool
@@ -40,7 +63,14 @@ func (p *Project) Implemented(file string) (keys []DeclKey, untyped []string) {
 			p.inherited(node, add)
 		}
 		if handed(node) && mayBeInstance(node) {
-			p.matched(node, add)
+			// The value's own type first: most values are no class or module of the repository and need no expected type.
+			if actual := p.checker.GetTypeAtLocation(node); actual != nil {
+				p.matched(node, actual, add)
+				use(node, func(add func(*ast.Symbol)) { p.handedModules(node, actual, add) })
+			}
+		}
+		if ast.IsCallExpression(node) {
+			use(node, func(add func(*ast.Symbol)) { p.calledBack(node, add) })
 		}
 		if ast.IsPropertyAccessExpression(node) {
 			access := node.AsPropertyAccessExpression()
@@ -50,7 +80,7 @@ func (p *Project) Implemented(file string) (keys []DeclKey, untyped []string) {
 				if receiver := p.checker.GetTypeAtLocation(access.Expression); receiver != nil &&
 					receiver.Flags()&checker.TypeFlagsAny != 0 {
 					named[name] = true
-					untyped = append(untyped, name)
+					reached.Untyped = append(reached.Untyped, name)
 				}
 			}
 		}
@@ -58,7 +88,7 @@ func (p *Project) Implemented(file string) (keys []DeclKey, untyped []string) {
 		return false
 	}
 	sourceFile.AsNode().ForEachChild(visit)
-	return keys, untyped
+	return reached
 }
 
 // inherited marks the instance members of a class that a type in its `extends` or `implements` clause also has.
@@ -88,7 +118,8 @@ func (p *Project) inherited(class *ast.Node, add func(*ast.Symbol)) {
 }
 
 // handed: an expression in a place that gives it a type of its own — a call's argument, a variable's or a
-// property's initializer, a returned value, an object literal's property, an array element, an assigned value.
+// property's initializer, a returned or yielded value, an object literal's property, an array element, an assigned
+// value.
 func handed(node *ast.Node) bool {
 	parent := node.Parent
 	if parent == nil || !ast.IsExpression(node) {
@@ -108,7 +139,7 @@ func handed(node *ast.Node) bool {
 	case ast.IsBinaryExpression(parent):
 		binary := parent.AsBinaryExpression()
 		return binary.OperatorToken.Kind == ast.KindEqualsToken && binary.Right == node
-	case ast.IsJsxExpression(parent):
+	case ast.IsJsxExpression(parent) || ast.IsYieldExpression(parent):
 		return true
 	}
 	return false
@@ -133,13 +164,8 @@ func mayBeInstance(node *ast.Node) bool {
 // the place expects also has: the expected type itself for an instance, what its construct signatures build for a
 // constructor (`metrics: BillingMetricsService` where `Type<BillingMetrics>` is expected), and every member of a
 // class whose constructor goes where what it builds is untyped.
-func (p *Project) matched(expression *ast.Node, add func(*ast.Symbol)) {
-	// `cache: Store | null` takes a `RedisStore | null`: the class meets the interface either way. The value's own
-	// type first: most values are no class of the repository and need no expected type.
-	actual := p.checker.GetTypeAtLocation(expression)
-	if actual == nil {
-		return
-	}
+func (p *Project) matched(expression *ast.Node, actual *checker.Type, add func(*ast.Symbol)) {
+	// `cache: Store | null` takes a `RedisStore | null`: the class meets the interface either way.
 	actual = p.checker.GetNonNullableType(actual)
 	class := actual.Symbol()
 	if class == nil || class.Flags&ast.SymbolFlagsClass == 0 || p.keyOf(class) == "" {

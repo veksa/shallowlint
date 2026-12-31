@@ -1246,6 +1246,16 @@ func (w *walker) requireCall(call *ast.Node) {
 	})
 }
 
+// importCall records what an `import('./page')` gives as a reference at its specifier: which exports of the module it
+// stands for is the checker's to say.
+func (w *walker) importCall(call *ast.Node) {
+	if args := call.Arguments(); len(args) > 0 {
+		if specifier := skipParens(args[0]); specifier != nil && ast.IsStringLiteralLike(specifier) {
+			w.reference(w.start(specifier), ModuleObject, AccessRead, refOptions{via: -1})
+		}
+	}
+}
+
 func (w *walker) visit(n *ast.Node) {
 	if n == nil {
 		return
@@ -1282,7 +1292,9 @@ func (w *walker) visit(n *ast.Node) {
 		}
 	case ast.KindCallExpression:
 		w.requireCall(n)
-		if !isImportCall(n) {
+		if isImportCall(n) {
+			w.importCall(n)
+		} else {
 			w.visit(n.Expression())
 		}
 		w.typeList(n.TypeArguments())

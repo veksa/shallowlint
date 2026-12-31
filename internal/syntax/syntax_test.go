@@ -490,3 +490,13 @@ func TestQuotedNamesStandWhereAPropertysNameMay(t *testing.T) {
 	source := "s['index'];\npick(s, 'argument');\nconst l = ['entry'];\n'left' in s;\nconst c = { dataIndex: 'column', status: 'value' };\nif (x === 'compared') {}"
 	equal(t, "quoted", ReadFacts("a.ts", source).Quoted, []string{"argument", "column", "entry", "index", "left"})
 }
+
+func TestAnImportCallIsAReferenceOfTheItemItIsIn(t *testing.T) {
+	facts := ReadFacts("a.ts", "export const load = () => import('./page');\nvoid import(name);\n")
+	loads := named(facts, ModuleObject)
+	if len(loads) != 1 {
+		t.Fatalf("references %+v", loads)
+	}
+	equal(t, "position", loads[0].Position, facts.Imports[0].Position)
+	equal(t, "from", loads[0].From, item(facts, "load").Position)
+}

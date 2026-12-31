@@ -39,6 +39,9 @@ const (
 	AccessType   = "type"
 )
 
+// ModuleObject is the name of the reference an `import()` is: the module it loads, whose exports it does not name.
+const ModuleObject = "import()"
+
 type ReferenceFact struct {
 	// Via is, for a mutate, the position of the mutating method's name (`set` in `x.store.set(k, v)`), or -1.
 	Via        int  `json:"via"`

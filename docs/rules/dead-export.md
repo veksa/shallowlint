@@ -41,6 +41,12 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   imports (value imports only, not type imports), and the module-level code of a loaded module uses what it refers to.
   A `require('<relative path>')` is an import too, and the names read off it are uses: `require('./a').b`,
   `const {b} = require('./a')`, and `a.b` after `const a = require('./a')`.
+- **A loaded module's exports are read by the type of the place its object goes to.** `lazy(() => import('./page'))`
+  hands the module object to code that expects `() => Promise<{default: T}>`: `default` is used, and an export beside
+  it is still reported. So is a loader kept in a constant, a list or an object first, what `await import()` gives, and
+  a callback given to `.then()`. A type parameter reads what its constraint has; a place that names nothing (`unknown`,
+  `any`, an index signature, a package with no types) may read them all. `await import('./telemetry')` on its own only
+  runs the module: its exports need a use of their own.
 - **Re-exports from a package's surface are alive**: `export * from './greet'` in the published entry of a library
   keeps all of `greet` alive, types included. A named one, `export {configure} from './config'`, keeps only the
   names it lists: a test hook beside them (`resetConfigForTests`) is still reported. A name the rule cannot follow (a
