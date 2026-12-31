@@ -288,10 +288,12 @@ func (l *loader) markImplementing(items []model.Item) {
 		})
 	})
 	promoted := l.promoted(byName)
+	open := l.open()
 	for i := range items {
 		item := &items[i]
 		if item.Kind == "method" && item.Parent != nil && !item.Abstract {
-			item.Implements = inPlace[item.Name] || served && l.isServed(item) || promoted[item.Key] || l.meetsOne(item, byName)
+			item.Implements = inPlace[item.Name] || served && l.isServed(item) || promoted[item.Key] || l.meetsOne(item, byName) ||
+				token.IsExported(item.Name) && l.named[*item.Parent] != nil && open[l.named[*item.Parent].Pkg()]
 		}
 	}
 }

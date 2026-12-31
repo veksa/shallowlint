@@ -124,11 +124,48 @@ func TestImportsResolveFromDiskAlone(t *testing.T) {
 	if want := []string{"app/main.go: example.com/gone"}; !reflect.DeepEqual(result.UnresolvedImports, want) {
 		t.Errorf("unresolved %v", result.UnresolvedImports)
 	}
+	if want := map[string][]string{"app": {"example.com/gone"}}; !reflect.DeepEqual(result.Missing, want) {
+		t.Errorf("missing %v", result.Missing)
+	}
 	if result.Stats.Module != 1 || result.Stats.Repo != 3 || (toolchain.GOROOT != "" && result.Stats.Std == 0) {
 		t.Errorf("stats %+v", result.Stats)
 	}
 	if result.Stats.TypeErrors != 1 {
 		t.Errorf("only the unresolved name is a type error: %+v %v", result.Stats, result.Diagnostics)
+	}
+}
+
+// A package that is not on disk has interfaces nobody sees: an exported method of a value that may get there may be called
+// through one, and a name read off what it returns may be a member's of any type.
+func TestWhatCodeThatIsNotOnDiskMayCallIsInUse(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"go.mod": "module example.com/app\n\ngo 1.22\n\nrequire example.com/gone v1.0.0\n",
+		"front/front.go": "package front\n\nimport (\n\t\"example.com/app/made\"\n\t\"example.com/app/store\"\n\t\"example.com/gone\"\n)\n\n" +
+			"func Run() {\n\tgone.Serve(store.Row{}).Total()\n\tmade.Client()\n}\n",
+		"store/store.go": "package store\n\ntype Row struct{}\n\nfunc (Row) Encode() {}\nfunc (Row) drop() {}\n",
+		"apart/apart.go": "package apart\n\ntype Page struct{}\n\nfunc (Page) Encode() {}\n",
+	})
+	result, err := Read(Input{Root: root, Toolchain: FindToolchain(), Projects: []Project{
+		{Files: []string{"apart/apart.go", "front/front.go", "store/store.go"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	called := map[string]bool{}
+	for _, item := range result.Items {
+		if item.Kind == "method" {
+			called[item.Module+" "+item.Name] = item.Implements
+		}
+	}
+	if want := map[string]bool{"store Encode": true, "store drop": false, "apart Encode": false}; !reflect.DeepEqual(called, want) {
+		t.Errorf("called through an interface: %v, want %v", called, want)
+	}
+	if want := []string{"front/front.go: Total"}; !reflect.DeepEqual(result.UnresolvedNames, want) {
+		t.Errorf("names: %v, want %v", result.UnresolvedNames, want)
+	}
+	// The repository's own package that is not there is a generator's to make: nothing downloads it.
+	if want := map[string][]string{"": {"example.com/gone"}}; !reflect.DeepEqual(result.Missing, want) {
+		t.Errorf("missing: %v, want %v", result.Missing, want)
 	}
 }
 

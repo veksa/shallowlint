@@ -4,6 +4,7 @@ import (
 	"sync"
 
 	"github.com/veksa/shallowlint/internal/golang"
+	"github.com/veksa/shallowlint/internal/installed"
 )
 
 var toolchain = sync.OnceValue(golang.FindToolchain)
@@ -21,12 +22,16 @@ func readGo(options Options, projects []Project) (*Output, error) {
 	return outputOf(result), nil
 }
 
+func notDownloaded(missing map[string][]string) string {
+	return "go: packages the code imports are not on disk (" + installed.List(missing) + "): run go mod download to check the methods they may call"
+}
+
 func outputOf(result *golang.Result) *Output {
 	output := &Output{
 		Protocol: Protocol, Frontend: "go", Backend: "go/types", Modules: result.Modules, Items: result.Items,
 		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics, Unparsed: result.Unparsed,
 		Generated: result.Generated, LeftOutUses: result.LeftOutUses, UnresolvedImports: result.UnresolvedImports,
-		UnresolvedNames: result.UnresolvedNames, Tests: result.Tests,
+		UnresolvedNames: result.UnresolvedNames, Tests: result.Tests, Missing: result.Missing,
 	}
 	for _, project := range result.Projects {
 		output.Projects = append(output.Projects, struct {

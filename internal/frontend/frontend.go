@@ -402,6 +402,9 @@ type Output struct {
 	LeftOutUses []model.LeftOutUse `json:"leftOutUses,omitempty"`
 	// UnresolvedNames are optional: names called or read that the frontend could not resolve, as `file: name`.
 	UnresolvedNames []string `json:"unresolvedNames,omitempty"`
+	// Missing are the packages from outside the repository that a language shallowlint reads itself would read too and
+	// that are not on disk, by the folder of the project that imports them.
+	Missing map[string][]string `json:"-"`
 	// Tests are optional: source files the frontend knows to be tests beyond the language's test pattern (a Swift
 	// test target named in its manifest, a Python file that imports pytest).
 	Tests []string `json:"tests,omitempty"`
@@ -649,31 +652,29 @@ type Extended struct {
 	Fresh bool
 	// Unread are the source files of the languages in Notes and Failures.
 	Unread []string
+	// Partial are the source files that were read without packages they need; Notes tells which.
+	Partial []string
 }
 
 // Extend runs every frontend whose language the repository has and merges its model into m.
 func Extend(m *model.Model, options Options) Extended {
-	var extended Extended
+	var all Extended
 	for _, d := range All {
-		note, failure, fresh := extend(d, m, options)
-		if note != "" {
-			extended.Notes = append(extended.Notes, note)
-			m.Note(note)
+		one := extend(d, m, options)
+		for _, told := range slices.Concat(one.Notes, one.Failures) {
+			m.Note(told)
 		}
-		if failure != "" {
-			extended.Failures = append(extended.Failures, failure)
-			m.Note(failure)
-		}
-		if note != "" || failure != "" {
-			extended.Unread = append(extended.Unread, unreadFiles(Projects(d, options.Files, options.excluded()), options.Generated)...)
-		}
-		extended.Fresh = extended.Fresh || fresh
+		all.Notes = append(all.Notes, one.Notes...)
+		all.Failures = append(all.Failures, one.Failures...)
+		all.Unread = append(all.Unread, one.Unread...)
+		all.Partial = append(all.Partial, one.Partial...)
+		all.Fresh = all.Fresh || one.Fresh
 	}
-	return extended
+	return all
 }
 
-// unreadFiles are the source files of projects a frontend could not read, generated ones left out.
-func unreadFiles(projects []Project, generated func(string) string) []string {
+// sourcesOf are the source files of projects, generated ones left out.
+func sourcesOf(projects []Project, generated func(string) string) []string {
 	var files []string
 	for _, project := range projects {
 		for _, file := range project.Files {
@@ -703,23 +704,29 @@ func Found(options Options) bool {
 	return false
 }
 
-// extend runs one frontend: why it was left out or what it failed with, if either, and whether it read code afresh.
-func extend(d Descriptor, m *model.Model, options Options) (note, failure string, fresh bool) {
+// extend runs one frontend.
+func extend(d Descriptor, m *model.Model, options Options) Extended {
 	projects := Projects(d, options.Files, options.excluded())
 	if len(projects) == 0 {
-		return "", "", false
+		return Extended{}
 	}
-	skippedNote := func(reason string) string {
-		return fmt.Sprintf("%s: skipped %d %s: %s", d.Language, len(projects), plural(len(projects), d.Noun), reason)
+	skipped := func(reason string) Extended {
+		note := fmt.Sprintf("%s: skipped %d %s: %s", d.Language, len(projects), plural(len(projects), d.Noun), reason)
+		return Extended{Notes: []string{note}, Unread: sourcesOf(projects, options.Generated)}
 	}
 	if d.Read != nil {
 		output, err := d.Read(options, projects)
 		if err != nil {
-			return skippedNote(err.Error()), "", false
+			return skipped(err.Error())
 		}
 		dropExcluded(output, options.excluded())
 		Merge(d, m, output)
-		return "", "", true
+		read := Extended{Fresh: true}
+		if len(output.Missing) > 0 {
+			read.Notes = []string{notDownloaded(output.Missing)}
+			read.Partial = sourcesOf(slices.DeleteFunc(projects, func(p Project) bool { return output.Missing[p.Dir] == nil }), options.Generated)
+		}
+		return read
 	}
 	artifact := Locate(d, options.Root)
 	if artifact == "" {
@@ -731,7 +738,7 @@ func extend(d Descriptor, m *model.Model, options Options) (note, failure string
 		if d.Requirement != "" {
 			needs = " (needs " + d.Requirement + ")"
 		}
-		return skippedNote(fmt.Sprintf("install %s%s or set %s to check them", name, needs, d.Env)), "", false
+		return skipped(fmt.Sprintf("install %s%s or set %s to check them", name, needs, d.Env))
 	}
 	classpath := os.Getenv(d.ClasspathEnv)
 	var output *Output
@@ -743,14 +750,15 @@ func extend(d Descriptor, m *model.Model, options Options) (note, failure string
 			output = readCache(d, cacheFile, key)
 		}
 	}
-	fresh = output == nil
+	fresh := output == nil
 	if fresh {
 		var err error
 		cache := newCacheWriter(cacheFile, key)
 		output, err = run(d, artifact, options.Root, projects, classpath, cache)
 		cache.close(err == nil)
 		if err != nil {
-			return "", fmt.Sprintf("%s: could not read %d %s: %v", d.Language, len(projects), plural(len(projects), d.Noun), err), false
+			failure := fmt.Sprintf("%s: could not read %d %s: %v", d.Language, len(projects), plural(len(projects), d.Noun), err)
+			return Extended{Failures: []string{failure}, Unread: sourcesOf(projects, options.Generated)}
 		}
 	}
 	dropExcluded(output, options.excluded())
@@ -758,7 +766,7 @@ func extend(d Descriptor, m *model.Model, options Options) (note, failure string
 		dropGenerated(output, options.Generated, testsOf(d, output))
 	}
 	Merge(d, m, output)
-	return "", "", fresh
+	return Extended{Fresh: fresh}
 }
 
 func plural(n int, noun string) string {

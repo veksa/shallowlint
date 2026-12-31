@@ -34,13 +34,12 @@ A member is not reported when something other than a direct call may reach it:
   named or written in place, or one in a package it imports or the standard library, inside its functions too). A
   generic Go type or interface is matched for any value of its type parameters, a constraint (`interface{ comparable;
   Key() string }`) by the methods it has, and a method may be called through a type that embeds its own. A Go interface
-  is known only when its package is on disk: with no module cache (`go mod download` not run), a method that meets an
-  interface of a third-party package — a generated gRPC server interface, a router's handler — looks uncalled. Download
-  the modules before checking, or keep such a finding in the baseline. A TypeScript class over one from a package that is
-  not installed, or has no types, may have any of its members called by it. A C# member that names its interface (`event
-  Action IDoor.Opened`) can be called through the interface alone, so it is left alone also when the interface comes
-  from a package. A C# method with a parameter of a type nothing resolves (a package's, Unity's `Rect`) meets the
-  interface's method of the same name and number of parameters.
+  is known only when its package is on disk: with no module cache (`go mod download` not run), any exported method may be
+  called through one, in the packages that import a missing package or are connected with such by imports. The same in
+  TypeScript for a class over one from a package that is not installed, or has no types. A C# member that names its
+  interface (`event Action IDoor.Opened`) can be called through the interface alone, so it is left alone also when the
+  interface comes from a package. A C# method with a parameter of a type nothing resolves (a package's, Unity's `Rect`)
+  meets the interface's method of the same name and number of parameters.
 - **TypeScript checks types by shape**: a class whose instance goes where another type is expected — an argument, an
   initializer, a returned value, a property or an array element, an assigned value, an `as` — meets that type without
   naming it, and the members the type has are called through it. So does one inside what goes there (a list, a map, a

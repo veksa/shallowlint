@@ -28,7 +28,8 @@ type packageModel struct {
 	// leftOutUses are what the files of the package's folder that the model leaves out use.
 	leftOutUses []model.LeftOutUse
 	unresolved  []string
-	// names are what the package's templates call by name, as `file: name`.
+	// names are what the package's templates call by name, and what it reads off values of types that are not known, as
+	// `file: name`.
 	names []string
 	files []string
 }
@@ -781,6 +782,7 @@ func (w *walker) above(i int) ast.Node {
 func (w *walker) ident(id *ast.Ident) {
 	obj := w.e.info.Uses[id]
 	if obj == nil {
+		w.unknown(id)
 		return
 	}
 	target := w.e.targetOf(obj)

@@ -56,7 +56,9 @@ type Result struct {
 	UnresolvedImports []string
 	// UnresolvedNames are names the code calls by their text, as `file: name`: a template's, a reflected method's.
 	UnresolvedNames []string
-	Diagnostics     []string
+	// Missing are the packages of other modules that the code imports and that are not on disk, by the project's folder.
+	Missing     map[string][]string
+	Diagnostics []string
 	// Unparsed are the files with a syntax error; what the parser recovered of them is read.
 	Unparsed []model.Unparsed
 	// Tests are the test files the model holds.
@@ -134,6 +136,7 @@ func Read(input Input) (*Result, error) {
 		result.UnresolvedNames = append(result.UnresolvedNames, out.names...)
 	}
 	l.addImplemented(result.Items)
+	result.Missing = l.missing(roots)
 	sort.Strings(order)
 	for _, id := range order {
 		m := modules[id]

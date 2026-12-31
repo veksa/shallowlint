@@ -480,7 +480,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !extended.Fresh
 	}
-	found := loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures, Unread: extended.Unread}
+	found := loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures, Unread: slices.Concat(extended.Unread, extended.Partial)}
 	if note, files := workspace.Missing(result.Model.Imports); note != "" {
 		found.Notes, found.Unread = append(found.Notes, note), append(found.Unread, files...)
 	}

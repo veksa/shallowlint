@@ -677,7 +677,8 @@ repository costs a fraction of this.
   are not read: Java sources only help Kotlin resolve. Objective-C is not read: Swift that calls it sees no
   references there.
 - **Go is read for one platform per package**, and the fields of a struct type declared inside a function are not
-  items. An import that is not on disk stays unresolved.
+  items. A package that is not in the module cache is treated as a TypeScript one that is not installed: the check says
+  so and finds less, so run `go mod download` before it in CI.
 - **Kotlin, Swift and Rust see only the repository.** References into libraries, Apple's frameworks, the standard
   library and crates.io are left out (a Kotlin classpath can be given). Kotlin needs Java 17+, Swift needs macOS, and
   Rust macros are not expanded (a macro body that reads as items is read as written).

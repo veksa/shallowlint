@@ -379,6 +379,36 @@ func TestABaselineHoldsWherePackagesAreNotInstalled(t *testing.T) {
 	}
 }
 
+// The same for a Go module that is not downloaded: any exported method of a value it is given may be called.
+func TestABaselineHoldsWhereGoModulesAreNotDownloaded(t *testing.T) {
+	root := t.TempDir()
+	folder, lib := filepath.Join(root, "app"), filepath.Join(root, "lib")
+	for name, text := range map[string]string{
+		"go.mod":        "module example.com/app\n\ngo 1.22\n\nrequire example.com/lib v1.0.0\n\nreplace example.com/lib => ../lib\n",
+		"main.go":       "package main\n\nimport \"example.com/lib\"\n\ntype row struct{}\n\nfunc (row) Encode() {}\nfunc (row) Drop()   {}\n\nfunc main() { lib.Serve(row{}) }\n",
+		"../lib/go.mod": "module example.com/lib\n\ngo 1.22\n",
+		"../lib/lib.go": "package lib\n\ntype Encoder interface{ Encode() }\n\nfunc Serve(Encoder) {}\n",
+	} {
+		writeFile(t, filepath.Join(folder, name), text)
+	}
+	recorded := check(folder, "--update-baseline", "--all")
+	if recorded.code != 0 || strings.Contains(recorded.err, "warning") || !strings.Contains(recorded.out, "row.Drop is never called") {
+		t.Fatalf("downloaded: %+v", recorded)
+	}
+	file := filepath.Join(folder, ".shallowlint-baseline.json")
+	baseline := readFile(t, file)
+	if err := os.RemoveAll(lib); err != nil {
+		t.Fatal(err)
+	}
+	got := check(folder, "--shrink")
+	equal(t, "code", got.code, 0)
+	if !strings.HasPrefix(got.err, "warning: go: packages the code imports are not on disk (example.com/lib in the root): run go mod download") {
+		t.Errorf("told %q", got.err)
+	}
+	equal(t, "baseline", readFile(t, file), baseline)
+	equal(t, "nothing to fix", strings.Contains(got.out, "no longer"), false)
+}
+
 // git gives its hooks the index of the commit being made: checking the revision out must not write over it.
 func TestBaseInAPreCommitHookLeavesTheCommitAlone(t *testing.T) {
 	folder := copyFixture(t, "rules/field-leak/fires")
