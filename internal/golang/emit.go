@@ -227,7 +227,9 @@ func (e *emitter) add(s *source, name *ast.Ident, item model.Item) string {
 	if item.Visibility == "" {
 		item.Visibility = visibility(name.Name)
 	}
-	item.Decorators = []string{}
+	if item.Decorators == nil {
+		item.Decorators = []string{}
+	}
 	e.keys[name.Pos()] = item.Key
 	e.out.items = append(e.out.items, item)
 	return item.Key
@@ -495,10 +497,11 @@ func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys, handed map[s
 		return
 	}
 	if d.Recv == nil || len(d.Recv.List) == 0 {
-		e.add(s, d.Name, model.Item{Kind: "function", Exported: token.IsExported(name)})
+		item := model.Item{Kind: "function", Exported: token.IsExported(name)}
 		if directive := handed[name]; directive != "" {
-			e.out.items[len(e.out.items)-1].Decorators = []string{directive}
+			item.Decorators = []string{directive}
 		}
+		e.add(s, d.Name, item)
 		return
 	}
 	receiver := embeddedName(d.Recv.List[0].Type)

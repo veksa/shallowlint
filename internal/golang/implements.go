@@ -287,34 +287,29 @@ func (l *loader) markImplementing(items []model.Item) {
 			return imported.Path() == "net/rpc"
 		})
 	})
+	promoted := l.promoted(byName)
 	for i := range items {
 		item := &items[i]
-		if item.Kind != "method" || item.Parent == nil || item.Abstract {
-			continue
+		if item.Kind == "method" && item.Parent != nil && !item.Abstract {
+			item.Implements = inPlace[item.Name] || served && l.isServed(item) || promoted[item.Key] || l.meetsOne(item, byName)
 		}
-		if inPlace[item.Name] || served && l.isServed(item) {
-			item.Implements = true
-			continue
-		}
-		if len(byName[item.Name]) == 0 && l.inPlace[item.Name] == nil || l.named[*item.Parent] == nil {
-			continue
-		}
-		named, ok := l.named[*item.Parent].Type().(*types.Named)
-		item.Implements = ok && (l.isCalledInPlace(named, item.Name) ||
-			slices.ContainsFunc(byName[item.Name], func(c contract) bool { return c.meets(named) }))
 	}
-	l.markPromoted(items, byName)
 }
 
-// markPromoted marks the methods an interface calls through a type that embeds theirs: a base that has only some of
-// an interface's methods meets it once another type embeds the base and adds the rest.
-func (l *loader) markPromoted(items []model.Item, byName map[string][]contract) {
-	index := map[string]int{}
-	for i := range items {
-		if items[i].Kind == "method" && !items[i].Abstract {
-			index[items[i].Key] = i
-		}
+// meetsOne: an interface calls the method on a value of the type that declares it.
+func (l *loader) meetsOne(item *model.Item, byName map[string][]contract) bool {
+	if len(byName[item.Name]) == 0 && l.inPlace[item.Name] == nil || l.named[*item.Parent] == nil {
+		return false
 	}
+	named, ok := l.named[*item.Parent].Type().(*types.Named)
+	return ok && (l.isCalledInPlace(named, item.Name) ||
+		slices.ContainsFunc(byName[item.Name], func(c contract) bool { return c.meets(named) }))
+}
+
+// promoted are the methods, by key, that an interface calls through a type that embeds theirs: a base that has only some
+// of an interface's methods meets it once another type embeds the base and adds the rest.
+func (l *loader) promoted(byName map[string][]contract) map[string]bool {
+	found := map[string]bool{}
 	for _, obj := range slices.Concat(slices.Collect(maps.Values(l.named)), l.locals) {
 		named, ok := obj.Type().(*types.Named)
 		if !ok || !embeds(named) {
@@ -329,13 +324,12 @@ func (l *loader) markPromoted(items []model.Item, byName map[string][]contract) 
 			if declared == nil {
 				continue
 			}
-			i, ok := index[declared.keys[method.Pos()]]
-			if !ok || items[i].Implements {
-				continue
+			if key := declared.keys[method.Pos()]; key != "" && !found[key] {
+				found[key] = slices.ContainsFunc(byName[method.Name()], func(c contract) bool { return c.meets(named) })
 			}
-			items[i].Implements = slices.ContainsFunc(byName[method.Name()], func(c contract) bool { return c.meets(named) })
 		}
 	}
+	return found
 }
 
 // isCalledInPlace: an interface that a package outside the repository writes in place lists a method of the name and
