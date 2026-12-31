@@ -90,6 +90,25 @@ public class Store<T> where T : class, new() {
 	}
 }
 
+// A function handed to a call has no name, whatever the call has before it; a function of its own keeps its name with
+// any generics, constraints and return type.
+func TestAFunctionIsNotNamedAfterTheArgumentBeforeIt(t *testing.T) {
+	cases := []struct{ language, src, want string }{
+		{"go", "x := list(o.field(\"items\"), func(f Field) item {\n\ta()\n})\n", "@x:01-03"},
+		{"ts", "each(all.of(kind), (item) => {\n  a()\n})\neach(all.of(kind), function (item) {\n  b()\n})\n", "@each:01-03 @each:04-06"},
+		{"ts", "const load = <K, V>(key: K, value: V): Map<K, Set<V>> => {\n  a()\n}\n", "load:01-03"},
+		{"ts", "const size = 1, load = function (key: string) {\n  a()\n}\n", "load:01-03"},
+		{"swift", "func load<A, B>(a: A, b: B) -> A where A: P, B: Q {\n  a()\n}\n", "load:01-03"},
+		{"rust", "fn load<A, B>(a: A, b: B) -> A where A: P, B: Q {\n    a();\n}\n", "load:01-03"},
+		{"kotlin", "run(all.of(kind), fun(item: Item) {\n  a()\n})\n", "@run:01-03"},
+	}
+	for _, c := range cases {
+		if got := spansOf(c.src, c.language); got != c.want {
+			t.Errorf("%s: %s\n got %s\nwant %s", c.language, c.src, got, c.want)
+		}
+	}
+}
+
 func TestACopyWithOtherNamesAndLiteralsHasTheSameFingerprintAnotherShapeDoesNot(t *testing.T) {
 	fingerprintOf := func(src string) string { return fingerprint(lex(src, "ts")) }
 	original := fingerprintOf(`const total = items.reduce((sum, item) => sum + item.price, 0); return total > 10 ? "big" : "small"`)

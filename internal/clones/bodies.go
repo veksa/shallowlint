@@ -1,6 +1,9 @@
 package clones
 
-import "slices"
+import (
+	"slices"
+	"strings"
+)
 
 // span is one function body: its tokens between the braces (or under a Python def), the line its header starts on
 // and the line it ends on.
@@ -47,7 +50,7 @@ func bodiesOf(tokens []token, language string) []span {
 			continue
 		}
 		end := closing[i]
-		body := span{name: nameOf(tokens[start:i]), tokens: tokens[i+1 : end], line: tokens[start].line,
+		body := span{name: nameOf(ownHeader(tokens[start:i])), tokens: tokens[i+1 : end], line: tokens[start].line,
 			endLine: tokens[end].line, open: i + 1}
 		if body.name == "" {
 			body.within = declaredAt(tokens, start)
@@ -278,6 +281,35 @@ func pythonBodies(tokens []token) []span {
 			endLine: tokens[end-1].line, open: colon + 1})
 	}
 	return spans
+}
+
+// ownHeader leaves out of a function's header what the call it is an argument of has before it on the line
+// (`list(o.field("items"), func(f Field) Item {`): all up to the last comma, one between brackets aside, before the
+// word or the parameters that start the function.
+func ownHeader(head []token) []token {
+	lambda := head[len(head)-1].value == "=>"
+	own, comma, depth, angles := 0, 0, 0, 0
+	for i, t := range head {
+		switch {
+		case t.kind == name && functionWords[t.value] && depth == 0:
+			own = comma
+		case t.kind != punct:
+		case t.value == "(" || t.value == "[":
+			depth++
+		case t.value == ")" || t.value == "]":
+			depth--
+		case t.value == "<":
+			angles++
+		case strings.Trim(t.value, ">") == "":
+			angles = max(0, angles-len(t.value))
+		case t.value == "," && depth == 0 && angles == 0:
+			comma = i + 1
+		}
+	}
+	if lambda {
+		own = comma
+	}
+	return head[own:]
 }
 
 // nameOf reads a function's name from its header: the name before its parameters (`function load(`, `fun load(`,
