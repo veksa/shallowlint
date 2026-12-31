@@ -194,7 +194,7 @@ func newLiveness(c *context) *liveness {
 			name := lastSegment(super)
 			d.implementers[language+":"+name] = append(d.implementers[language+":"+name], item)
 		}
-		group := language + ":" + variantFolder.ReplaceAllString("/"+item.Module, "/src/*/$1/") + "#" + item.Name
+		group := d.variantGroup(item)
 		d.variants[group] = append(d.variants[group], item)
 	}
 	// A module only tests import is never loaded unless an entry or a package's surface names it: then its code counts.
@@ -477,12 +477,7 @@ func (d *liveness) drain() {
 			for _, implementer := range d.implementers[language+":"+item.Name] {
 				d.mark(implementer)
 			}
-			group := language + ":" + variantFolder.ReplaceAllString("/"+item.Module, "/src/*/$1/") + "#" + item.Name
-			for _, variant := range d.variants[group] {
-				// Kotlin and Swift resolve a call to its overload: another one in the same file is not a variant.
-				if variant.File == item.File && (language == "kotlin" || language == "swift") {
-					continue
-				}
+			for _, variant := range d.variantsOf(item) {
 				d.mark(variant)
 			}
 		}
@@ -511,6 +506,18 @@ func (d *liveness) drain() {
 			}
 		}
 	}
+}
+
+// variantsOf are an item and its platform variants: a use of one is a use of them all.
+func (d *liveness) variantsOf(item *model.Item) []*model.Item {
+	all := d.variants[d.variantGroup(item)]
+	if language := d.f.languageOf(item.Module); language != "kotlin" && language != "swift" {
+		return all
+	}
+	// Kotlin and Swift resolve a call to its overload: another one in the same file is not a variant.
+	return slices.DeleteFunc(slices.Clone(all), func(variant *model.Item) bool {
+		return variant.File == item.File && variant != item
+	})
 }
 
 func (d *liveness) isSurface(module string) bool {
@@ -668,22 +675,19 @@ func (d *liveness) findings() []Finding {
 		}
 		sets[key].add(value)
 	}
-	for _, reference := range d.c.model.ReferenceList() {
-		top := f.topOf(reference.Target)
-		if top == nil || index[top.Key] == nil {
-			continue
-		}
-		target := index[top.Key]
+	// use counts a reference as a use of target: of the item it names, and of each of its platform variants.
+	use := func(reference *model.Reference, target *deadItem) {
+		key := target.item.Key
 		var from *model.Item
 		if reference.From != nil {
 			from = f.topOf(*reference.From)
 		}
-		if from != nil && from.Key == top.Key {
-			continue
+		if from != nil && from.Key == key {
+			return
 		}
 		if reference.Test || f.isTest(reference.File) || f.isTestHelper(reference.Module) {
-			add(tests, top.Key, reference.File)
-			continue
+			add(tests, key, reference.File)
+			return
 		}
 		var user *deadUnit
 		switch {
@@ -693,7 +697,7 @@ func (d *liveness) findings() []Finding {
 			user = fileUnit[reference.File]
 		}
 		if user == target.unit {
-			continue
+			return
 		}
 		who := "module code of " + Show(reference.Module)
 		if from != nil {
@@ -707,10 +711,21 @@ func (d *liveness) findings() []Finding {
 			if target.unit.whoUses[user] == nil {
 				target.unit.whoUses[user] = map[string]*orderedSet{}
 			}
-			add(target.unit.whoUses[user], top.Key, who)
+			add(target.unit.whoUses[user], key, who)
+			return
+		}
+		add(orphans, key, who)
+	}
+	for _, reference := range d.c.model.ReferenceList() {
+		top := f.topOf(reference.Target)
+		if top == nil || index[top.Key] == nil {
 			continue
 		}
-		add(orphans, top.Key, who)
+		for _, variant := range d.variantsOf(top) {
+			if target := index[variant.Key]; target != nil {
+				use(reference, target)
+			}
+		}
 	}
 	for _, entry := range dead {
 		if set := tests[entry.item.Key]; set != nil {

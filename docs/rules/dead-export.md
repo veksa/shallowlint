@@ -55,9 +55,10 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   renamed or default export handed on again) keeps the whole module.
 - **Implementations of a live interface are alive**: a class or struct that implements, extends or conforms to a live
   type, in the same language. A Go type implements every repository interface whose methods it has.
-- **Platform variants keep each other alive**: the same name in `src/debug` and `src/release`, `src/main` and
-  `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are. Overloads in one Kotlin or Swift
-  file are not variants: a call uses the overload it goes to.
+- **Platform variants keep each other alive**: the same name in `media.ts` and `media.native.ts`, `src/debug` and
+  `src/release`, `src/main` and `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are, and
+  when only tests or dead code use one, the finding says so for all. Overloads in one Kotlin or Swift file are not
+  variants: a call uses the overload it goes to.
 - **Test helpers are left alone**: a module that only tests and other helpers import (a fixture, a fake, a test
   server) is test code when it says so — by its path or name (`fixtures/`, `mocks/`, `testing/`, `testutil/`,
   `conftest.py`, `test-utils.ts`, `testing.go`, `test-harness.ts`, `fakeClock.ts`, `store_mock.py`, `*.fixture.ts`,

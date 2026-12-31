@@ -1,0 +1,5 @@
+{
+  "name": "app",
+  "private": true,
+  "dependencies": { "react-native": "0.0.0" }
+}

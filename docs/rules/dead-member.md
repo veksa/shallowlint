@@ -21,8 +21,9 @@ this rule looks inside the classes that stay alive.
   name (`items.map(this.format)`), a callable reference (`::format`). A TypeScript call through a union
   (`storage.load()` on a `FileStorage | MemoryStorage`) calls the member of each of its types. A member only tests
   call is reported as called only by tests: the test goes with the code it tests.
-- **Platform variants**: the same member of the same class in another source set or build variant (`src/debug` and
-  `src/release`) keeps it alive.
+- **Platform variants**: the same member of the same class in another platform file (`player.ts` and
+  `player.native.ts`), source set or build variant (`src/debug` and `src/release`) keeps it alive, and a test that calls
+  one tests them all.
 
 ## What is left alone
 

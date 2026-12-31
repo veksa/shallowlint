@@ -2,6 +2,7 @@ package rules
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -19,15 +20,19 @@ import (
 func deadMember(c *context) []Finding {
 	d := c.live()
 	f := d.f
-	// Kotlin and Swift source sets: a member a variant's twin class uses is used.
+	// twins is what the platform variants of a member share, "" for a top-level item.
+	twins := func(key string) string {
+		member, top := f.items[key], f.topOf(key)
+		if member == nil || member.Parent == nil || top == nil {
+			return ""
+		}
+		return d.variantGroup(top) + "." + qualifiedName(member, f.items)
+	}
+	// Platform variants (`player.ts` and `player.native.ts`, a source set): a member a variant's twin class uses is used.
 	used := map[string]bool{}
 	for key, references := range f.into {
-		member := f.items[key]
-		if member == nil || member.Parent == nil || len(references) == 0 {
-			continue
-		}
-		if top := f.topOf(key); top != nil {
-			used[d.variantGroup(top)+"."+qualifiedName(member, f.items)] = true
+		if len(references) > 0 {
+			used[twins(key)] = true
 		}
 	}
 	// A name the frontend could not resolve — a Kotlin call on a library's value off the classpath, a TypeScript read
@@ -54,6 +59,28 @@ func deadMember(c *context) []Finding {
 			tested[reference.Target] = append(tested[reference.Target], name)
 		}
 	}
+	testedTwins := map[string][]string{}
+	for _, key := range slices.Sorted(maps.Keys(tested)) {
+		if shared := twins(key); shared != "" {
+			testedTwins[shared] = append(testedTwins[shared], key)
+		}
+	}
+	// testsOf are the tests that call a member, or a variant of it in another file: another one of its name in its own
+	// file is an overload.
+	testsOf := func(member *model.Item) []string {
+		users := slices.Clone(tested[member.Key])
+		for _, key := range testedTwins[twins(member.Key)] {
+			if f.items[key].File == member.File {
+				continue
+			}
+			for _, name := range tested[key] {
+				if !slices.Contains(users, name) {
+					users = append(users, name)
+				}
+			}
+		}
+		return users
+	}
 	type deadClass struct {
 		class   *model.Item
 		members []*model.Item
@@ -65,8 +92,7 @@ func deadMember(c *context) []Finding {
 		if !d.deadMemberCandidate(member) || len(f.into[key]) > 0 {
 			continue
 		}
-		top := f.topOf(key)
-		if used[d.variantGroup(top)+"."+qualifiedName(member, f.items)] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] {
+		if used[twins(key)] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] {
 			continue
 		}
 		class := f.items[*member.Parent]
@@ -84,7 +110,7 @@ func deadMember(c *context) []Finding {
 		var notes []Note
 		for _, member := range entry.members {
 			names = append(names, member.Name)
-			if users := tested[member.Key]; len(users) > 0 {
+			if users := testsOf(member); len(users) > 0 {
 				testOnly = append(testOnly, member.Name)
 				notes = append(notes, note(fmt.Sprintf("%s is used only by tests: %s", member.Name, listed(users, 4))))
 			}

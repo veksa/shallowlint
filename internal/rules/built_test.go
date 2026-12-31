@@ -386,3 +386,22 @@ func TestAFileInAHiddenFolderUsesTheCode(t *testing.T) {
 		t.Errorf("got %v, want %v", keys, want)
 	}
 }
+
+// TestPlatformVariantsShareTheTestsThatUseThem: a test resolves `./media` to the file of one platform, and what it
+// uses there is tested in the other's file too; what only one of them has stays its own.
+func TestPlatformVariantsShareTheTestsThatUseThem(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "dead-export/platform-variants") {
+		got = append(got, finding.File+": "+finding.Message)
+	}
+	want := []string{
+		"src/media.native.ts: dropMedia is exported but never used",
+		"src/media.native.ts: holdMedia is used only by tests",
+		"src/media.ts: holdMedia is used only by tests",
+		"src/player.native.ts: Player.seek is called only by tests",
+		"src/player.ts: Player.seek is called only by tests",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
