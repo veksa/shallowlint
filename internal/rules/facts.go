@@ -52,6 +52,8 @@ type facts struct {
 	// languages is the language of each module's project: "kotlin", "swift", "rust", "csharp", "go", "python"; "" for
 	// TypeScript.
 	languages map[string]string
+	// unparsed are the names written in files that do not parse, by language and name.
+	unparsed map[string]bool
 }
 
 // buildFacts indexes a model. entry tells the files an entry glob of the config names as files: never tests, whatever
@@ -66,6 +68,7 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 		tests:     map[string]bool{},
 		shapes:    map[string]bool{},
 		languages: map[string]string{},
+		unparsed:  map[string]bool{},
 	}
 	f.all = m.ItemList()
 	f.imports = m.Imports
@@ -145,6 +148,15 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 		}
 	}
 	f.claimEvalSuites()
+	for _, file := range m.Unparsed {
+		// A test keeps no code alive, whether it parses or not.
+		if f.isTest(file.File) {
+			continue
+		}
+		for _, name := range file.Names {
+			f.unparsed[file.Language+"\x00"+name] = true
+		}
+	}
 	for _, reference := range m.ReferenceList() {
 		// A TypeScript helper only tests import is test code too. Other languages reach their package's code with no
 		// import (Kotlin, Swift), so an import graph cannot tell their helpers.
@@ -304,6 +316,16 @@ func (f *facts) parentOf(module string) (string, bool) {
 // languageOf is the language of a module's project: "kotlin", "swift", "rust", "csharp", "go", "python"; "" for
 // TypeScript.
 func (f *facts) languageOf(module string) string { return f.languages[module] }
+
+// inUnparsed: a file of the item's language that does not parse has its name in it. What such a file uses is not known, so
+// the item may be in use.
+func (f *facts) inUnparsed(item *model.Item) bool {
+	return f.namedInUnparsed(f.languageOf(item.Module), item.Name)
+}
+
+func (f *facts) namedInUnparsed(language, name string) bool {
+	return len(f.unparsed) > 0 && f.unparsed[language+"\x00"+name]
+}
 
 func (f *facts) isTest(file string) bool {
 	value, ok := f.tests[file]

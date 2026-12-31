@@ -9,8 +9,16 @@ func unusedDependency(c *context) []Finding {
 	for _, name := range c.config.Rules.UnusedDependency.Ignore {
 		ignored[name] = true
 	}
+	// What a file that does not parse imports is not known, so nothing its package installs is called unused.
+	share, unread := newSharing(c.model.PackageRoots), map[string]bool{}
+	for _, file := range c.model.Unparsed {
+		unread[share.rootOf(file.File)] = true
+	}
 	var findings []Finding
 	for _, root := range c.model.PackageRoots {
+		if unread[root.Dir] {
+			continue
+		}
 		var names []string
 		var notes []Note
 		first := 0

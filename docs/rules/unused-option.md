@@ -16,6 +16,7 @@ One finding for each function, listing its parameters.
     a spread: what it is given is not known;
   - a method that implements or overrides another type's, is abstract or has a decorator, and a method whose name is
     read off `any` or written as a string;
+  - a function whose name is written in a file that does not parse;
   - a function variable with a type of its own (`const format: Formatter = …`): the type sets the parameters;
   - platform variants of one module (`media.ts`, `media.native.ts`): they share one signature;
   - what a library or an entry file exports, and code that is dead as a whole, which `dead-export` reports.

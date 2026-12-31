@@ -65,13 +65,11 @@ func (l *loader) readTests(p *pkg, files map[string]bool) *packageModel {
 func (l *loader) parseEach(sources []*source) []*source {
 	var parsed []*source
 	for _, s := range sources {
-		file, err := parser.ParseFile(l.fset, s.abs, s.text, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(l.fset, s.abs, s.text, parser.SkipObjectResolution|parser.AllErrors)
 		if file == nil {
 			continue
 		}
-		if err != nil {
-			l.note(s.rel + ": " + firstError(err))
-		}
+		l.noteUnparsed(s, err)
 		s.file, s.tf = file, l.fset.File(file.Package)
 		parsed = append(parsed, s)
 	}

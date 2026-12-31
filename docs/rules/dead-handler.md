@@ -26,6 +26,7 @@ One finding for each such message factory, listing the handlers.
 - Names resolve through the type checker: two namespaces of one name in two packages (an app's and another app's
   copy of a store) are two sets of factories, and sending one does not send the other.
 - A factory a test file declares is left alone, and references from tests never receive.
+- A factory whose name is written in a file that does not parse is left alone: that file may send it.
 
 ## Per language
 

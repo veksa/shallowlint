@@ -65,6 +65,7 @@ A member is not reported when something other than a direct call may reach it:
   text — one a template uses (`{{ .Title }}` in a string, in a file the code embeds with `//go:embed` or names, as
   `ParseFiles("web/list.html")` does) or `MethodByName("Title")`. Any member of that name in the same language is left
   alone.
+- **A file that does not parse has its name in it**: what that file calls is not known until it does.
 - **It is public in a library**: the library's users call it (and, in C#, override its `protected` members). Libraries are the ones `rules.dead-export.mode` finds.
 - **It is public in a class an entry declares**: a class in an entry file (`rules.dead-export.entry`, a manifest's
   `main`, a script a package.json runs) or one an entry annotation or decorator starts (`@Controller`, `@Resolver`,

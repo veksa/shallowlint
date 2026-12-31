@@ -392,6 +392,8 @@ type Output struct {
 	References  []model.Reference  `json:"references"`
 	Imports     []model.ImportEdge `json:"imports"`
 	Diagnostics []string           `json:"diagnostics"`
+	// Unparsed are optional: the source files with a syntax error (model.Model.Unparsed).
+	Unparsed []model.Unparsed `json:"unparsed,omitempty"`
 	// Generated and UnresolvedImports are optional: files left out as generated, with the reason, and imports
 	// nothing provides, as `file: specifier`.
 	Generated         model.Ordered `json:"generated,omitempty"`

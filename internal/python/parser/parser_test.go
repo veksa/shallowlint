@@ -1,6 +1,7 @@
 package parser
 
 import (
+	"fmt"
 	"strings"
 	"testing"
 )
@@ -57,6 +58,25 @@ func TestParseErrors(t *testing.T) {
 		if _, err := Parse(src); err == nil {
 			t.Errorf("%q: expected an error", src)
 		}
+	}
+}
+
+// A statement that does not parse is lost alone: the others stay, at their places in the file.
+func TestASyntaxErrorLosesOnlyItsStatement(t *testing.T) {
+	src := "\"\"\"How to use it:\nimport a\n\"\"\"\nimport a\n\ndef half(:\n    b()\n\n@mark(\n    1,\n)\ndef whole():\n    pass\n\nif c:\n    d()\nelse:\n    e()\nx = = 1\nimport f\n"
+	m, err := Parse(src)
+	if first, ok := err.(*Error); !ok || first.Offset != strings.Index(src, ":\n    b()") {
+		t.Errorf("error %v", err)
+	}
+	var kinds []string
+	for _, stmt := range m.Body {
+		kinds = append(kinds, fmt.Sprintf("%T", stmt))
+	}
+	if got, want := strings.Join(kinds, " "), "*parser.ExprStmt *parser.Import *parser.FunctionDef *parser.If *parser.Import"; got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
+	if last := m.Body[4].(*Import); last.Names[0].Name != "f" || last.Offset != strings.LastIndex(src, "import f") {
+		t.Errorf("last import: %+v", last)
 	}
 }
 

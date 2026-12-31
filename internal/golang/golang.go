@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"go/token"
 	"go/types"
+	"maps"
 	"path"
 	"path/filepath"
 	"runtime"
@@ -56,6 +57,8 @@ type Result struct {
 	// UnresolvedNames are names the code calls by their text, as `file: name`: a template's, a reflected method's.
 	UnresolvedNames []string
 	Diagnostics     []string
+	// Unparsed are the files with a syntax error; what the parser recovered of them is read.
+	Unparsed []model.Unparsed
 	// Tests are the test files the model holds.
 	Tests []string
 	Stats Stats
@@ -141,12 +144,9 @@ func Read(input Input) (*Result, error) {
 	result.UnresolvedImports = sortedUnique(result.UnresolvedImports)
 	result.UnresolvedNames = sortedUnique(result.UnresolvedNames)
 	sort.Strings(result.Tests)
-	notes := make([]string, 0, len(l.notes))
-	for note := range l.notes {
-		notes = append(notes, "go: "+note)
+	for _, file := range slices.Sorted(maps.Keys(l.unparsed)) {
+		result.Unparsed = append(result.Unparsed, l.unparsed[file])
 	}
-	sort.Strings(notes)
-	result.Diagnostics = append(result.Diagnostics, notes...)
 	if input.Toolchain.GOROOT == "" {
 		result.Diagnostics = append(result.Diagnostics, "go: no Go toolchain found (GOROOT); imports of the standard library stay unresolved")
 	}
@@ -169,7 +169,7 @@ func readPackages(root string, input Input, inOrder bool) (*loader, []rootPackag
 	l := &loader{
 		root: root, fset: token.NewFileSet(), toolchain: input.Toolchain, generatedByConfig: input.Generated, files: input.Files,
 		pkgs: map[string]*pkg{}, byTypes: map[*types.Package]*pkg{},
-		dirs: map[string]bool{}, apart: inOrder, unresolved: map[string]bool{}, notes: map[string]bool{},
+		dirs: map[string]bool{}, apart: inOrder, unresolved: map[string]bool{}, unparsed: map[string]model.Unparsed{},
 	}
 	result := &Result{}
 	l.modules = modulesOf(root, input.Projects)

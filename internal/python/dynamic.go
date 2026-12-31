@@ -189,7 +189,7 @@ func (b *builder) emitLoads() {
 		var defined []*item
 		count := map[string]int{}
 		for _, f := range b.files {
-			if f.test || f.tree == nil || f.module == load.pkg.dir || !b.inPackage(f, load.pkg) {
+			if f.test || f.module == load.pkg.dir || !b.inPackage(f, load.pkg) {
 				continue
 			}
 			for _, it := range f.items {

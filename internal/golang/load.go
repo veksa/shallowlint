@@ -6,6 +6,7 @@ import (
 	"go/ast"
 	"go/build"
 	"go/parser"
+	"go/scanner"
 	"go/token"
 	"go/types"
 	"io"
@@ -19,6 +20,7 @@ import (
 	"sync/atomic"
 
 	"github.com/veksa/shallowlint/internal/genheader"
+	"github.com/veksa/shallowlint/internal/model"
 )
 
 // kind is where a package comes from.
@@ -104,7 +106,8 @@ type loader struct {
 	apart bool
 	// unresolved are the imports nothing provides, as `file: path`.
 	unresolved map[string]bool
-	notes      map[string]bool
+	// unparsed are the repository's files with a syntax error, by path.
+	unparsed map[string]model.Unparsed
 	// named are the repository's named types, by item key, as the package's own build (not its test build) checked
 	// them: what implements which interface is read off them.
 	named map[string]*types.TypeName
@@ -478,12 +481,12 @@ func (l *loader) parse(p *pkg, sources []*source) []*source {
 	var parsed []*source
 	names := map[string]int{}
 	for _, s := range sources {
-		file, err := parser.ParseFile(l.fset, s.abs, s.text, parser.SkipObjectResolution)
+		file, err := parser.ParseFile(l.fset, s.abs, s.text, parser.SkipObjectResolution|parser.AllErrors)
 		if file == nil {
 			continue
 		}
-		if err != nil && p.emitted != nil && s.rel != "" {
-			l.note(s.rel + ": " + firstError(err))
+		if p.emitted[s.rel] {
+			l.noteUnparsed(s, err)
 		}
 		s.file = file
 		s.tf = l.fset.File(file.Package)
@@ -508,20 +511,15 @@ func (l *loader) parse(p *pkg, sources []*source) []*source {
 	return parsed
 }
 
-func firstError(err error) string {
-	message := err.Error()
-	if i := strings.Index(message, " (and "); i >= 0 {
-		message = message[:i]
+// noteUnparsed keeps the first syntax error of a file of the repository, if the parser found any.
+func (l *loader) noteUnparsed(s *source, err error) {
+	var found scanner.ErrorList
+	if !errors.As(err, &found) {
+		return
 	}
-	if _, rest, ok := strings.Cut(message, ".go:"); ok {
-		return "line " + rest
-	}
-	return message
-}
-
-func (l *loader) note(text string) {
+	first := found[0]
 	l.mu.Lock()
-	l.notes[text] = true
+	l.unparsed[s.rel] = model.NewUnparsed(s.rel, string(s.text), first.Pos.Line, first.Pos.Column, first.Msg)
 	l.mu.Unlock()
 }
 

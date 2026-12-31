@@ -62,6 +62,9 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   uses always is. A method it adds to a type the model has counts as that type's, and a declaration named `_` (the
   check of the values `stringer` writes) uses nothing. A hand-written method of a generated type is never reported:
   nothing tells who calls it.
+- **A file that does not parse uses what is written in it**: what the parser made out of it counts as in any file, and an
+  item of the same language is alive when its name, or the name of a type it extends or implements, stands anywhere in the
+  file's text. The file itself is an entry, and nothing in it is reported.
 - **Platform variants keep each other alive**: the same name in `media.ts` and `media.native.ts`, `src/debug` and
   `src/release`, `src/main` and `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are, and
   when only tests or dead code use one, the finding says so for all. Overloads in one Kotlin or Swift file are not

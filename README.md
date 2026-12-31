@@ -123,8 +123,13 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `-h`, `--help` / `-v`, `--version` | Show the help or the version. |
 
 **Exit codes:** `0` clean, or nothing new or worse than the baseline or `--base` revision; `1` a new or worse finding,
-warnings included (also an unexpected internal failure); `2` usage, config or git error, or no project found under the
-path. With nothing to compare with, only errors give `1`.
+warnings included (also an unexpected internal failure); `2` usage, config or git error, no project found under the
+path, or a baseline to write while a file does not parse. With nothing to compare with, only errors give `1`.
+
+**A file that does not parse** — one an agent is in the middle of — does not stop the check. In TypeScript, Go and Python
+it is named on stderr with the line and the parser's message, nothing in it is reported, and every name written in it
+counts as used, so the code only that file uses does not look dead. A baseline waits until all files parse: written before
+that, it would lose what those files have. A template with the extension of a source file goes in `exclude`.
 
 ### Output
 

@@ -57,7 +57,7 @@ func writeOnlyState(c *context) []Finding {
 	var order []*model.Item
 	for _, key := range f.itemOrder {
 		field := f.items[key]
-		if field.Kind != "field" || field.Parent == nil || byName[field.Name] || f.languageOf(field.Module) != "" ||
+		if field.Kind != "field" || field.Parent == nil || byName[field.Name] || f.inUnparsed(field) || f.languageOf(field.Module) != "" ||
 			f.isTest(field.File) || f.isTestHelper(field.Module) || len(field.Decorators) > 0 || field.Implements {
 			continue
 		}

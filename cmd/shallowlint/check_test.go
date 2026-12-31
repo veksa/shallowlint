@@ -257,3 +257,74 @@ func TestAWarningFailsTheCheckOnceThereIsSomethingToCompareWith(t *testing.T) {
 		}
 	}
 }
+
+// Each language has a file cut off in the middle of an edit, TypeScript also one whose rest is a single string to the
+// parser. What only they use is in use, what nothing uses is still reported, and nothing in them is.
+func TestAFileThatDoesNotParseIsNamedAndWhatItUsesIsInUse(t *testing.T) {
+	folder := copyFixture(t, "unparsed")
+	result := check(folder, "--format", "json")
+	equal(t, "code", result.code, 0)
+	equal(t, "stderr", strings.Split(strings.TrimSpace(result.err), "\n"), []string{
+		"warning: web/src/panel.ts:16:1 does not parse, so nothing in it is checked: Unterminated template literal.",
+		"warning: web/src/routes.ts:11:5 does not parse, so nothing in it is checked: ',' expected.",
+		"warning: server/routes.go:7:27 does not parse, so nothing in it is checked: missing ',' in parameter list",
+		"warning: jobs/main.py:9:21 does not parse, so nothing in it is checked: expected \")\"",
+	})
+	findings, _ := field(decode(t, result.out), "findings").([]any)
+	var keys []string
+	for _, finding := range findings {
+		keys = append(keys, field(finding, "key").(string))
+	}
+	slices.Sort(keys)
+	equal(t, "keys", keys, []string{
+		"dead-export:jobs/names.py#nobody",
+		"dead-export:server/internal/store/store.go#Nobody",
+		"dead-export:web/src/names.ts#nobody",
+		"dead-handler:web/src/actions.ts#opened",
+		"dead-member:server/internal/store/store.go#Store",
+		"dead-member:web/src/store.ts#Store",
+		"unused-option:web/src/text.ts#trim",
+		"write-only-state:web/src/store.ts#Store",
+	})
+	for _, name := range []string{"Store.Forget is never called", "Store.forget is never called", "Store.misses is written"} {
+		if !strings.Contains(result.out, name) {
+			t.Errorf("no %q in\n%s", name, result.out)
+		}
+	}
+}
+
+// The import being typed may be the one that uses a package the package.json already names.
+func TestWhatAPackageWithAFileThatDoesNotParseInstallsIsNotCalledUnused(t *testing.T) {
+	folder := copyFixture(t, "rules/unused-dependency/fires")
+	reported := func() []string {
+		var keys []string
+		for _, line := range strings.Split(check(folder).out, "\n") {
+			if _, key, ok := strings.Cut(line, "= key: unused-dependency:"); ok {
+				keys = append(keys, key)
+			}
+		}
+		return keys
+	}
+	equal(t, "whole", reported(), []string{"packages/log", "packages/queue"})
+	file := filepath.Join(folder, "packages/queue/src/index.ts")
+	writeFile(t, file, "import {log} from\n"+readFile(t, file))
+	equal(t, "half-typed", reported(), []string{"packages/log"})
+}
+
+func TestABaselineIsNotWrittenWhileAFileDoesNotParse(t *testing.T) {
+	folder := copyLeaks(t)
+	equal(t, "update", check(folder, "--update-baseline").code, 0)
+	file := filepath.Join(folder, ".shallowlint-baseline.json")
+	before := readFile(t, file)
+	ring := filepath.Join(folder, "src/queue/ring.ts")
+	writeFile(t, ring, readFile(t, ring)+"export function half( {\n")
+	equal(t, "check", check(folder).code, 0)
+	for _, action := range []string{"--shrink", "--update-baseline"} {
+		result := check(folder, action)
+		equal(t, action, result.code, 2)
+		if !strings.Contains(result.err, "warning: src/queue/ring.ts:") || !strings.Contains(result.err, "error: the baseline stays as it is") {
+			t.Errorf("%s: %s", action, result.err)
+		}
+	}
+	equal(t, "baseline", readFile(t, file), before)
+}

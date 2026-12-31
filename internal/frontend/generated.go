@@ -64,6 +64,7 @@ func dropExcluded(output *Output, excluded func(string) bool) {
 	}
 	output.UnresolvedImports = keep(output.UnresolvedImports, own)
 	output.UnresolvedNames = keep(output.UnresolvedNames, own)
+	output.Unparsed = keep(output.Unparsed, func(file model.Unparsed) bool { return !excluded(file.File) })
 }
 
 // dropFiles takes files out of a frontend's output: their items, the references from and to them, the imports in them

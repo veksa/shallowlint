@@ -6,7 +6,10 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"slices"
+	"strings"
+	"unicode"
 )
 
 // DeclKey is `file:offset`, the offset in UTF-16 code units of the declaration's name.
@@ -225,6 +228,9 @@ type Model struct {
 	// members may be the one read.
 	Shapes      [][]string `json:"shapes,omitempty"`
 	Diagnostics []string   `json:"diagnostics"`
+	// Unparsed are the source files with a syntax error. The model has only what their parser recovered, so no rule
+	// reports anything in them, and a name written in one counts as used.
+	Unparsed []Unparsed `json:"unparsed,omitempty"`
 	// Entries is what reaches the code from outside it, read from file names and manifests; nil when not read.
 	Entries *Entries `json:"entries,omitempty"`
 	Scanned
@@ -234,6 +240,31 @@ type Model struct {
 	Manifests *Manifests `json:"manifests,omitempty"`
 	// Docs are the Markdown documents; nil when not read.
 	Docs []Doc `json:"docs,omitempty"`
+}
+
+// Unparsed is a source file with a syntax error: the first one in it.
+type Unparsed struct {
+	File    string `json:"file"`
+	Line    int    `json:"line"`
+	Column  int    `json:"column"`
+	Message string `json:"message"`
+	// Language is the file's, as ProjectSummary has it: empty for TypeScript and JavaScript.
+	Language string `json:"language,omitempty"`
+	// Names are the words of the file: a parser that recovers may still have lost the code that uses them.
+	Names []string `json:"names"`
+}
+
+// NewUnparsed is a file of this text with a syntax error at this place.
+func NewUnparsed(file, text string, line, column int, message string) Unparsed {
+	names := strings.FieldsFunc(text, func(r rune) bool {
+		return r != '_' && r != '$' && !unicode.IsLetter(r) && !unicode.IsDigit(r)
+	})
+	slices.Sort(names)
+	return Unparsed{File: file, Line: line, Column: column, Message: message, Names: slices.Compact(names)}
+}
+
+func (u Unparsed) String() string {
+	return fmt.Sprintf("%s:%d:%d does not parse, so nothing in it is checked: %s", u.File, u.Line, u.Column, u.Message)
 }
 
 // PackageRoot is a folder with a package.json: an npm package or project of its own. Code in two of them can be
@@ -400,6 +431,7 @@ func (m *Model) Merge(part Model, compare func(a, b Module) int) {
 	m.UnresolvedImports = append(m.UnresolvedImports, part.UnresolvedImports...)
 	m.UnresolvedNames = append(m.UnresolvedNames, part.UnresolvedNames...)
 	m.Diagnostics = append(m.Diagnostics, part.Diagnostics...)
+	m.Unparsed = append(m.Unparsed, part.Unparsed...)
 }
 
 // AddTests notes the files named as tests, beside the ones their language tells.

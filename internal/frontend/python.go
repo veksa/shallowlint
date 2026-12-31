@@ -13,7 +13,7 @@ func readPython(options Options, projects []Project) (*Output, error) {
 	result := python.Build(options.Root, list, options.Generated)
 	output := &Output{
 		Protocol: Protocol, Frontend: "python", Backend: "shallowlint", Modules: result.Modules, Items: result.Items,
-		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics,
+		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics, Unparsed: result.Unparsed,
 		Generated: result.Generated, Tests: result.Tests, Scripts: result.Scripts,
 	}
 	for _, project := range result.Projects {

@@ -51,7 +51,7 @@ func deadHandler(c *context) []Finding {
 	}
 	var findings []Finding
 	for _, item := range list {
-		if !item.Message || c.facts.isTest(item.File) {
+		if !item.Message || c.facts.isTest(item.File) || c.facts.inUnparsed(item) {
 			continue
 		}
 		var received []*model.Reference

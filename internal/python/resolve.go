@@ -269,7 +269,7 @@ func (b *builder) resolve(bind *binding) symbol {
 
 // lookupMember is a module's attribute: a name it binds, one of its star imports, then a submodule.
 func (b *builder) lookupMember(m *mod, name string) symbol {
-	if f := m.file; f != nil && f.tree != nil {
+	if f := m.file; f != nil {
 		if bind := f.top[name]; bind != nil {
 			if sym := b.resolve(bind); !sym.empty() {
 				return sym

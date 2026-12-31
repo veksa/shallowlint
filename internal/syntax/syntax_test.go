@@ -500,3 +500,31 @@ func TestAnImportCallIsAReferenceOfTheItemItIsIn(t *testing.T) {
 	equal(t, "position", loads[0].Position, facts.Imports[0].Position)
 	equal(t, "from", loads[0].From, item(facts, "load").Position)
 }
+
+// A file with a syntax error is read as far as the parser recovers, and says where the first error is.
+func TestAFileWithASyntaxErrorIsReadAroundIt(t *testing.T) {
+	facts := ReadFacts("a.ts", "import {a} from './a';\n/* é */ const x = f(a;\nexport {b} from './b';\nexport const load = () => import('./c');\n")
+	if facts.SyntaxError == nil || facts.SyntaxError.Message != "')' expected." {
+		t.Fatalf("syntax error: %+v", facts.SyntaxError)
+	}
+	if line, column := Locate(facts.LineStarts, facts.SyntaxError.Position); line != 2 || column != 22 {
+		t.Errorf("at %d:%d", line, column)
+	}
+	var specifiers []string
+	for _, imported := range facts.Imports {
+		specifiers = append(specifiers, imported.Specifier)
+	}
+	equal(t, "imports", specifiers, []string{"./a", "./b", "./c"})
+	if facts := ReadFacts("a.ts", "import {a} from './a';\n"); facts.SyntaxError != nil {
+		t.Errorf("an error in a good file: %+v", facts.SyntaxError)
+	}
+}
+
+// Half of an import: whatever the parser puts in the place of the specifier is no module.
+func TestAnImportTheParserHadToGuessIsLeftOut(t *testing.T) {
+	for _, text := range []string{"import {a( from './a';\n", "export {b} from ./b';\n", "import {{c}, d} from './c';\n", "export * from\n", "import"} {
+		if facts := ReadFacts("a.ts", text); facts.SyntaxError == nil {
+			t.Errorf("%q: no syntax error", text)
+		}
+	}
+}

@@ -133,7 +133,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 17
+const stateSchema = 18
 
 // State is what a build hands the next one.
 type State struct {
@@ -210,6 +210,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 		generated[file] = reason
 	}
 	diagnostics := slices.Clone(workspace.Diagnostics)
+	var unparsed []model.Unparsed
 
 	files := map[string]*fileEntry{}
 	var fileOrder []string
@@ -295,6 +296,10 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 			modules[module].files = append(modules[module].files, file)
 			if _, seen := files[file]; !seen {
 				fileOrder = append(fileOrder, file)
+				if e := facts.SyntaxError; e != nil {
+					line, column := syntax.Locate(facts.LineStarts, e.Position)
+					unparsed = append(unparsed, model.NewUnparsed(file, text, line, column, e.Message))
+				}
 			}
 			files[file] = &fileEntry{project: project, facts: facts, module: module}
 		}
@@ -893,6 +898,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 			Items: itemList, References: referenceList, Imports: importList, Generated: generatedPairs,
 			UnresolvedImports: unresolvedList, UnresolvedNames: untypedList,
 			QuotedNames: slices.SortedFunc(maps.Keys(quoted), textorder.CodeUnits), Shapes: shapeList, Diagnostics: diagnostics,
+			Unparsed: unparsed,
 		},
 		State:    &State{Version: version, Schema: stateSchema, Key: stateKey, Files: records, Outside: outside, Listing: workspace.Listing},
 		Resolved: resolved,

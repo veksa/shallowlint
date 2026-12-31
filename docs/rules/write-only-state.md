@@ -21,7 +21,8 @@ One finding for each type, listing its fields.
   - a field of any other interface or type: it may belong to a value built for someone else — a request's body, a
     browser's object with an `onopen`;
   - a field whose name is read off a value of type `any`, or written as a string where a property's name may stand
-    (`state['theme']`, `pick(state, 'theme')`, a list of keys to keep, `{ dataIndex: 'total' }`);
+    (`state['theme']`, `pick(state, 'theme')`, a list of keys to keep, `{ dataIndex: 'total' }`), or anywhere in a file
+    that does not parse;
   - a field read through another type of the same shape: a named type whose every field this type has too, or a type
     with no name — a parameter's (`(state: {theme: string}) => state.theme`), or one inside another type — that the code
     hands a value of this type to. Where nothing says whose value it is, as in a hook's selector

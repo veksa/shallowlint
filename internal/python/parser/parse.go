@@ -2,6 +2,7 @@ package parser
 
 import (
 	"fmt"
+	"regexp"
 	"strings"
 )
 
@@ -19,9 +20,49 @@ type parser struct {
 	p      int
 }
 
-// Parse reads a Python file.
-func Parse(src string) (module *Module, err error) {
-	tokens, err := tokenize(src, 0, len(src), false)
+// Parse reads a Python file. One that does not parse comes back with the error and with the top-level statements that
+// parse on their own.
+func Parse(src string) (*Module, error) {
+	body, err := statements(src, 0, len(src))
+	if err == nil {
+		return &Module{Body: body}, nil
+	}
+	module := &Module{}
+	starts := append(topLevel(src), len(src))
+	for i, start := range starts[:len(starts)-1] {
+		if part, failed := statements(src, start, starts[i+1]); failed == nil {
+			module.Body = append(module.Body, part...)
+		}
+	}
+	return module, err
+}
+
+// carriesOn is a line that goes on with the statement above it.
+var carriesOn = regexp.MustCompile(`^(?:[\s#)\]}]|(?:else|elif|except|finally)\b)`)
+
+// topLevel is where the top-level statements of a file start, going by its lines alone: a decorator is one with what it
+// decorates, and code quoted in a docstring is none.
+func topLevel(src string) []int {
+	var starts []int
+	at, decorated, quoted := 0, false, false
+	for line := range strings.Lines(src) {
+		if !quoted && !carriesOn.MatchString(line) {
+			if !decorated {
+				starts = append(starts, at)
+			}
+			decorated = line[0] == '@'
+		}
+		if (strings.Count(line, `"""`)+strings.Count(line, "'''"))%2 == 1 {
+			quoted = !quoted
+		}
+		at += len(line)
+	}
+	return starts
+}
+
+// statements reads src[start:end], whole lines of a file.
+func statements(src string, start, end int) (body []Stmt, err error) {
+	tokens, err := tokenize(src, start, end, false)
 	if err != nil {
 		return nil, err
 	}
@@ -32,18 +73,17 @@ func Parse(src string) (module *Module, err error) {
 			if !ok {
 				panic(r)
 			}
-			module, err = nil, e
+			body, err = nil, e
 		}
 	}()
-	module = &Module{}
 	for p.peek().kind != tEOF {
 		if p.peek().kind == tNewline {
 			p.p++
 			continue
 		}
-		module.Body = append(module.Body, p.statement()...)
+		body = append(body, p.statement()...)
 	}
-	return module, nil
+	return body, nil
 }
 
 // ParseExpression reads src[start:end] as one expression, as the text of a string annotation is read.

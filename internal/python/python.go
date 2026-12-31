@@ -46,6 +46,8 @@ type Result struct {
 	References  []model.Reference
 	Imports     []model.ImportEdge
 	Diagnostics []string
+	// Unparsed are the files with a syntax error; what the parser recovered of them is read.
+	Unparsed []model.Unparsed
 	// Generated are the files left out as generated, with the reason, by path.
 	Generated []model.Pair
 	// Tests are the test files: those the projects name, and those that import pytest or unittest.
@@ -225,19 +227,15 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 	}
 	b.buildModules()
 	for _, f := range b.files {
-		if f.tree != nil {
-			b.declare(f)
-		}
+		b.declare(f)
 	}
 	for _, c := range b.classes {
 		b.finish(c)
 	}
 	for _, f := range b.files {
-		if f.tree != nil {
-			b.walkFile(f)
-			if !f.test && !f.init && f.works(f.tree.Body) {
-				b.result.Scripts = append(b.result.Scripts, f.path)
-			}
+		b.walkFile(f)
+		if !f.test && !f.init && f.works(f.tree.Body) {
+			b.result.Scripts = append(b.result.Scripts, f.path)
 		}
 	}
 	b.settleStatic()
@@ -246,7 +244,7 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 	return b.result
 }
 
-// read loads and parses the files in parallel; a file that does not parse is reported and left out.
+// read loads and parses the files in parallel; one that cannot be read is noted and taken for an empty one.
 func (b *builder) read(generated func(string) string) {
 	var wait sync.WaitGroup
 	next := make(chan *file)
@@ -259,6 +257,7 @@ func (b *builder) read(generated func(string) string) {
 					lock.Lock()
 					b.result.Diagnostics = append(b.result.Diagnostics, "python: "+f.path+": "+err.Error())
 					lock.Unlock()
+					f.tree = &parser.Module{}
 					continue
 				}
 				if f.generated = generatedReason(f.path, data, generated); f.generated != "" {
@@ -266,19 +265,14 @@ func (b *builder) read(generated func(string) string) {
 				}
 				f.src = string(data)
 				f.index()
-				tree, err := parser.Parse(f.src)
+				f.tree, err = parser.Parse(f.src)
 				if err != nil {
-					message := err.Error()
-					if e, ok := err.(*parser.Error); ok {
-						line, column := f.position(e.Offset)
-						message = itoa(line) + ":" + itoa(column) + ": " + e.Message
-					}
+					first := err.(*parser.Error)
+					line, column := f.position(first.Offset)
 					lock.Lock()
-					b.result.Diagnostics = append(b.result.Diagnostics, "python: "+f.path+":"+message)
+					b.result.Unparsed = append(b.result.Unparsed, model.NewUnparsed(f.path, f.src, line, column, first.Message))
 					lock.Unlock()
-					continue
 				}
-				f.tree = tree
 			}
 		})
 	}
@@ -288,6 +282,7 @@ func (b *builder) read(generated func(string) string) {
 	close(next)
 	wait.Wait()
 	slices.Sort(b.result.Diagnostics)
+	slices.SortFunc(b.result.Unparsed, func(a, b model.Unparsed) int { return strings.Compare(a.File, b.File) })
 }
 
 func (f *file) index() {
@@ -362,9 +357,6 @@ func (b *builder) buildModules() {
 		return e
 	}
 	for _, f := range b.files {
-		if f.tree == nil {
-			continue
-		}
 		e := add(f.module, f.project)
 		e.files = append(e.files, f.path)
 		if f.module == f.project.Dir {

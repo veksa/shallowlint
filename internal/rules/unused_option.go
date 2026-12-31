@@ -48,7 +48,7 @@ func unusedOption(c *context) []Finding {
 	for _, key := range f.itemOrder {
 		item := f.items[key]
 		if len(item.Options) == 0 || item.Implements || item.Abstract || len(item.Decorators) > 0 ||
-			f.isTest(item.File) || f.isTestHelper(item.Module) || variants[variant(item)] > 1 ||
+			f.isTest(item.File) || f.isTestHelper(item.Module) || variants[variant(item)] > 1 || f.inUnparsed(item) ||
 			item.Parent != nil && (unresolved[item.Name] || quoted[item.Name]) {
 			continue
 		}

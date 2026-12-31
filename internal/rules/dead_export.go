@@ -376,6 +376,10 @@ func (d *liveness) run() {
 		}
 	}
 
+	// The rest of a file that does not parse is not known: what is left of it counts as used.
+	for _, file := range m.Unparsed {
+		d.entryFiles[file.File] = true
+	}
 	d.load(noModule)
 	// A Swift file with code at its top level is a program's start: main.swift, or a script compiled alone.
 	for module, references := range d.moduleLevel {
@@ -430,7 +434,7 @@ func (d *liveness) run() {
 		case d.entryFiles[item.File] || d.surface[item.File]:
 			d.mark(item)
 			d.api[item.Key] = d.api[item.Key] || d.entryFiles[item.File]
-		case d.named[item.File][item.Name]:
+		case d.named[item.File][item.Name] || d.f.inUnparsed(item):
 			d.mark(item)
 		case language != "" && names[item.Name]:
 			d.mark(item)
@@ -445,6 +449,7 @@ func (d *liveness) run() {
 			name := lastSegment(super)
 			external := !declared[language+":"+name] && (language == "kotlin" || language == "swift")
 			if entryBaseTypes[name] || baseTypes[name] || external && externalComponent.MatchString(name) ||
+				d.f.namedInUnparsed(language, name) ||
 				language == "csharp" && csharpEntryBaseTypes[name] {
 				d.mark(item)
 			}
@@ -1145,6 +1150,9 @@ func GlobWarnings(m *model.Model, cfg config.Config, files []string) []string {
 		for _, file := range module.Files {
 			read[file] = true
 		}
+	}
+	for _, file := range m.Unparsed {
+		read[file.File] = true
 	}
 	var warnings []string
 	warn := func(key, what string, globs []string) {

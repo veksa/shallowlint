@@ -98,7 +98,7 @@ func deadMember(c *context) []Finding {
 		if !d.deadMemberCandidate(member) || len(f.into[key]) > 0 || leftOut[key] {
 			continue
 		}
-		if used[twins(key)] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] {
+		if used[twins(key)] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] || f.inUnparsed(member) {
 			continue
 		}
 		class := f.items[*member.Parent]

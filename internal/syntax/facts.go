@@ -100,6 +100,12 @@ type OptionFact struct {
 	Index int    `json:"index"`
 }
 
+// SyntaxError is what the parser says about a place in a file.
+type SyntaxError struct {
+	Position int    `json:"position"`
+	Message  string `json:"message"`
+}
+
 type FileFacts struct {
 	Imports    []ImportFact    `json:"imports"`
 	Items      []ItemFact      `json:"items"`
@@ -111,7 +117,10 @@ type FileFacts struct {
 	// `export {openDialog as open}`, with or without a source.
 	Renamed         []string `json:"renamed,omitempty"`
 	GeneratedHeader bool     `json:"generatedHeader"`
-	ParseErrors     []string `json:"parseErrors"`
+	// SyntaxError is the first place the file does not parse at; nil when it does.
+	SyntaxError *SyntaxError `json:"syntaxError,omitempty"`
+	// ParseErrors are what the compiler refuses in a file that parses: `declare` where all is ambient already.
+	ParseErrors []string `json:"parseErrors"`
 	// Quoted are the names written as strings where a property's name may stand: `state['total']`, `pick(state, 'total')`,
 	// a list of keys.
 	Quoted []string `json:"quoted,omitempty"`

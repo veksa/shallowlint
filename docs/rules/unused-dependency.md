@@ -23,6 +23,7 @@ One finding for each `package.json`, listing the packages.
   - packages a tool finds by a shorter name (`@acme/eslint-config` for `extends: "@acme"`), `@types/…`, and packages
     with no JavaScript or TypeScript;
   - names the code puts together, when their start fits (`` import(`@acme/${name}`) ``);
+  - a `package.json` with a file in its folder that does not parse: what the file imports is not known;
   - a `package.json` under `fixtures`, `testdata`, `templates` or `__tests__`, or excluded in the config;
   - the names in `rules.unused-dependency.ignore`.
 

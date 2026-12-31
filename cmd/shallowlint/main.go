@@ -301,7 +301,7 @@ func discoverOrFail(root string, cfg config.Config, io Io) *discover.Workspace {
 // checkFolder runs the rules on root and compares them with the baseline or a revision; an exit code when it cannot.
 func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*ratchet.Result, int) {
 	settings := version + edition()
-	analyse := func() ([]rules.Finding, error) { return analyseFolder(root, cfg, options.cache, &io) }
+	analyse := func() ([]rules.Finding, error) { return analyseFolder(root, cfg, options, &io) }
 	findings, err := []rules.Finding(nil), error(nil)
 	if options.now != "" {
 		findings, err = ratchet.FindingsNow(root, options.now, cfg, settings, analyse)
@@ -317,7 +317,7 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 		result, err = ratchet.Run(findings, ratchet.Options{
 			Root: root, WorkspaceRoot: workspace, File: options.file, Base: options.base, Action: options.action,
 			Settings: cfg, Version: settings,
-			AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyseFolder(folder, cfg, false, nil) },
+			AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyseFolder(folder, cfg, checkOptions{}, nil) },
 		})
 	}
 	if err == nil {
@@ -345,7 +345,7 @@ var errNoProjects = errors.New("no projects")
 
 // analyseFolder runs the rules on a folder. told is for the folder the person asked about: it takes the notes on what
 // could not be read, and a folder with nothing to check is an error; nil for the same folder at another revision.
-func analyseFolder(folder string, cfg config.Config, cache bool, told *Io) ([]rules.Finding, error) {
+func analyseFolder(folder string, cfg config.Config, options checkOptions, told *Io) ([]rules.Finding, error) {
 	var workspace *discover.Workspace
 	if told != nil {
 		if workspace = discoverOrFail(folder, cfg, *told); workspace == nil {
@@ -357,9 +357,9 @@ func analyseFolder(folder string, cfg config.Config, cache bool, told *Io) ([]ru
 			return nil, err
 		}
 	}
-	loaded := loadModel(workspace, cfg, cache)
+	loaded := loadModel(workspace, cfg, options.cache)
 	if told != nil {
-		for _, note := range loaded.Notes {
+		for _, note := range slices.Concat(loaded.Notes, unparsedNotes(loaded.Model)) {
 			told.Err("warning: " + note + "\n")
 		}
 		for _, warning := range rules.GlobWarnings(loaded.Model, cfg, workspace.Files.Files) {
@@ -369,14 +369,34 @@ func analyseFolder(folder string, cfg config.Config, cache bool, told *Io) ([]ru
 	if len(loaded.Failures) > 0 {
 		return nil, &unreadError{loaded.Failures}
 	}
+	writes := options.action == ratchet.Update || options.action == ratchet.ShrinkAction
+	if writes && len(loaded.Model.Unparsed) > 0 {
+		return nil, &unreadError{[]string{"the baseline stays as it is: written now, it would lose the findings in the files that do not parse"}}
+	}
 	if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
 		return nil, err
 	}
 	return rules.Run(loaded.Model, cfg), nil
 }
 
-// unreadError is code an installed frontend could not read: with its findings missing the check would pass, and a
-// baseline written then would lose them.
+// maxUnparsed is how many files that do not parse are named: the one being edited, not every file of a folder that holds
+// another language or a template.
+const maxUnparsed = 10
+
+func unparsedNotes(m *model.Model) []string {
+	var notes []string
+	for i, file := range m.Unparsed {
+		if i == maxUnparsed {
+			notes = append(notes, fmt.Sprintf("… and %d more files that do not parse", len(m.Unparsed)-maxUnparsed))
+			break
+		}
+		notes = append(notes, file.String())
+	}
+	return notes
+}
+
+// unreadError is code an installed frontend could not read, or a file that does not parse when a baseline is asked for:
+// with the findings there missing the check would pass, and a baseline written then would lose them.
 type unreadError struct{ failures []string }
 
 func (e *unreadError) Error() string { return "error: " + strings.Join(e.failures, "\nerror: ") }
@@ -571,7 +591,7 @@ func describeModel(m *model.Model, seconds float64, fromCache bool, resolved int
 			lines = append(lines, fmt.Sprintf("  … and %d more (--json lists all)", len(m.UnresolvedImports)-10))
 		}
 	}
-	for _, diagnostic := range m.Diagnostics {
+	for _, diagnostic := range slices.Concat(m.Diagnostics, unparsedNotes(m)) {
 		lines = append(lines, "warning: "+diagnostic)
 	}
 	return strings.Join(lines, "\n") + "\n"

@@ -39,35 +39,14 @@ func ReadFacts(fileName string, source string) FileFacts {
 	file := parser.ParseSourceFile(ast.SourceFileParseOptions{FileName: name, Path: tspath.Path(name)}, text, kind)
 
 	statements := file.Statements.Nodes
-	// The reference parser gives up on a syntax error: the tree comes back empty, while what it recorded of the
-	// module's imports and exports so far stays. So does this reader.
-	fatal := []string{}
-	stopsAt := -1
+	// A file with a syntax error is read as far as the parser recovers: what it uses is in use.
+	var syntaxError *SyntaxError
 	for _, diagnostic := range file.Diagnostics() {
-		if stopsAt < 0 || diagnostic.Pos() < stopsAt {
-			stopsAt = diagnostic.Pos()
-		}
-		fatal = append(fatal, diagnostic.MessageText())
-	}
-	if stopsAt < 0 && strings.Contains(text, "enum") {
-		if member := numericEnumMember(file.AsNode()); member != nil {
-			stopsAt = member.Pos()
-			fatal = append(fatal, "An enum member cannot have a numeric name.")
+		if syntaxError == nil || diagnostic.Pos() < syntaxError.Position {
+			syntaxError = &SyntaxError{Position: diagnostic.Pos(), Message: diagnostic.String()}
 		}
 	}
-	recorded := statements
-	if stopsAt >= 0 {
-		recorded = nil
-		for _, statement := range statements {
-			if skipTrivia(text, statement.Pos()) < stopsAt {
-				recorded = append(recorded, statement)
-			}
-		}
-	}
-	imports, localExports, renamed := moduleRecord(text, recorded)
-	if len(fatal) > 0 {
-		statements = nil
-	}
+	imports, localExports, renamed := moduleRecord(text, statements)
 	exported := make(map[string]bool, len(localExports))
 	for _, name := range localExports {
 		exported[name] = true
@@ -78,7 +57,7 @@ func ReadFacts(fileName string, source string) FileFacts {
 	}
 
 	if file.AsNode().Flags&ast.NodeFlagsPossiblyContainsDynamicImport != 0 {
-		imports = dynamicImports(text, file.AsNode(), imports, stopsAt)
+		imports = dynamicImports(text, file.AsNode(), imports)
 	}
 	imports = append(imports, w.requires...)
 
@@ -104,9 +83,8 @@ func ReadFacts(fileName string, source string) FileFacts {
 		reference.Via = positions.at(reference.Via)
 	}
 
-	parseErrors := fatal
-	if len(parseErrors) == 0 {
-		parseErrors = ambientDeclareErrors(statements, tspath.IsDeclarationFileName(name), false, parseErrors)
+	if syntaxError != nil {
+		syntaxError.Position = positions.at(syntaxError.Position)
 	}
 	if imports == nil {
 		imports = []ImportFact{}
@@ -127,7 +105,8 @@ func ReadFacts(fileName string, source string) FileFacts {
 		LocalExports:    localExports,
 		Renamed:         renamed,
 		GeneratedHeader: hasGeneratedHeader(text, firstStatement, positions),
-		ParseErrors:     parseErrors,
+		SyntaxError:     syntaxError,
+		ParseErrors:     ambientDeclareErrors(statements, tspath.IsDeclarationFileName(name), false, []string{}),
 		Quoted:          w.quotedNames(),
 	}
 }
@@ -244,9 +223,8 @@ type reexportEntry struct {
 	name string
 }
 
-// moduleRecord reads the static imports and re-exports of the top-level statements, the local names the module exports
-// without a source, and the names it exports something under that is declared by another, in source order.
-func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, local, renamed []string) {
+// staticImports reads the import declarations of the top-level statements, and what each name they bind stands for.
+func staticImports(text string, statements []*ast.Node) ([]ImportFact, map[string]importedBinding) {
 	facts := []ImportFact{}
 	start := func(n *ast.Node) int { return skipTrivia(text, n.Pos()) }
 	imported := map[string]importedBinding{}
@@ -256,6 +234,10 @@ func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, lo
 		}
 		declaration := statement.AsImportDeclaration()
 		specifier := declaration.ModuleSpecifier
+		// Where the parser had to recover, any expression may stand for the specifier: `import {a( from './a'`.
+		if !ast.IsStringLiteralLike(specifier) {
+			continue
+		}
 		names := []string{}
 		bindings := []string{}
 		entries := 0
@@ -308,7 +290,14 @@ func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, lo
 			Specifier: specifier.Text(), Kind: kind, Names: names, Bindings: bindings, Position: start(specifier),
 		})
 	}
+	return facts, imported
+}
 
+// moduleRecord reads the static imports and re-exports of the top-level statements, the local names the module exports
+// without a source, and the names it exports something under that is declared by another, in source order.
+func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, local, renamed []string) {
+	facts, imported := staticImports(text, statements)
+	start := func(n *ast.Node) int { return skipTrivia(text, n.Pos()) }
 	localExports := []string{}
 	seenLocal := map[string]bool{}
 	addLocal := func(name string) {
@@ -327,6 +316,9 @@ func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, lo
 			declaration := statement.AsExportDeclaration()
 			clause := declaration.ExportClause
 			if declaration.ModuleSpecifier != nil {
+				if !ast.IsStringLiteralLike(declaration.ModuleSpecifier) {
+					continue
+				}
 				entry := reexportEntry{
 					start: start(statement), position: start(declaration.ModuleSpecifier),
 					specifier: declaration.ModuleSpecifier.Text(),
@@ -433,7 +425,7 @@ func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, lo
 	return facts, localExports, renamed
 }
 
-func dynamicImports(text string, root *ast.Node, facts []ImportFact, stopsAt int) []ImportFact {
+func dynamicImports(text string, root *ast.Node, facts []ImportFact) []ImportFact {
 	var visit func(n *ast.Node) bool
 	visit = func(n *ast.Node) bool {
 		if isReparsed(n) && n.Kind != ast.KindAsExpression && n.Kind != ast.KindSatisfiesExpression &&
@@ -444,7 +436,7 @@ func dynamicImports(text string, root *ast.Node, facts []ImportFact, stopsAt int
 			if args := n.Arguments(); len(args) > 0 {
 				argument := skipParens(args[0])
 				position := skipTrivia(text, argument.Pos())
-				if specifier, ok := stringValue(text, position, argument.End()); ok && (stopsAt < 0 || n.End() <= stopsAt) {
+				if specifier, ok := stringValue(text, position, argument.End()); ok {
 					facts = append(facts, ImportFact{
 						Specifier: specifier, Kind: ImportDynamic, Names: []string{}, Bindings: []string{},
 						Position: position,
@@ -556,18 +548,4 @@ func ambientDeclareErrors(statements []*ast.Node, declarationFile, ambient bool,
 		}
 	}
 	return errors
-}
-
-func numericEnumMember(root *ast.Node) *ast.Node {
-	var found *ast.Node
-	var visit func(n *ast.Node) bool
-	visit = func(n *ast.Node) bool {
-		if n.Kind == ast.KindEnumMember && n.Name() != nil && n.Name().Kind == ast.KindNumericLiteral {
-			found = n
-			return true
-		}
-		return n.ForEachChild(visit)
-	}
-	root.ForEachChild(visit)
-	return found
 }

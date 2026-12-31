@@ -99,6 +99,10 @@ func Merge(d Descriptor, m *model.Model, output *Output) {
 	part.UnresolvedImports = output.UnresolvedImports
 	part.UnresolvedNames = output.UnresolvedNames
 	part.Diagnostics = output.Diagnostics
+	for _, file := range output.Unparsed {
+		file.Language = d.Language
+		part.Unparsed = append(part.Unparsed, file)
+	}
 	m.Merge(part, func(a, b model.Module) int {
 		if c := textorder.Compare(a.ID, b.ID); c != 0 {
 			return c
