@@ -54,6 +54,8 @@ type facts struct {
 	languages map[string]string
 	// unparsed are the names written in files that do not parse, by language and name.
 	unparsed map[string]bool
+	// unresolved are the names the frontends could not follow (model.UnresolvedNames), by language and name.
+	unresolved map[string]bool
 }
 
 // buildFacts indexes a model. entry tells the files an entry glob of the config names as files: never tests, whatever
@@ -148,6 +150,7 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 		}
 	}
 	f.claimEvalSuites()
+	f.unresolved = f.unresolvedNames(m.UnresolvedNames)
 	for _, file := range m.Unparsed {
 		// A test keeps no code alive, whether it parses or not.
 		if f.isTest(file.File) {
@@ -316,6 +319,28 @@ func (f *facts) parentOf(module string) (string, bool) {
 // languageOf is the language of a module's project: "kotlin", "swift", "rust", "csharp", "go", "python"; "" for
 // TypeScript.
 func (f *facts) languageOf(module string) string { return f.languages[module] }
+
+// unresolvedNames takes `file: name` apart into the file's language and the name.
+func (f *facts) unresolvedNames(all []string) map[string]bool {
+	languageOfFile := map[string]string{}
+	for module, files := range f.files {
+		for _, file := range files {
+			languageOfFile[file] = f.languageOf(module)
+		}
+	}
+	names := map[string]bool{}
+	for _, where := range all {
+		if file, name, ok := strings.Cut(where, ": "); ok {
+			names[languageOfFile[file]+"\x00"+name] = true
+		}
+	}
+	return names
+}
+
+// isUnresolved: a name that code of this language uses, and that no frontend could follow — a Kotlin call on a library's
+// value off the classpath, a TypeScript read off `any` — may be this one, in any project of the language: projects of one
+// repository call each other. Code of another language says nothing: it has words of its own for a count or a name.
+func (f *facts) isUnresolved(language, name string) bool { return f.unresolved[language+"\x00"+name] }
 
 // inUnparsed: a file of the item's language that does not parse has its name in it. What such a file uses is not known, so
 // the item may be in use.

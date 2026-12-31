@@ -4,7 +4,6 @@ import (
 	"fmt"
 	"maps"
 	"slices"
-	"strings"
 
 	"github.com/veksa/shallowlint/internal/model"
 )
@@ -69,17 +68,16 @@ func unusedOption(c *context) []Finding {
 type offers struct {
 	c *context
 	d *liveness
-	// unresolved are the names read off `any`, quoted those written as strings: a member of such a name may be used
-	// unseen.
-	unresolved, quoted map[string]bool
-	variants           map[string]int
+	// quoted are the names written as strings: a member of such a name may be used unseen.
+	quoted   map[string]bool
+	variants map[string]int
 	// uses are those of a function, and of the components that wrap it.
 	uses map[string][]*model.Reference
 }
 
 func newOffers(c *context) *offers {
 	o := &offers{
-		c: c, unresolved: map[string]bool{}, quoted: map[string]bool{}, variants: map[string]int{},
+		c: c, quoted: map[string]bool{}, variants: map[string]int{},
 		uses: map[string][]*model.Reference{},
 	}
 	offering := map[string]bool{}
@@ -94,11 +92,6 @@ func newOffers(c *context) *offers {
 	}
 	if len(offering) == 0 {
 		return nil
-	}
-	for _, where := range c.model.UnresolvedNames {
-		if _, name, ok := strings.Cut(where, ": "); ok {
-			o.unresolved[name] = true
-		}
 	}
 	for _, name := range c.model.QuotedNames {
 		o.quoted[name] = true
@@ -149,7 +142,7 @@ func (o *offers) passedTo(item *model.Item) passed {
 	p := passed{given: map[int]map[string]bool{}, hidden: map[int]bool{}}
 	if item.Implements || item.Abstract || len(item.Decorators) > 0 ||
 		f.isTest(item.File) || f.isTestHelper(item.Module) || o.variants[o.variant(item)] > 1 || f.inUnparsed(item) ||
-		item.Parent != nil && (o.unresolved[item.Name] || o.quoted[item.Name]) {
+		item.Parent != nil && (f.isUnresolved("", item.Name) || o.quoted[item.Name]) {
 		return p
 	}
 	top := f.topOf(item.Key)

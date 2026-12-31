@@ -3,7 +3,6 @@ package rules
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/veksa/shallowlint/internal/model"
 )
@@ -15,15 +14,9 @@ import (
 // TypeScript only. One finding per type, listing its fields.
 func writeOnlyState(c *context) []Finding {
 	f := c.facts
-	// Names code may read in a way the model does not resolve: off `any`, or by a string.
-	byName := map[string]bool{}
+	quoted := map[string]bool{}
 	for _, name := range c.model.QuotedNames {
-		byName[name] = true
-	}
-	for _, where := range c.model.UnresolvedNames {
-		if _, name, ok := strings.Cut(where, ": "); ok {
-			byName[name] = true
-		}
+		quoted[name] = true
 	}
 	tested := map[string]bool{}
 	for _, reference := range c.model.ReferenceList() {
@@ -57,8 +50,8 @@ func writeOnlyState(c *context) []Finding {
 	var order []*model.Item
 	for _, key := range f.itemOrder {
 		field := f.items[key]
-		if field.Kind != "field" || field.Parent == nil || byName[field.Name] || f.inUnparsed(field) || f.languageOf(field.Module) != "" ||
-			f.isTest(field.File) || f.isTestHelper(field.Module) || len(field.Decorators) > 0 || field.Implements {
+		if field.Kind != "field" || field.Parent == nil || f.languageOf(field.Module) != "" || quoted[field.Name] ||
+			f.isUnresolved("", field.Name) || f.inUnparsed(field) || f.isTest(field.File) || f.isTestHelper(field.Module) || len(field.Decorators) > 0 || field.Implements {
 			continue
 		}
 		owner := f.items[*field.Parent]

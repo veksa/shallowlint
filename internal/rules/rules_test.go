@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 
@@ -124,6 +125,29 @@ func TestPlatformVariantsCountOnce(t *testing.T) {
 	}
 	if text := findings[0].Notes[0].Text; text != "uses: drop, keep, open, pick, read, save, share, write" {
 		t.Errorf("note %q", text)
+	}
+}
+
+// A name the frontend could not follow may be a member of that name in the same language. A Kotlin `rows.count { … }` on a
+// library's list is no read of a TypeScript field: what is found in one language does not hang on the frontend of another.
+func TestAnUnresolvedNameHidesOnlyItsOwnLanguage(t *testing.T) {
+	for _, rule := range []rules.RuleID{rules.DeadMember, rules.UnusedOption, rules.WriteOnlyState} {
+		m := load(t, string(rule)+"_fires")
+		source := m.Modules[slices.IndexFunc(m.Modules, func(module model.Module) bool { return len(module.Files) > 0 })].Files[0]
+		m.Projects = append(m.Projects, model.ProjectSummary{Config: "app/build.gradle.kts", Language: "kotlin"})
+		m.Modules = append(m.Modules, model.Module{ID: "app/List", Project: "app/build.gradle.kts", Files: []string{"app/List.kt"}})
+		foundWithEveryNameOf := func(file string) int {
+			m.UnresolvedNames = nil
+			for _, item := range m.Items {
+				m.UnresolvedNames = append(m.UnresolvedNames, file+": "+item.Name)
+			}
+			findings := rules.Run(m, config.Default())
+			return len(slices.DeleteFunc(findings, func(finding rules.Finding) bool { return finding.Rule != rule }))
+		}
+		kotlin, typescript := foundWithEveryNameOf("app/List.kt"), foundWithEveryNameOf(source)
+		if kotlin == 0 || typescript >= kotlin {
+			t.Errorf("%s: %d findings with every name unresolved in Kotlin, %d in TypeScript", rule, kotlin, typescript)
+		}
 	}
 }
 

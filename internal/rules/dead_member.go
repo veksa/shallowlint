@@ -35,21 +35,6 @@ func deadMember(c *context) []Finding {
 			used[twins(key)] = true
 		}
 	}
-	// A name the frontend could not resolve — a Kotlin call on a library's value off the classpath, a TypeScript read
-	// off `any` — may be a member of that name in any project of the language: projects of one repository call each
-	// other.
-	languageOfFile := map[string]string{}
-	for module, files := range d.moduleFiles {
-		for _, file := range files {
-			languageOfFile[file] = f.languageOf(module)
-		}
-	}
-	unresolved := map[string]bool{}
-	for _, where := range c.model.UnresolvedNames {
-		if file, name, ok := strings.Cut(where, ": "); ok {
-			unresolved[languageOfFile[file]+"\x00"+name] = true
-		}
-	}
 	leftOut := map[string]bool{}
 	for _, use := range c.model.LeftOutUses {
 		if top := f.topOf(use.From); top != nil && d.alive[top.Key] || top == nil && (use.Module == "" || d.loaded[use.Module]) {
@@ -98,7 +83,7 @@ func deadMember(c *context) []Finding {
 		if !d.deadMemberCandidate(member) || len(f.into[key]) > 0 || leftOut[key] {
 			continue
 		}
-		if used[twins(key)] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] || f.inUnparsed(member) {
+		if used[twins(key)] || f.isUnresolved(f.languageOf(member.Module), member.Name) || f.inUnparsed(member) {
 			continue
 		}
 		class := f.items[*member.Parent]
