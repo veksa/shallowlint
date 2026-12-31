@@ -184,7 +184,7 @@ func TestFindingsNowAreRememberedByTheFilesTheyWereFoundIn(t *testing.T) {
 	// They are also what a comparison with a revision of the same files takes.
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "--quiet", "-m", "start")
-	at, err := FindingsAt(repo, "HEAD", nil, "0.0.0", func(string) (Found, error) { runs++; return Found{}, nil })
+	at, err := FindingsAt(repo, "HEAD", nil, nil, "0.0.0", func(string) (Found, error) { runs++; return Found{}, nil })
 	if err != nil || runs != 1 || !reflect.DeepEqual(at, found(finding("a", 1))) {
 		t.Errorf("at HEAD: %v, %v after %d runs", at, err, runs)
 	}

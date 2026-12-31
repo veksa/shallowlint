@@ -64,7 +64,7 @@ func Run(found Found, options Options) (Result, error) {
 	notice := ""
 	if options.Base != nil {
 		var err error
-		before, err = FindingsAt(options.Root, *options.Base, options.Settings, options.Version, options.AnalyseAt)
+		before, err = FindingsAt(options.Root, *options.Base, found.Outside, options.Settings, options.Version, options.AnalyseAt)
 		if err != nil {
 			return Result{}, err
 		}

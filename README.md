@@ -191,8 +191,9 @@ Each finding has a key without line numbers (`field-leak:src/queue/ring.ts#RunQu
 modules, exports): moving code around keeps the key, and adding one more place that reaches into the field makes it
 worse. With a baseline the text output lists only the new and worse findings (`--all` lists every one) and the keys
 that no longer fire. `--base` checks the revision out into a temporary git worktree under `.git/shallowlint/`, links
-the installed packages into it and remembers its findings, so the next check against the same code is quick. New and
-worse warnings fail the check as errors do; the ones recorded never do.
+the installed packages into it, copies the generated files the code reads and git ignores (the client of a database),
+and remembers its findings, so the next check against the same code is quick. New and worse warnings fail the check as
+errors do; the ones recorded never do.
 
 Two branches that both change the baseline need not conflict. With this line in `.gitattributes`, which `init` writes
 too, git keeps the lines of both, and shallowlint reads the result:
@@ -661,8 +662,8 @@ repository costs a fraction of this.
   resolves `moduleResolution: node10` as `bundler`, and it warns about options it removed, such as `target: es3`.
 - **TypeScript: memory follows the program size.** The checker holds every syntax tree of a project: about 2.3 GB for
   a 24.8k-file monorepo.
-- **TypeScript packages resolve through `node_modules`.** Install dependencies before a check, in CI too.
-  `shallowlint model` lists the imports that do not resolve.
+- **TypeScript packages resolve through `node_modules`.** Install dependencies before a check, in CI too, and make the
+  generated files git ignores. `shallowlint model` lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
 - **TypeScript, JavaScript, Go, Python and, with their frontends, Kotlin, Swift, Rust and C#.** Other JVM languages

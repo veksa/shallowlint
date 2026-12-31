@@ -144,6 +144,40 @@ func TestAtChecksARevisionWhateverTheFilesHold(t *testing.T) {
 	}
 }
 
+// A generated client that git ignores is missing in a checkout. Without its types any member might be called through it, so
+// a class with a method of the same name would have one more dead member in the files than in the commit they are of.
+func TestARevisionIsCheckedWithTheClientAGeneratorMade(t *testing.T) {
+	folder := t.TempDir()
+	for name, text := range map[string]string{
+		".gitignore":            "node_modules\nclient/\n",
+		"package.json":          `{"name": "app", "private": true}`,
+		"tsconfig.json":         `{"compilerOptions": {"strict": true, "module": "esnext", "moduleResolution": "bundler"}, "include": ["src"], "exclude": ["src/client"]}`,
+		"src/main.ts":           "import { open } from './client';\nimport { Cache } from './cache';\n\nnew Cache().read();\nopen().rows.create();\n",
+		"src/cache.ts":          "export class Cache {\n  read() {}\n  create() {}\n  drop() {}\n}\n",
+		"src/client/index.d.ts": "import type { Rows } from './rows';\n\nexport declare function open(): { rows: Rows };\n",
+		"src/client/rows.d.ts":  "export interface Rows {\n  create(): void;\n}\n",
+	} {
+		writeFile(t, filepath.Join(folder, name), text)
+	}
+	if err := os.Mkdir(filepath.Join(folder, "node_modules"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	git(t, folder, "init", "--quiet")
+	git(t, folder, "add", ".")
+	git(t, folder, "commit", "--quiet", "-m", "start")
+
+	based := check(folder, "--base", "HEAD", "--all")
+	if based.code != 0 || !strings.Contains(based.out, "2 members of Cache are never called: create, drop") || strings.Contains(based.out, "worse") {
+		t.Errorf("nothing changed, but\n%s", based.out)
+	}
+	equal(t, "baseline", check(folder, "--update-baseline").code, 0)
+	git(t, folder, "add", ".")
+	git(t, folder, "commit", "--quiet", "-m", "baseline")
+	clean := check(folder)
+	writeFile(t, filepath.Join(folder, "src/main.ts"), "export const other = 1;\n")
+	equal(t, "the commit, whatever the files hold", check(folder, "--at", "HEAD"), clean)
+}
+
 func TestSarifBaselineStatesAndGithubAnnotationsForNewFindingsOnly(t *testing.T) {
 	folder := copyLeaks(t)
 	check(folder, "--update-baseline")

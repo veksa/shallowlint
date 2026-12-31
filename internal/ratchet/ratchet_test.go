@@ -469,7 +469,7 @@ func TestTheWorktreeOfAKilledRunIsRemovedByALaterOne(t *testing.T) {
 	}
 	write("a.ts", "2")
 	ran := ""
-	if err := At(repo, "HEAD", func(folder string) error {
+	if err := At(repo, "HEAD", nil, func(folder string) error {
 		data, err := os.ReadFile(filepath.Join(folder, "a.ts"))
 		ran = string(data)
 		return err
@@ -489,7 +489,7 @@ func TestAtNeedsTheFolderToBeThere(t *testing.T) {
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "--quiet", "-m", "start")
 	write("app/b.ts", "1")
-	err := At(filepath.Join(repo, "app"), "HEAD", func(string) error { t.Error("checked a folder that is not there"); return nil })
+	err := At(filepath.Join(repo, "app"), "HEAD", nil, func(string) error { t.Error("checked a folder that is not there"); return nil })
 	if err == nil || err.Error() != "no app at HEAD" {
 		t.Errorf("got %v", err)
 	}

@@ -31,6 +31,8 @@ type Cached struct {
 	FromCache bool
 	// Resolved counts the files the compiler was asked about, once per platform.
 	Resolved int
+	// Outside are the files no project has that the code reads: data, types, and what a generator made.
+	Outside []string
 }
 
 func readState(file string) *State {
@@ -66,7 +68,15 @@ func Load(workspace *discover.Workspace, version, edition string, cache bool) Ca
 	if dir != "" && (result.Resolved > 0 || !sameFiles(previous, result.State)) {
 		writeState(dir, file, result.State)
 	}
-	return Cached{Model: result.Model, FromCache: result.Resolved == 0, Resolved: result.Resolved}
+	return Cached{Model: result.Model, FromCache: result.Resolved == 0, Resolved: result.Resolved, Outside: result.State.outside()}
+}
+
+// OutsideBefore is the Outside of the last build of a folder, as its cache has it.
+func OutsideBefore(root string) []string {
+	if dir := CacheDir(root); dir != "" {
+		return readState(filepath.Join(dir, stateFile)).outside()
+	}
+	return nil
 }
 
 func writeState(dir, file string, state *State) {

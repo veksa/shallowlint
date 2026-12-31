@@ -23,6 +23,8 @@ type Found struct {
 	// Unparsed are the files with a syntax error, their Names left out: nothing in them is checked, so Findings has none
 	// of theirs.
 	Unparsed []model.Unparsed `json:"unparsed,omitempty"`
+	// Outside are the files no project has that the code reads, relative to the folder.
+	Outside []string `json:"outside,omitempty"`
 }
 
 // Analyse checks the same folder in another checkout.
@@ -40,9 +42,10 @@ func run(folder string, args ...string) (string, error) {
 // FindingsAt is `--base <rev>`: the findings of a git revision, to compare against without a committed baseline —
 // "did this change make it worse?". They are remembered.
 //
-// It runs analyse on the same folder as root at revision rev. settings is everything else the findings depend on
-// (the config), written as JSON.stringify writes it; version is the shallowlint version.
-func FindingsAt(root, rev string, settings any, version string, analyse Analyse) (Found, error) {
+// It runs analyse on the same folder as root at revision rev. outside are the files no project has that the code reads
+// now: those git ignores were made by a generator, and the revision gets them as they are. settings is everything else
+// the findings depend on (the config), written as JSON.stringify writes it; version is the shallowlint version.
+func FindingsAt(root, rev string, outside []string, settings any, version string, analyse Analyse) (Found, error) {
 	place, err := placeOf(root)
 	if err != nil {
 		return Found{}, err
@@ -55,15 +58,20 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 	if err != nil {
 		return Found{}, err
 	}
+	made, err := place.madeOf(outside)
+	if err != nil {
+		return Found{}, err
+	}
 	seen, err := place.memory(sha, packages, settings, version)
 	if err != nil {
 		return Found{}, err
 	}
-	if found, ok := seen.recall(); ok {
+	// Found without something a generator has made since, it is not what this check finds: types were not known.
+	if found, ok := seen.recall(); ok && !slices.ContainsFunc(made.files, func(file string) bool { return !slices.Contains(found.Outside, file) }) {
 		return found, nil
 	}
 	var found Found
-	err = place.checkedOut(sha, packages, func(folder string) error {
+	err = place.checkedOut(sha, packages, made, func(folder string) error {
 		var err error
 		found, err = analyse(folder)
 		return err
@@ -71,6 +79,7 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 	if err != nil {
 		return Found{}, err
 	}
+	found.Outside = slices.Compact(slices.Sorted(slices.Values(slices.Concat(found.Outside, made.files))))
 	return found, seen.keep(found)
 }
 
@@ -78,8 +87,8 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 const AtVariable = "SHALLOWLINT_AT"
 
 // At is `--at <rev>`: it runs work on the folder as it is at a git revision. That is the folder itself when its files are
-// those of the revision, otherwise the same folder of a checkout, removed after.
-func At(root, rev string, work func(folder string) error) error {
+// those of the revision, otherwise the same folder of a checkout, removed after. outside is that of FindingsAt.
+func At(root, rev string, outside []string, work func(folder string) error) error {
 	place, err := placeOf(root)
 	if err != nil {
 		return err
@@ -101,7 +110,11 @@ func At(root, rev string, work func(folder string) error) error {
 	if err != nil {
 		return err
 	}
-	return place.checkedOut(sha, packages, func(folder string) error {
+	made, err := place.madeOf(outside)
+	if err != nil {
+		return err
+	}
+	return place.checkedOut(sha, packages, made, func(folder string) error {
 		if !exists(folder) {
 			return fail("no %s at %s", place.prefix, rev)
 		}
@@ -124,8 +137,9 @@ func commitOf(root, rev string) (string, error) {
 }
 
 // checkedOut runs work on the folder as it was at a commit: in a temporary worktree under `.git/shallowlint/`, with the
-// packages of the current checkout's `node_modules` linked in so imports resolve, and removed after the run.
-func (p place) checkedOut(sha string, packages []string, work func(folder string) error) (err error) {
+// packages of the current checkout's `node_modules` linked in and what generators made copied, so that imports resolve,
+// and removed after the run.
+func (p place) checkedOut(sha string, packages []string, made made, work func(folder string) error) (err error) {
 	p.sweep()
 	if err := os.MkdirAll(p.store, 0o777); err != nil {
 		return err
@@ -160,7 +174,11 @@ func (p place) checkedOut(sha string, packages []string, work func(folder string
 			return err
 		}
 	}
-	return work(filepath.Join(tree, p.prefix))
+	folder := filepath.Join(tree, p.prefix)
+	if err := made.copyTo(folder); err != nil {
+		return err
+	}
+	return work(folder)
 }
 
 const (

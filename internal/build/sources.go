@@ -74,7 +74,7 @@ func readSources(workspace *discover.Workspace, version string, previous *State)
 		}
 	}
 	for _, file := range unowned(workspace) {
-		inputs.add("program "+file, hashText(readOptional(filepath.Join(workspace.Root, file))))
+		inputs.add("program "+file, s.hashOutside(file))
 		s.globals[file] = true
 	}
 	s.key = hex.EncodeToString(inputs.h.Sum(nil))
@@ -140,6 +140,9 @@ func (s *sources) hashOutside(file string) string {
 func (s *sources) state(version string, found passes) *State {
 	state := &State{Version: version, Schema: stateSchema, Key: s.key, Files: map[string]FileRecord{}, Outside: map[string]string{},
 		Listing: s.workspace.Listing}
+	for _, file := range unowned(s.workspace) {
+		state.Outside[file] = s.hashOutside(file)
+	}
 	for file, entry := range s.files {
 		record := FileRecord{Hash: s.hashes[file], Project: entry.project.Config, Facts: entry.facts, Passes: found[file]}
 		if record.Passes == nil {

@@ -185,7 +185,7 @@ func atRevision(root string, parsed parsedArgs, io Io, check func(folder string)
 		rev = &asked
 	}
 	code := 0
-	err := ratchet.At(root, *rev, func(folder string) error {
+	err := ratchet.At(root, *rev, build.OutsideBefore(root), func(folder string) error {
 		code = check(folder)
 		return nil
 	})
@@ -420,7 +420,7 @@ func analyseFolder(folder string, cfg config.Config, options checkOptions, told 
 	if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
 		return ratchet.Found{}, err
 	}
-	found := ratchet.Found{Findings: rules.Run(loaded.Model, cfg)}
+	found := ratchet.Found{Findings: rules.Run(loaded.Model, cfg), Outside: loaded.Outside}
 	for _, file := range loaded.Model.Unparsed {
 		file.Names = nil
 		found.Unparsed = append(found.Unparsed, file)

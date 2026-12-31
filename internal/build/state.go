@@ -1,6 +1,7 @@
 package build
 
 import (
+	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -8,6 +9,7 @@ import (
 
 	"github.com/veksa/shallowlint/internal/semantic"
 	"github.com/veksa/shallowlint/internal/syntax"
+	"github.com/veksa/shallowlint/internal/textorder"
 )
 
 // Target is a reference, by its index in the file's facts, and a declaration it names. One reference may have several:
@@ -48,7 +50,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 21
+const stateSchema = 22
 
 // State is what a build hands the next one.
 type State struct {
@@ -60,7 +62,7 @@ type State struct {
 	Schema int
 	Key    string
 	Files  map[string]FileRecord
-	// Outside holds hashes of files outside the projects that a pass depends on.
+	// Outside holds hashes of the files no project has that a pass depends on or a program takes in.
 	Outside map[string]string
 	Listing string
 }
@@ -71,6 +73,13 @@ func (s *State) file(file string) (FileRecord, bool) {
 	}
 	record, ok := s.Files[file]
 	return record, ok
+}
+
+func (s *State) outside() []string {
+	if s == nil {
+		return nil
+	}
+	return slices.SortedFunc(maps.Keys(s.Outside), textorder.CodeUnits)
 }
 
 // stale are the files whose names may mean something else than when the state was made: the ones that changed or are
