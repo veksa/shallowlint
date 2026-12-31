@@ -536,7 +536,7 @@ func globMatcher(patterns []string, folders bool) func(file string) bool {
 		if strings.HasSuffix(pattern, "/") {
 			pattern += "**"
 		}
-		anywhere := !strings.Contains(pattern, "/")
+		anywhere := !strings.Contains(raw, "/")
 		var source strings.Builder
 		for index := 0; index < len(pattern); index++ {
 			char := pattern[index]

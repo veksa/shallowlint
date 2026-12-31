@@ -27,7 +27,7 @@ func TestGlobsMatchAtAnyDepthInsideFoldersAndWithDoubleStars(t *testing.T) {
 	if GlobMatcher(nil)("anything") {
 		t.Error("no patterns match nothing")
 	}
-	question := GlobMatcher([]string{"./a?c.ts", "x+(y).ts"})
+	question := GlobMatcher([]string{"a?c.ts", "x+(y).ts"})
 	if !question("a/abc.ts") || question("a/ab/c.ts") || !question("x+(y).ts") {
 		t.Error("? and escaped characters")
 	}
@@ -216,6 +216,11 @@ func TestGlobsAsTheDocsSay(t *testing.T) {
 		{"src/jobs/", "src/jobs/a/nightly.ts", true},
 		{"src/jobs/**", "src/jobs/nightly.ts", true},
 		{"landing/.scripts/**", "landing/.scripts/gen.ts", true},
+		{"/main.ts", "main.ts", true},
+		{"/main.ts", "app/main.ts", false},
+		{"./main.ts", "app/main.ts", false},
+		{"/fixtures", "fixtures/a/b.ts", true},
+		{"/fixtures", "app/fixtures/b.ts", false},
 	}
 	for _, c := range cases {
 		if got := GlobMatcher([]string{c.glob})(c.file); got != c.want {
