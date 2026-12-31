@@ -51,11 +51,13 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 	files = slices.Compact(files)
 	found := read(root, files)
 	var bodies []model.Body
+	var long []model.LongFunction
 	var functions []function
 	var uses []model.StringUse
 	var envs []model.EnvRead
 	for i, result := range found {
 		bodies = append(bodies, result.bodies...)
+		long = append(long, result.long...)
 		for _, f := range result.functions {
 			f.unit = units[files[i]]
 			functions = append(functions, f)
@@ -70,7 +72,7 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 				Write: read.write})
 		}
 	}
-	return model.Scanned{Bodies: shared(bodies), Twins: twins(functions), Strings: twinStrings(uses), Envs: envs}
+	return model.Scanned{Bodies: shared(bodies), Long: long, Twins: twins(functions), Strings: twinStrings(uses), Envs: envs}
 }
 
 // twinStrings keeps the literals of the values a constant declares that more than one file writes, in file order.
@@ -91,9 +93,10 @@ func twinStrings(uses []model.StringUse) []model.StringUse {
 	})
 }
 
-// scanned is what one file gives: its fingerprinted bodies and its named functions.
+// scanned is what one file gives: its fingerprinted bodies, its long functions and its named ones.
 type scanned struct {
 	bodies    []model.Body
+	long      []model.LongFunction
 	functions []function
 	strings   []stringUse
 	envs      []envRead
@@ -152,7 +155,9 @@ func scanFile(root, file string) scanned {
 	tokens := lex(string(data), language)
 	result.strings = stringUses(tokens, language)
 	result.envs = envReads(tokens, language)
-	for _, span := range bodiesOf(tokens, language) {
+	spans := bodiesOf(tokens, language)
+	result.long = longFunctions(file, tokens, spans, language)
+	for _, span := range spans {
 		hash := ""
 		if len(span.tokens) >= Floor || len(span.tokens) >= twinFloor && span.name != "" {
 			hash = fingerprint(span.tokens)

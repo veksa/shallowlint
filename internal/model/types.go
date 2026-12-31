@@ -244,6 +244,19 @@ type Body struct {
 	Literals string `json:"literals,omitempty"`
 }
 
+// LongFunction is a function and how much code it has of its own: what is in the functions inside it is theirs.
+type LongFunction struct {
+	File string `json:"file"`
+	// Name is the function's name, "" for a function with none; Within is then the top-level declaration it is in.
+	Name   string `json:"name"`
+	Within string `json:"within,omitempty"`
+	Line   int    `json:"line"`
+	// Lines are its own lines, from its header to its end.
+	Lines int `json:"lines"`
+	// Decisions are its own branches and loops: `if`, `for`, `catch`, `&&`, `? :`, not the cases of a `switch`.
+	Decisions int `json:"decisions"`
+}
+
 // Twin is a function name two modules of one language both declare, among several names they share, and how alike
 // the two bodies are once names are made one and literals made one.
 type Twin struct {
@@ -414,6 +427,8 @@ func (r *Reference) Share(once func(*string)) {
 type Scanned struct {
 	// Bodies are the function bodies whose fingerprint another body shares.
 	Bodies []Body `json:"bodies,omitempty"`
+	// Long are the functions with many lines of their own.
+	Long []LongFunction `json:"long,omitempty"`
 	// Twins are the same-named functions of two modules that share several names, with how alike their bodies are.
 	Twins []Twin `json:"twins,omitempty"`
 	// Strings are the string literals whose value a constant declares and another file writes too.

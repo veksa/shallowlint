@@ -23,6 +23,7 @@ const (
 	StaleDoc             RuleID = "stale-doc"
 	DocSize              RuleID = "doc-size"
 	OrphanDoc            RuleID = "orphan-doc"
+	LongFunction         RuleID = "long-function"
 )
 
 // catalogue is every rule, in the order findings are listed: its name, what it finds in a sentence, and how it runs. A
@@ -51,6 +52,7 @@ var catalogue = []struct {
 	{StaleDoc, "A document points to files, scripts or pages that are gone.", staleDoc},
 	{DocSize, "A document is longer than its reader takes in.", docSize},
 	{OrphanDoc, "Nothing in the repository points to a document.", orphanDoc},
+	{LongFunction, "A function is too long to hold in mind.", longFunction},
 }
 
 // RULES are the rules in the order findings are listed.

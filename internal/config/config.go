@@ -47,6 +47,13 @@ type Rules struct {
 	StaleDoc             StaleDoc             `json:"stale-doc"`
 	DocSize              DocSize              `json:"doc-size"`
 	OrphanDoc            OrphanDoc            `json:"orphan-doc"`
+	LongFunction         LongFunction         `json:"long-function"`
+}
+
+// LongFunction tunes the long-function rule.
+type LongFunction struct {
+	// MaxLines are the most lines of its own a function may have.
+	MaxLines int `json:"maxLines"`
 }
 
 // StaleDoc tunes the stale-doc rule.
@@ -187,6 +194,7 @@ func Default() Config {
 			StaleDoc:             StaleDoc{History: []string{}},
 			DocSize:              DocSize{Limits: map[string]int{}},
 			OrphanDoc:            OrphanDoc{Entry: []string{}},
+			LongFunction:         LongFunction{MaxLines: 150},
 		},
 	}
 }
@@ -414,6 +422,7 @@ func readTop(value jsjson.Value, config *Config) error {
 			{"stale-doc", section([]field{{"history", globs(&rules.StaleDoc.History)}})},
 			{"doc-size", section([]field{{"limits", limits(&rules.DocSize.Limits)}})},
 			{"orphan-doc", section([]field{{"entry", globs(&rules.OrphanDoc.Entry)}})},
+			{"long-function", section([]field{{"maxLines", positive(&rules.LongFunction.MaxLines)}})},
 		})},
 	}); err != nil {
 		return err

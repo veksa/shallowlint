@@ -43,6 +43,7 @@ of hiding the symptom.
 | [`stale-doc`](https://github.com/veksa/shallowlint/blob/main/docs/rules/stale-doc.md) | A Markdown document that points to what is gone: the path of a file git once had, a script a `package.json` once had, a link that leads nowhere. Paths that were never there, code blocks and changelogs are left alone. One finding per document. A warning. |
 | [`doc-size`](https://github.com/veksa/shallowlint/blob/main/docs/rules/doc-size.md) | A Markdown document longer than its reader takes in: more than Codex reads of an `AGENTS.md`, more than Claude Code wants in a `CLAUDE.md`, a skill's description over 1,024 characters, or the limit you set for it. A warning. |
 | [`orphan-doc`](https://github.com/veksa/shallowlint/blob/main/docs/rules/orphan-doc.md) | A Markdown document that no other document and no code points to, neither to it nor to its folder: a report somebody left. Documents read by their name or place (a README, a skill, a changelog) are left alone. A warning. |
+| [`long-function`](https://github.com/veksa/shallowlint/blob/main/docs/rules/long-function.md) | A function with more than 150 lines of its own that decides something all the way through. The functions inside it are not counted, of a `switch` only the longest arm is, and settings, texts and the markup of a page are left out. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -254,7 +255,8 @@ off.
     "undeclared-dependency": { "ignore": [] },
     "stale-doc": { "history": ["docs/plans/"] },
     "doc-size": { "limits": { "/CLAUDE.md": 15000, "*/**/CLAUDE.md": 5000 } },
-    "orphan-doc": { "entry": [] }
+    "orphan-doc": { "entry": [] },
+    "long-function": { "maxLines": 150 }
   }
 }
 ```
@@ -286,6 +288,7 @@ off.
 | `rules.stale-doc.history` | `[]` | Globs of documents about the past (plans that were carried out, notes on a migration): what they point to may be gone. |
 | `rules.doc-size.limits` | `{}` | The most characters a document may have, by glob. Of several globs that match a document the smallest limit holds; it holds instead of the built-in one. |
 | `rules.orphan-doc.entry` | `[]` | Globs of documents that something outside the repository leads to. |
+| `rules.long-function.maxLines` | `150` | The most lines of its own a function may have. Below 60 counts as 60. |
 
 Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth (`/CLAUDE.md` is only the root's).
 
@@ -521,6 +524,7 @@ Add this to your `CLAUDE.md`, or to the `AGENTS.md` that Codex and other agents 
   - `stale-doc`: say what holds now, or delete it. Does the document need a list the code already gives?
   - `doc-size`: what does every reader need? Move the rest to documents of their own and point to them.
   - `orphan-doc`: who should read this, and from where do they come? Link it there, or delete it.
+  - `long-function`: what does it decide that a module of its own could hide? Do not cut it into steps that share its variables.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

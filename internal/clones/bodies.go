@@ -11,6 +11,8 @@ type span struct {
 	tokens  []token
 	line    int
 	endLine int
+	// open is the index of the token its body starts at.
+	open int
 }
 
 // functionWords start a function's header in some language.
@@ -46,7 +48,7 @@ func bodiesOf(tokens []token, language string) []span {
 		}
 		end := closing[i]
 		body := span{name: nameOf(tokens[start:i]), tokens: tokens[i+1 : end], line: tokens[start].line,
-			endLine: tokens[end].line}
+			endLine: tokens[end].line, open: i + 1}
 		if body.name == "" {
 			body.within = declaredAt(tokens, start)
 		}
@@ -272,7 +274,8 @@ func pythonBodies(tokens []token) []span {
 		for end < len(tokens) && !(tokens[end].first && tokens[end].col <= col) {
 			end++
 		}
-		spans = append(spans, span{name: tokens[i+1].value, tokens: tokens[colon+1 : end], line: t.line, endLine: tokens[end-1].line})
+		spans = append(spans, span{name: tokens[i+1].value, tokens: tokens[colon+1 : end], line: t.line,
+			endLine: tokens[end-1].line, open: colon + 1})
 	}
 	return spans
 }

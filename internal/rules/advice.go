@@ -24,6 +24,7 @@ var advice = []struct {
 	{[]RuleID{StaleDoc}, "say what holds now, or delete it. Does the document need a list the code already gives?"},
 	{[]RuleID{DocSize}, "what does every reader need? Move the rest to documents of their own and point to them."},
 	{[]RuleID{OrphanDoc}, "who should read this, and from where do they come? Link it there, or delete it."},
+	{[]RuleID{LongFunction}, "what does it decide that a module of its own could hide? Do not cut it into steps that share its variables."},
 }
 
 // Advice is a Markdown list, two spaces in, of what to ask about findings of the rules asked for.
