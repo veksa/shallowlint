@@ -1790,6 +1790,8 @@ exports[`long-function > fires where it should, with a stable message 1`] = `
    = note: the functions inside it are not counted
    = help: find what it decides that a module of its own could hide — a calculation, a state, a part of the screen — and move that out whole
    = key: long-function:src/plan.ts#plan
+
+shallowlint: 0 errors, 1 warning
 "
 `;
 
