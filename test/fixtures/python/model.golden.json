@@ -97,4 +97,4 @@
 {"from":"src/demo/queue","to":"src/demo/report","kind":"dynamic","reexport":false,"specifier":".report","file":"src/demo/queue.py","line":39,"platforms":[]},
 {"from":"src/demo/report","to":"src/demo/report/show","kind":"value","reexport":true,"specifier":".show","file":"src/demo/report/__init__.py","line":1,"platforms":[]},
 {"from":"tests/test_queue","to":"src/demo","kind":"value","reexport":false,"specifier":"demo","file":"tests/test_queue.py","line":1,"platforms":[]}
-],"diagnostics":[],"generated":{"src/demo/wire_pb2.py":"generated path"}}
+],"diagnostics":[],"generated":{"src/demo/wire_pb2.py":"generated path"},"scripts":["scripts/tool.py"]}

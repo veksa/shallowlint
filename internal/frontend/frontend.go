@@ -401,6 +401,8 @@ type Output struct {
 	// Tests are optional: source files the frontend knows to be tests beyond the language's test pattern (a Swift
 	// test target named in its manifest, a Python file that imports pytest).
 	Tests []string `json:"tests,omitempty"`
+	// Scripts are optional: files that do something when they are run (model.Model.Scripts).
+	Scripts []string `json:"scripts,omitempty"`
 }
 
 // Decode reads a frontend's output and checks that it speaks this protocol. It takes one record at a time: the output

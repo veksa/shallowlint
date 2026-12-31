@@ -90,6 +90,7 @@ func Merge(d Descriptor, m *model.Model, output *Output) {
 			}
 		}
 	}
+	part.Scripts = output.Scripts
 	part.Generated = output.Generated
 	part.UnresolvedImports = output.UnresolvedImports
 	part.UnresolvedNames = output.UnresolvedNames

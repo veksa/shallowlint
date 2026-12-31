@@ -50,6 +50,8 @@ type Result struct {
 	Generated []model.Pair
 	// Tests are the test files: those the projects name, and those that import pytest or unittest.
 	Tests []string
+	// Scripts are the files that do something when they are run (file.works), tests and `__init__.py` left out.
+	Scripts []string
 }
 
 // testImport: a test framework import, which makes the file a test wherever it lies.
@@ -229,6 +231,9 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 	for _, f := range b.files {
 		if f.tree != nil {
 			b.walkFile(f)
+			if !f.test && !f.init && f.works(f.tree.Body) {
+				b.result.Scripts = append(b.result.Scripts, f.path)
+			}
 		}
 	}
 	b.settleStatic()

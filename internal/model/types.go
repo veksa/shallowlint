@@ -188,6 +188,10 @@ type Model struct {
 	// source set, a Swift test target, a Python file that imports pytest): read so that the rules can tell code only
 	// tests use, never counted as callers. TypeScript tests are told by their path.
 	Tests []string `json:"tests,omitempty"`
+	// Scripts are the files whose top-level code does something by itself when they are run, and not only declares
+	// names, tests left out: one that nothing imports is a program run by its path. Python reads them: a call of
+	// library code (`print(total)`) is in no reference.
+	Scripts []string `json:"scripts,omitempty"`
 	// UnresolvedImports are imports no platform could resolve, as `file: specifier`.
 	UnresolvedImports []string `json:"unresolvedImports"`
 	// UnresolvedNames are names read in calls and accesses that could not be resolved, as `file: name`: a Kotlin call
@@ -362,6 +366,7 @@ func (m *Model) Merge(part Model, compare func(a, b Module) int) {
 	m.Imports = append(m.Imports, part.Imports...)
 	m.Generated = append(m.Generated, part.Generated...)
 	m.Tests = append(m.Tests, part.Tests...)
+	m.Scripts = append(m.Scripts, part.Scripts...)
 	m.UnresolvedImports = append(m.UnresolvedImports, part.UnresolvedImports...)
 	m.UnresolvedNames = append(m.UnresolvedNames, part.UnresolvedNames...)
 	m.Diagnostics = append(m.Diagnostics, part.Diagnostics...)

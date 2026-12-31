@@ -102,6 +102,7 @@ func dropFiles(output *Output, drop func(string) bool) map[string]bool {
 		return !dropped[edge.File] && !gone[edge.From] && !gone[edge.To]
 	})
 	output.Tests = keep(output.Tests, func(file string) bool { return !dropped[file] })
+	output.Scripts = keep(output.Scripts, func(file string) bool { return !dropped[file] })
 	return gone
 }
 

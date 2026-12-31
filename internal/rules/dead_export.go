@@ -217,11 +217,17 @@ func newLiveness(c *context) *liveness {
 }
 
 // scripts are the Python and JavaScript files nothing imports whose module-level code calls something: run by hand
-// (`python run.py`, `node seed.mjs`), as no import loads them.
+// (`python run.py`, `node seed.mjs`), as no import loads them. A call of the repository's code is a reference; one of
+// library code alone (`print(total)`) only the frontend tells (model.Scripts), and there a file a test imports is not
+// one: importing a script runs it.
 func (d *liveness) scripts() []string {
-	imported := map[string]bool{}
+	imported, tested := map[string]bool{}, map[string]bool{}
 	for _, edge := range d.c.model.Imports {
-		if edge.From != edge.To && !d.f.isTest(edge.File) {
+		switch {
+		case edge.From == edge.To:
+		case d.f.isTest(edge.File):
+			tested[edge.To] = true
+		default:
 			imported[edge.To] = true
 		}
 	}
@@ -236,6 +242,17 @@ func (d *liveness) scripts() []string {
 				!seen[reference.File] {
 				seen[reference.File] = true
 				files = append(files, reference.File)
+			}
+		}
+	}
+	works := map[string]bool{}
+	for _, file := range d.c.model.Scripts {
+		works[file] = !d.f.isTest(file)
+	}
+	for module, sources := range d.moduleFiles {
+		for _, file := range sources {
+			if works[file] && !imported[module] && !tested[module] && !seen[file] {
+				files = append(files, file)
 			}
 		}
 	}

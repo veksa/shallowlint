@@ -110,7 +110,10 @@ The walk starts from:
     `parser.parse_args()`).
   - JavaScript and TypeScript: a file with a `require.main === module` or `import.meta.main` guard.
   - Python and JavaScript scripts: a file nothing imports whose module-level code calls something
-    (`python run.py`).
+    (`python run.py`). In Python a call of library code that stands alone is enough (`print(total)`,
+    `Path(out).write_text(page)`), when no test imports the file either. A call that only fills a table
+    (`NAMES.append(…)`) or sets the process up (`logging.basicConfig()`, `sys.path.insert(…)`) is not: a file with
+    nothing else at its top level is a module, dead when nothing imports it.
   - Rust: `main.rs`, `build.rs`, `bin/`, `examples/`, `benches/`.
   - Swift: `main.swift`, and a file with code at its top level.
   - C#: `Program.cs` and a file with top-level statements.

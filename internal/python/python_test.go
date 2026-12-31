@@ -408,3 +408,26 @@ func TestAFileThatImportsATestFrameworkIsATest(t *testing.T) {
 		t.Error("no reference from the test file")
 	}
 }
+
+// A file whose top level does something by itself is a script; one that declares names, fills its tables, sets the
+// process up or answers a missing import is a module.
+func TestAFileThatDoesSomethingWhenRunIsAScript(t *testing.T) {
+	r := build(t, map[string]string{
+		"run/total.py":    "import sys\n\nlate = len(sys.argv)\nprint(late)\n",
+		"run/clean.py":    "import os\n\nfor name in os.listdir('.'):\n    if name.endswith('.tmp'):\n        os.remove(name)\n",
+		"run/page.py":     "from pathlib import Path\n\nwith open('in') as source:\n    Path('out').write_text(source.read())\n",
+		"run/exit.py":     "def main(): ...\n\nraise SystemExit(main())\n",
+		"run/try.py":      "import shutil\n\ntry:\n    shutil.rmtree('out')\nexcept OSError:\n    pass\n",
+		"lib/names.py":    "import sys\n\nNAMES = []\nNAMES.append('a')\nsys.path.insert(0, 'lib')\n\ndef f(): print(1)\n",
+		"lib/logs.py":     "import logging\n\nlogging.basicConfig(level='INFO')\nlog = logging.getLogger(__name__)\nlog.setLevel('DEBUG')\n",
+		"lib/optional.py": "try:\n    import fast\nexcept ImportError:\n    print('no fast')\n\ndef f(): ...\n",
+		"lib/guarded.py":  "if VERSION < 3:\n    raise RuntimeError('too old')\n\ndef f(): ...\n",
+		"lib/typed.py":    "from typing import TYPE_CHECKING\n\nif TYPE_CHECKING:\n    reveal_type(1)\n",
+		"pkg/__init__.py": "print('loaded')\n",
+		"test_it.py":      "import pytest\n\npytest.main()\n",
+	})
+	want := []string{"run/clean.py", "run/exit.py", "run/page.py", "run/total.py", "run/try.py"}
+	if !reflect.DeepEqual(r.Scripts, want) {
+		t.Errorf("scripts %v, want %v", r.Scripts, want)
+	}
+}

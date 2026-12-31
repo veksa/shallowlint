@@ -926,7 +926,20 @@ shallowlint: 0 errors, 2 warnings
 `;
 
 exports[`python dead-export > fires where it should, with a stable message 1`] = `
-"warning[dead-export]: whisper is used only by tests
+"warning[dead-export]: nothing in demo/audit.py is used: its 3 exports are dead (SEEN, log, audit)
+  --> demo/audit.py:5:1
+   = help: delete the file
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:demo/audit.py
+
+warning[dead-export]: banner is used only by tests
+  --> demo/banner.py:5:5
+   = note: used by tests/test_banner.py
+   = note: nothing else in demo/banner.py is used: the file can go
+   = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
+   = key: dead-export:demo/banner.py#banner
+
+warning[dead-export]: whisper is used only by tests
   --> demo/greet.py:19:5
    = note: used by tests/test_greet.py
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
@@ -944,7 +957,7 @@ warning[dead-export]: RETRIES is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:demo/plugins/hello.py#RETRIES
 
-shallowlint: 0 errors, 3 warnings
+shallowlint: 0 errors, 5 warnings
 "
 `;
 
