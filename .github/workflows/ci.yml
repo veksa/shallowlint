@@ -9,6 +9,11 @@ on:
 permissions:
   contents: read
 
+# A newer commit stops the checks of the one before: the queue for macOS is long. A release has its tag for a ref.
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   go:
     name: go ${{ matrix.go }} (${{ matrix.os }})
