@@ -209,3 +209,28 @@ func TestALanguageThatCannotBeReadStopsTheCheckAndKeepsTheBaseline(t *testing.T)
 	}
 	equal(t, "baseline", readFile(t, file), before)
 }
+
+// git gives its hooks the index of the commit being made: checking the revision out must not write over it.
+func TestBaseInAPreCommitHookLeavesTheCommitAlone(t *testing.T) {
+	folder := copyFixture(t, "rules/field-leak/fires")
+	git(t, folder, "init", "--quiet")
+	git(t, folder, "add", ".")
+	git(t, folder, "commit", "--quiet", "-m", "start")
+	for _, step := range []struct {
+		name, index string
+	}{{"commit", ".git/index"}, {"commit -a", filepath.Join(folder, ".git", "index.lock")}} {
+		writeFile(t, filepath.Join(folder, "src/added.ts"), "export const added = '"+step.name+"';\n")
+		git(t, folder, "add", ".")
+		staged := git(t, folder, "write-tree")
+		if step.index != ".git/index" {
+			writeFile(t, step.index, readFile(t, filepath.Join(folder, ".git", "index")))
+		}
+		t.Setenv("GIT_INDEX_FILE", step.index)
+		result := runCLI("check", "--no-cache", "--base", "HEAD", folder)
+		if result.code != 0 || !strings.Contains(result.out, "(0 new)") {
+			t.Errorf("%s: code %d, %q, %q", step.name, result.code, result.out, result.err)
+		}
+		equal(t, step.name+": what the commit takes", git(t, folder, "write-tree"), staged)
+		os.Unsetenv("GIT_INDEX_FILE")
+	}
+}

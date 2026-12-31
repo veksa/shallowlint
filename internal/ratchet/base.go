@@ -1,18 +1,16 @@
 package ratchet
 
 import (
-	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 
+	"github.com/veksa/shallowlint/internal/git"
 	"github.com/veksa/shallowlint/internal/jsjson"
 	"github.com/veksa/shallowlint/internal/rules"
 )
@@ -23,24 +21,13 @@ const maxDepth = 4
 // Analyse returns the findings of the same folder in another checkout.
 type Analyse func(folder string) ([]rules.Finding, error)
 
-func git(cwd string, args ...string) (string, error) {
-	command := exec.Command("git", args...)
-	command.Dir = cwd
-	var stdout, stderr bytes.Buffer
-	command.Stdout = &stdout
-	command.Stderr = &stderr
-	if err := command.Run(); err != nil {
-		message := jsjson.Trim(stderr.String())
-		if message == "" {
-			if errors.Is(err, exec.ErrNotFound) {
-				message = "spawnSync git ENOENT"
-			} else {
-				message = "Command failed: git " + strings.Join(args, " ")
-			}
-		}
-		return "", fail("git %s: %s", strings.Join(args, " "), message)
+// run is git in a folder, its failure the ratchet's.
+func run(folder string, args ...string) (string, error) {
+	line, err := git.Line(folder, args...)
+	if err != nil {
+		return "", fail("%s", err)
 	}
-	return jsjson.Trim(stdout.String()), nil
+	return line, nil
 }
 
 // FindingsAt is `--base <rev>`: the findings of a git revision, to compare against without a committed baseline —
@@ -51,7 +38,7 @@ func git(cwd string, args ...string) (string, error) {
 // It runs analyse on the same folder as root at revision rev. settings is everything else the findings depend on
 // (the config), for the cache key, written as JSON.stringify writes it; version is the shallowlint version.
 func FindingsAt(root, rev string, settings any, version string, analyse Analyse) (findings []rules.Finding, err error) {
-	top, err := git(root, "rev-parse", "--show-toplevel")
+	top, err := run(root, "rev-parse", "--show-toplevel")
 	if err != nil {
 		return nil, err
 	}
@@ -61,11 +48,11 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 		return nil, err
 	}
 	prefix := relative(top, real)
-	sha, err := git(root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	sha, err := run(root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 	if err != nil {
 		return nil, fail("no such revision: %s", rev)
 	}
-	commonDir, err := git(root, "rev-parse", "--git-common-dir")
+	commonDir, err := run(root, "rev-parse", "--git-common-dir")
 	if err != nil {
 		return nil, err
 	}
@@ -96,7 +83,7 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 	}
 
 	tree := filepath.Join(store, "tree-"+sha[:min(12, len(sha))]+"-"+strconv.Itoa(os.Getpid()))
-	if _, err := git(top, "worktree", "add", "--detach", "--quiet", tree, sha); err != nil {
+	if _, err := run(top, "worktree", "add", "--detach", "--quiet", tree, sha); err != nil {
 		return nil, err
 	}
 	var linked []string
@@ -108,9 +95,9 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 				return
 			}
 		}
-		if _, removeErr := git(top, "worktree", "remove", tree); removeErr != nil {
+		if _, removeErr := run(top, "worktree", "remove", tree); removeErr != nil {
 			// Build output of the run left untracked files: it is our own worktree.
-			if _, forceErr := git(top, "worktree", "remove", "--force", tree); forceErr != nil {
+			if _, forceErr := run(top, "worktree", "remove", "--force", tree); forceErr != nil {
 				findings, err = nil, forceErr
 				return
 			}

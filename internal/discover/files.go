@@ -3,30 +3,16 @@
 package discover
 
 import (
-	"bytes"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/veksa/shallowlint/internal/git"
 	"github.com/veksa/shallowlint/internal/textorder"
 )
 
 var skippedFolders = map[string]bool{"node_modules": true, "dist": true, "build": true, "coverage": true, "Pods": true}
-
-func git(root string, args []string, input string, hasInput bool) ([]byte, bool) {
-	cmd := exec.Command("git", append([]string{"-C", root}, args...)...)
-	if hasInput {
-		cmd.Stdin = strings.NewReader(input)
-	}
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	if err := cmd.Run(); err != nil {
-		return nil, false
-	}
-	return out.Bytes(), true
-}
 
 func walk(root string) []string {
 	var files []string
@@ -82,12 +68,12 @@ func ListFiles(root string) (RepositoryFiles, error) {
 	if err != nil {
 		return RepositoryFiles{}, err
 	}
-	output, ok := git(absolute, []string{"ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", "."}, "", false)
-	if !ok {
+	output, err := git.Call{Folder: absolute}.Run("ls-files", "--cached", "--others", "--exclude-standard", "-z", "--", ".")
+	if err != nil {
 		return RepositoryFiles{Root: absolute, Files: walk(absolute)}, nil
 	}
 	// The index keeps a file deleted from the working tree until the deletion is staged.
-	deleted, _ := git(absolute, []string{"ls-files", "--deleted", "-z", "--", "."}, "", false)
+	deleted, _ := git.Call{Folder: absolute}.Run("ls-files", "--deleted", "-z", "--", ".")
 	seen := map[string]bool{}
 	for _, file := range strings.Split(string(deleted), "\x00") {
 		seen[file] = true
@@ -113,8 +99,8 @@ func MarkedGenerated(repository RepositoryFiles, files []string) map[string]bool
 	if !repository.Git || len(files) == 0 {
 		return marked
 	}
-	output, ok := git(repository.Root, []string{"check-attr", "-z", "--stdin", "linguist-generated"}, strings.Join(files, "\x00")+"\x00", true)
-	if !ok {
+	output, err := git.Call{Folder: repository.Root, Input: []byte(strings.Join(files, "\x00") + "\x00")}.Run("check-attr", "-z", "--stdin", "linguist-generated")
+	if err != nil {
 		return marked
 	}
 	fields := strings.Split(string(output), "\x00")
