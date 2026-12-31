@@ -55,6 +55,7 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 	var functions []function
 	var uses []model.StringUse
 	var envs []model.EnvRead
+	classes := map[string]bool{}
 	for i, result := range read(root, files) {
 		bodies = append(bodies, result.bodies...)
 		long = append(long, result.long...)
@@ -64,7 +65,10 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 		}
 		for _, use := range result.strings {
 			uses = append(uses, model.StringUse{Value: use.value, Module: units[files[i]], File: files[i],
-				Line: use.line, Column: use.column, Constant: use.name})
+				Line: use.line, Column: use.column, Constant: use.name, Typed: use.typed})
+		}
+		for _, class := range result.classes {
+			classes[class] = true
 		}
 		for _, read := range result.envs {
 			envs = append(envs, model.EnvRead{Key: read.key, Module: units[files[i]], File: files[i], Line: read.line,
@@ -74,7 +78,9 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 	}
 	others := unknown(root, slices.DeleteFunc(slices.Clone(unread), func(file string) bool { return units[file] != "" }))
 	bodies = slices.DeleteFunc(bodies, func(body model.Body) bool { return others.bodies[body.Hash] })
-	uses = slices.DeleteFunc(uses, func(use model.StringUse) bool { return others.constants[use.Value] })
+	uses = slices.DeleteFunc(uses, func(use model.StringUse) bool {
+		return others.constants[use.Value] || classes[use.Value] && languageOf(use.File) == "ts"
+	})
 	return model.Scanned{Bodies: shared(bodies), Long: long, Twins: twins(functions, others.names), Strings: twinStrings(uses), Envs: envs}
 }
 
@@ -132,6 +138,8 @@ type scanned struct {
 	functions []function
 	strings   []stringUse
 	envs      []envRead
+	// classes are the style classes its markup lists.
+	classes []string
 }
 
 // read cuts the files.
@@ -192,6 +200,7 @@ func scanFile(root, file string) scanned {
 	tokens := lex(string(data), language)
 	result.strings = stringUses(tokens, language)
 	result.envs = envReads(tokens, language)
+	result.classes = styleClasses(tokens, language)
 	spans := bodiesOf(tokens, language)
 	result.long = longFunctions(file, tokens, spans, language)
 	for _, span := range spans {

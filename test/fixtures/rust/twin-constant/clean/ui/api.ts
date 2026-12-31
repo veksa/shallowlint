@@ -1,5 +1,6 @@
 declare function listen(name: string, handler: () => void): void;
 
+// The other language has the name too. It has to be written on this side once, and it is.
 export function onReady(handler: () => void): void {
-  listen('application/json', handler);
+  listen('worker:ready', handler);
 }

@@ -7,10 +7,11 @@ import (
 )
 
 // stringUse is a string literal of a file that may name something: a constant's value (name set) or a literal written
-// inline (name empty).
+// inline (name empty). typed: a member of a TypeScript union type.
 type stringUse struct {
 	value, name  string
 	line, column int
+	typed        bool
 }
 
 // stringValue is the text of a string literal as written between its quotes; false for a literal that is not one plain
@@ -87,8 +88,12 @@ func identifierLike(value string) bool {
 			return false
 		}
 	}
-	return letters >= 3 && !standardValue.MatchString(value) && !cssWords[value]
+	return letters >= 3 && !standardValue.MatchString(value) && !compoundWord.MatchString(value) && !cssWords[value]
 }
+
+// compoundWord matches a word of a text that has a hyphen of its own: `Sign-in`, `E-mail`. A name with a capital has one
+// in each part (`Content-Type`, `Inter-Bold`).
+var compoundWord = regexp.MustCompile(`^[A-Z][a-z]*(?:-[a-z]+)+$`)
 
 // standardValue matches values a standard names, which every program writes as they are: media types
 // (`image/png`), time zones (`Europe/Paris`), locales (`en-US`, `ru_RU`), CSS lengths and angles (`-2deg`, `12px`).
@@ -125,9 +130,45 @@ func stringUses(tokens []token, language string) []stringUse {
 			language == "ts" && frameworkExports[declared[i]] {
 			continue
 		}
-		uses = append(uses, stringUse{value: value, name: declared[i], line: t.line, column: t.col + 1})
+		uses = append(uses, stringUse{value: value, name: declared[i], line: t.line, column: t.col + 1,
+			typed: language == "ts" && inUnion(tokens, i)})
 	}
 	return uses
+}
+
+// inUnion: the literal at i is a member of a union type, `'draft' | 'sent-off'`. Two strings have no use for a `|` anywhere
+// else.
+func inUnion(tokens []token, i int) bool {
+	return i > 0 && tokens[i-1].value == "|" || i+1 < len(tokens) && tokens[i+1].value == "|"
+}
+
+// styleClasses are the words of the class lists a TypeScript file writes: what stands in `className="…"` or in
+// `className={…}`.
+func styleClasses(tokens []token, language string) []string {
+	var classes []string
+	if language != "ts" {
+		return nil
+	}
+	for i := 0; i+2 < len(tokens); i++ {
+		if tokens[i].value != "className" && tokens[i].value != "class" || tokens[i+1].value != "=" {
+			continue
+		}
+		depth := 0
+		for i += 2; i < len(tokens); i++ {
+			switch t := tokens[i]; {
+			case t.kind == text:
+				classes = append(classes, strings.FieldsFunc(t.value, func(r rune) bool { return strings.ContainsRune(" \n\t\"'`${}", r) })...)
+			case t.value == "{":
+				depth++
+			case t.value == "}":
+				depth--
+			}
+			if depth <= 0 {
+				break
+			}
+		}
+	}
+	return classes
 }
 
 // isSpecifier: the literal at i names a module to import, not a value.

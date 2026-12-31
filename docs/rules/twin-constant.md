@@ -1,7 +1,7 @@
 # `twin-constant`
 
-A value that names something — an event, a key, an error code, a file — has a constant, and another module writes
-the same value again: inline, or as a constant of its own. The value has two sources of truth.
+A value that names something — an event, a key, an error code, a file — has a constant, and another module that could
+use it writes the same value again: inline, or as a constant of its own. The value has two sources of truth.
 
 One finding for each pair of modules that write the same values, at the first constant, listing the places. A list of
 names kept in two modules is one thing to fix, however long it is.
@@ -23,18 +23,23 @@ names kept in two modules is one thing to fix, however long it is.
   `jobs-default`, `/legal/terms`, `model.onnx`, `com.example.app`, and leaves out words and property names
   (`password`, `stopLoss`, `TakeProfit`), prose and labels (`Saved, thanks!`), markup and class lists. Values a
   standard names are left out too: media types (`image/png`), time zones (`Europe/Paris`), locales (`en-US`), CSS
-  lengths (`12px`, `-2deg`) and CSS keywords (`flex-start`, `ew-resize`).
+  lengths (`12px`, `-2deg`) and CSS keywords (`flex-start`, `ew-resize`). So are a word of a text with a hyphen of its
+  own (`Sign-in`, `E-mail`) and a style: what a `className="…"` of the repository lists.
 - **Written again**: the same value in another module, as a literal or as another constant. Places in the constant's
   own module are fine. Import specifiers are not values.
-- **The owner** is the constant the code refers to most; with no references to tell, the first one by file.
-- **Can share**: within a language, the two modules must be able to share code, by the same package-root rule as
-  `duplicate-code`. A Go package the owner's package imports cannot import it back, so a value there is left alone.
-- **Across languages** (on by default, `crossLanguage`): a value a constant of one language declares and a module of
-  another language of the repository writes again — an event a Rust core sends and a TypeScript window listens for,
-  an environment variable a launcher sets and a Python server reads, a product id a Swift store and a TypeScript
-  catalogue both list. On a corpus of repositories with servers, apps and native modules side by side, these were a
-  third of the findings, and nearly all were real contracts between the two sides; so the mode is on. Turn it off
-  with `rules.twin-constant.crossLanguage: false`.
+- **A side** is one language in the packages that can share code, by the same package-root rule as `duplicate-code`. Each
+  side is looked at on its own: a name two apps or two languages share has to be written in each, and once is enough. So
+  an error code a Go server and its TypeScript client both write is not reported, however many such codes there are;
+  the client that writes it in three modules is.
+- **The owner** is the constant of the side the code refers to most; with no references to tell, the first one by file.
+  A Go package the owner's package imports cannot import it back, so a value there is left alone.
+- **A name known from another language** (on by default, `crossLanguage`): a side writes a value in two modules and has no
+  constant for it, but a constant of another language does — an event a Rust core sends and two TypeScript windows
+  listen for. That constant tells the value is a name, and the side is asked for one of its own. A path of one word
+  (`/orders`) tells nothing: a page of a site and a route of a server are called alike by chance. Turn it off with
+  `rules.twin-constant.crossLanguage: false`.
+- **A union type** that lists the value (`type Stage = 'draft:open' | 'draft:sent'`) is the side's home for it, and the
+  compiler checks every place the type reaches: the side is left alone.
 - Tests, test support (`fixtures/`, `testing/`, `__evals__/`, …), TypeScript helpers only tests import, generated and
   excluded files are left out, and so is Rust test code inside a source file. Each file declares its own Next.js
   route options (`export const dynamic = 'force-static'`): those are not constants to share.
@@ -50,8 +55,7 @@ reported in the other languages either: that constant may be the owner.
 ## Why
 
 Two copies of a name are a contract nobody wrote down. Rename the event in one place and the listener in the other
-waits forever; change an error code on the server and the client stops recognising it. Across languages nothing
-checks it, not even a compiler.
+waits forever; change an error code on the server and three places of the client have to follow, not one.
 
 ## The message
 
@@ -74,14 +78,14 @@ warning[twin-constant]: 2 values are written both in src/events and in src/legac
    = key: twin-constant:src/events+src/legacy/names
 ```
 
-Across languages:
+A name known from another language, with no constant on this side:
 
 ```text
-warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in ui
-  --> core/events.rs:2:31
-   = note: ui/api.ts:5:10 writes it inline, in TypeScript
-   = help: keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart
-   = key: twin-constant:core+ui
+warning[twin-constant]: "worker:ready" is written both in ui and in ui/panel
+  --> ui/api.ts:5:10
+   = note: ui/panel/status.ts:5:10 writes it inline too; core/events.rs:2 names it READY_EVENT, in Rust
+   = help: give the name one constant in TypeScript and use that in both
+   = key: twin-constant:ui+ui/panel
 ```
 
 The key is the two modules; the metric is the number of places in the module that does not own the value.
@@ -91,7 +95,8 @@ The key is the two modules; the metric is the number of places in the module tha
 - Import the owner wherever the value is written again, and delete the second constant.
 - If the owner sits in a module the others should not depend on, move it down to one they all can: a small
   `events` or `codes` module.
-- Across languages, keep the names in one file both sides read (a JSON or a schema), or generate one side's
-  constants from the other's; at least, point each copy at the other in a comment.
+- With no constant on this side yet, declare one in the module both can import and use it in both.
+- Many names shared by two languages are worth one file both read (a JSON, a schema) or a generator that writes one
+  side's constants from the other's. The rule does not ask for it: nothing here tells whether the two still agree.
 - A value that is the same only by chance (two unrelated ids that happen to match) can stay: put the finding in the
   baseline.

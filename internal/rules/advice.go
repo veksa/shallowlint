@@ -15,7 +15,7 @@ var advice = []struct {
 	{[]RuleID{DeadMember}, "delete the methods nothing calls, with their tests; if a framework calls one by name, say so in the code."},
 	{[]RuleID{DuplicateCode}, "which module should own this code? Keep one copy there and call it from each place."},
 	{[]RuleID{ClonedModule}, "what do these modules have in common? Write it once and let each pass in what is its own."},
-	{[]RuleID{TwinConstant}, "which module owns this name? Import its constant everywhere; across languages, share one file or generate one side."},
+	{[]RuleID{TwinConstant}, "which module owns this name? Keep one constant there and import it everywhere; another language keeps one of its own."},
 	{[]RuleID{ScatteredEnv}, "read the variable once, in one config module with one default, and pass the value on."},
 	{[]RuleID{DeadHandler}, "is this message still meant to happen? Dispatch it where it happens, or delete it with its handlers."},
 	{[]RuleID{WriteOnlyState}, "who was meant to read this? Use the value there, or delete the field with the code that writes it."},

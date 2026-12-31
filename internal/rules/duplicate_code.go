@@ -34,7 +34,7 @@ func duplicateCode(c *context) []Finding {
 	share := newSharing(c.model.PackageRoots)
 	var sets [][]model.Body
 	for _, class := range classes {
-		for _, bodies := range share.split(class) {
+		for _, bodies := range split(share, class, func(body model.Body) string { return body.File }) {
 			slices.SortFunc(bodies, func(a, b model.Body) int {
 				return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line)
 			})
@@ -150,43 +150,45 @@ func (s sharing) related(a, b string) bool {
 	return false
 }
 
-// split cuts a class of copies into the groups whose files could share code, joined through any pair that could.
-func (s sharing) split(bodies []model.Body) [][]model.Body {
-	group := make([]int, len(bodies))
-	for i := range group {
-		group[i] = i
-	}
-	var find func(int) int
-	find = func(i int) int {
-		if group[i] != i {
-			group[i] = find(group[i])
+// split cuts what is written in several files into the groups whose files could share code, joined through any pair that
+// could.
+func split[T any](s sharing, items []T, file func(T) string) [][]T {
+	group := map[string]string{}
+	var find func(string) string
+	find = func(root string) string {
+		if group[root] != root {
+			group[root] = find(group[root])
 		}
-		return group[i]
+		return group[root]
 	}
-	roots := make([]string, len(bodies))
-	for i, body := range bodies {
-		roots[i] = s.rootOf(body.File)
-	}
-	for i := range bodies {
-		for j := i + 1; j < len(bodies); j++ {
-			if find(i) != find(j) && s.related(roots[i], roots[j]) {
-				group[find(i)] = find(j)
+	var roots []string
+	for _, item := range items {
+		root := s.rootOf(file(item))
+		if _, seen := group[root]; seen {
+			continue
+		}
+		group[root] = root
+		for _, other := range roots {
+			if s.related(root, other) {
+				group[find(root)] = find(other)
 			}
 		}
+		roots = append(roots, root)
 	}
-	var order []int
-	sets := map[int][]model.Body{}
-	for i, body := range bodies {
-		if sets[find(i)] == nil {
-			order = append(order, find(i))
+	var order []string
+	sets := map[string][]T{}
+	for _, item := range items {
+		at := find(s.rootOf(file(item)))
+		if sets[at] == nil {
+			order = append(order, at)
 		}
-		sets[find(i)] = append(sets[find(i)], body)
+		sets[at] = append(sets[at], item)
 	}
-	split := make([][]model.Body, 0, len(order))
+	groups := make([][]T, 0, len(order))
 	for _, at := range order {
-		split = append(split, sets[at])
+		groups = append(groups, sets[at])
 	}
-	return split
+	return groups
 }
 
 func filesOf(bodies []model.Body) []string {

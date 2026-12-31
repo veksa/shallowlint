@@ -1314,11 +1314,11 @@ shallowlint: 0 errors, 1 warning
 `;
 
 exports[`rust twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of READY_EVENT, "worker:ready", is written again in ui
-  --> core/events.rs:2:31
-   = note: ui/api.ts:5:10 writes it inline, in TypeScript
-   = help: keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart
-   = key: twin-constant:core+ui
+"warning[twin-constant]: "worker:ready" is written both in ui and in ui/panel
+  --> ui/api.ts:5:10
+   = note: ui/panel/status.ts:5:10 writes it inline too; core/events.rs:2 names it READY_EVENT, in Rust
+   = help: give the name one constant in TypeScript and use that in both
+   = key: twin-constant:ui+ui/panel
 
 shallowlint: 0 errors, 1 warning
 "
@@ -1612,11 +1612,11 @@ shallowlint: 0 errors, 1 warning
 `;
 
 exports[`csharp twin-constant > fires where it should, with a stable message 1`] = `
-"warning[twin-constant]: the value of Events.ReadyEvent, "worker:ready", is written again in Ui
-  --> Core/Events.cs:6:38
-   = note: Ui/Api.ts:5:10 writes it inline, in TypeScript
-   = help: keep the names both sides read in one file, or generate one side's from the other's, so that they cannot drift apart
-   = key: twin-constant:Core+Ui
+"warning[twin-constant]: "worker:ready" is written both in Ui and in Ui/Panel
+  --> Ui/Api.ts:5:10
+   = note: Ui/Panel/Status.ts:5:10 writes it inline too; Core/Events.cs:6 names it Events.ReadyEvent, in C#
+   = help: give the name one constant in TypeScript and use that in both
+   = key: twin-constant:Ui+Ui/Panel
 
 shallowlint: 0 errors, 1 warning
 "

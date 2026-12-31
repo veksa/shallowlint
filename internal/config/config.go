@@ -104,8 +104,8 @@ type ScatteredEnv struct {
 
 // TwinConstant tunes the twin-constant rule.
 type TwinConstant struct {
-	// CrossLanguage: a value a constant of one language declares and a module of another language writes again counts
-	// too, as between a server and a client of one repository.
+	// CrossLanguage: a constant of another language tells that a value two modules write is a name, as between a server and
+	// a client of one repository.
 	CrossLanguage bool `json:"crossLanguage"`
 }
 

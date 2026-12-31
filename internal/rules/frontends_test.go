@@ -242,6 +242,47 @@ func TestTwinConstantKeepsAnOwnerPerLanguage(t *testing.T) {
 	}
 }
 
+// TestTwinConstantAsksForOneHomeOnEachSide: a side is a language in the packages that can share code, and it needs a name
+// once, whatever the others have.
+func TestTwinConstantAsksForOneHomeOnEachSide(t *testing.T) {
+	root := filepath.Join("..", "..", "test", "fixtures", "rust", "twin-constant", "fires")
+	core := model.StringUse{Value: "app:ready", Module: "core", File: "core/events.rs", Line: 1, Column: 1, Constant: "READY"}
+	place := func(module string, constant string) model.StringUse {
+		return model.StringUse{Value: "app:ready", Module: module, File: module + ".ts", Line: 1, Column: 1, Constant: constant}
+	}
+	path := func(use model.StringUse) model.StringUse { use.Value = "/orders"; return use }
+	typed := place("web/types", "")
+	typed.Typed = true
+	for name, c := range map[string]struct {
+		strings []model.StringUse
+		want    []string
+	}{
+		"a constant on each side":                  {[]model.StringUse{core, place("web/events", "READY_EVENT"), place("site/events", "READY_EVENT")}, nil},
+		"a place on each side":                     {[]model.StringUse{core, place("web/a", ""), place("site/a", "")}, nil},
+		"written again beside its own constant":    {[]model.StringUse{core, place("site/events", "READY_EVENT"), place("site/a", ""), place("web/a", "")}, []string{"twin-constant:site/a+site/events"}},
+		"written twice with no constant here":      {[]model.StringUse{core, place("web/a", ""), place("web/b", ""), place("web/c", "")}, []string{"twin-constant:web/a+web/b", "twin-constant:web/a+web/c"}},
+		"no constant anywhere":                     {[]model.StringUse{place("web/a", ""), place("web/b", "")}, nil},
+		"a constant of a package that cannot help": {[]model.StringUse{place("site/events", "READY_EVENT"), place("web/a", ""), place("web/b", "")}, nil},
+		"a union type lists it":                    {[]model.StringUse{core, typed, place("web/a", ""), place("web/b", "")}, nil},
+		"a path of one word":                       {[]model.StringUse{path(core), path(place("web/a", "")), path(place("web/b", ""))}, nil},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m := model.Empty("0.0.0", "/demo", nil)
+			m.PackageRoots = []model.PackageRoot{{Dir: "web"}, {Dir: "site"}}
+			m.Strings = c.strings
+			var keys []string
+			for _, finding := range rules.Run(m, fixtureConfig(t, root)) {
+				if finding.Rule == rules.TwinConstant {
+					keys = append(keys, finding.Key)
+				}
+			}
+			if !slices.Equal(keys, c.want) {
+				t.Errorf("findings %v, want %v", keys, c.want)
+			}
+		})
+	}
+}
+
 // scannedModel is the model of a case of a scanned rule: each folder a module of its files, read by the clone scan.
 func scannedModel(t *testing.T, language, root string) *model.Model {
 	t.Helper()

@@ -375,6 +375,8 @@ type StringUse struct {
 	Column int    `json:"column"`
 	// Constant is the name of the constant the literal is the value of; "" for a literal written inline.
 	Constant string `json:"constant,omitempty"`
+	// Typed: the literal is a member of a TypeScript union type, so the compiler checks the value where the type reaches.
+	Typed bool `json:"typed,omitempty"`
 }
 
 // EnvRead is a read or a write of an environment variable, with what the code falls back to or compares it with right
