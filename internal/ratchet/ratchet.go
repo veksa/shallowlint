@@ -4,7 +4,7 @@ import (
 	"path/filepath"
 	"slices"
 
-	"github.com/veksa/shallowlint/internal/rules"
+	"github.com/veksa/shallowlint/internal/model"
 )
 
 // Options say what to compare the findings with — the baseline file or a git revision — and what to do with the
@@ -23,7 +23,7 @@ type Options struct {
 	Settings any
 	// Version is the shallowlint version, also part of that cache key.
 	Version string
-	// AnalyseAt returns the findings of the same folder in another checkout.
+	// AnalyseAt checks the same folder in another checkout.
 	AnalyseAt Analyse
 }
 
@@ -39,6 +39,8 @@ type Result struct {
 	Notice string
 	// Failed: there is a finding the check fails on.
 	Failed bool
+	// Broken are the files that do not parse and did at the revision the findings were compared with.
+	Broken []model.Unparsed
 }
 
 // Fails tells whether the check fails on a finding: an error or a warning that is new or worse than what the findings
@@ -48,7 +50,7 @@ func (r Result) Fails(finding Judged) bool {
 }
 
 // Run is the ratchet in one call.
-func Run(findings []rules.Finding, options Options) (Result, error) {
+func Run(found Found, options Options) (Result, error) {
 	if options.Base != nil && (options.Action != Check || options.File != nil) {
 		return Result{}, fail("--base compares with a revision: it does not read or write a baseline file")
 	}
@@ -58,22 +60,30 @@ func Run(findings []rules.Finding, options Options) (Result, error) {
 	}
 
 	var baseline *Baseline
+	var before Found
 	notice := ""
 	if options.Base != nil {
-		at, err := FindingsAt(options.Root, *options.Base, options.Settings, options.Version, options.AnalyseAt)
+		var err error
+		before, err = FindingsAt(options.Root, *options.Base, options.Settings, options.Version, options.AnalyseAt)
 		if err != nil {
 			return Result{}, err
 		}
-		baseline = BaselineOf(at)
+		baseline = BaselineOf(before.Findings)
 	} else {
 		var err error
-		baseline, notice, err = UseBaseline(file, options.Action, findings)
+		baseline, notice, err = UseBaseline(file, options.Action, found.Findings)
 		if err != nil {
 			return Result{}, err
 		}
 	}
 
-	comparison := Compare(findings, baseline)
+	comparison := Compare(found.Findings, baseline)
+	for i, finding := range comparison.Findings {
+		// What the file had before it was mended is not known, so nothing says that this is new.
+		if finding.Status == New && before.leftOut(finding.File) {
+			comparison.Findings[i].Status = Known
+		}
+	}
 	var against *string
 	if options.Base != nil {
 		rev := "rev:" + *options.Base
@@ -84,5 +94,13 @@ func Run(findings []rules.Finding, options Options) (Result, error) {
 	}
 	result := Result{Comparison: comparison, Baselined: baseline != nil, Against: against, Notice: notice}
 	result.Failed = slices.ContainsFunc(comparison.Findings, result.Fails)
+	if options.Base != nil {
+		result.Broken = slices.DeleteFunc(slices.Clone(found.Unparsed), func(file model.Unparsed) bool { return before.leftOut(file.File) })
+	}
 	return result, nil
+}
+
+// leftOut: the file did not parse, so nothing in it was checked.
+func (f Found) leftOut(file string) bool {
+	return slices.ContainsFunc(f.Unparsed, func(unparsed model.Unparsed) bool { return unparsed.File == file })
 }

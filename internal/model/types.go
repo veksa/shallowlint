@@ -263,7 +263,7 @@ type Unparsed struct {
 	// Language is the file's, as ProjectSummary has it: empty for TypeScript and JavaScript.
 	Language string `json:"language,omitempty"`
 	// Names are the words of the file: a parser that recovers may still have lost the code that uses them.
-	Names []string `json:"names"`
+	Names []string `json:"names,omitempty"`
 }
 
 // NewUnparsed is a file of this text with a syntax error at this place.

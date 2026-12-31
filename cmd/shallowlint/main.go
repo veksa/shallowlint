@@ -304,12 +304,13 @@ func discoverOrFail(root string, cfg config.Config, io Io) *discover.Workspace {
 // checkFolder runs the rules on root and compares them with the baseline or a revision; an exit code when it cannot.
 func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*ratchet.Result, int) {
 	settings := version + edition()
-	analyse := func() ([]rules.Finding, error) { return analyseFolder(root, cfg, options, &io) }
-	findings, err := []rules.Finding(nil), error(nil)
+	analyse := func() (ratchet.Found, error) { return analyseFolder(root, cfg, options, &io) }
+	var found ratchet.Found
+	var err error
 	if options.now != "" {
-		findings, err = ratchet.FindingsNow(root, options.now, cfg, settings, analyse)
+		found, err = ratchet.FindingsNow(root, options.now, cfg, settings, analyse)
 	} else {
-		findings, err = analyse()
+		found, err = analyse()
 	}
 	var result ratchet.Result
 	if err == nil {
@@ -317,10 +318,10 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 		if realErr != nil {
 			panic(realErr)
 		}
-		result, err = ratchet.Run(findings, ratchet.Options{
+		result, err = ratchet.Run(found, ratchet.Options{
 			Root: root, WorkspaceRoot: workspace, File: options.file, Base: options.base, Action: options.action,
 			Settings: cfg, Version: settings,
-			AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyseFolder(folder, cfg, checkOptions{}, nil) },
+			AnalyseAt: func(folder string) (ratchet.Found, error) { return analyseFolder(folder, cfg, checkOptions{}, nil) },
 		})
 	}
 	if err == nil {
@@ -348,16 +349,16 @@ var errNoProjects = errors.New("no projects")
 
 // analyseFolder runs the rules on a folder. told is for the folder the person asked about: it takes the notes on what
 // could not be read, and a folder with nothing to check is an error; nil for the same folder at another revision.
-func analyseFolder(folder string, cfg config.Config, options checkOptions, told *Io) ([]rules.Finding, error) {
+func analyseFolder(folder string, cfg config.Config, options checkOptions, told *Io) (ratchet.Found, error) {
 	var workspace *discover.Workspace
 	if told != nil {
 		if workspace = discoverOrFail(folder, cfg, *told); workspace == nil {
-			return nil, errNoProjects
+			return ratchet.Found{}, errNoProjects
 		}
 	} else {
 		var err error
 		if workspace, err = discover.Discover(folder, discoverOptions(cfg)); err != nil {
-			return nil, err
+			return ratchet.Found{}, err
 		}
 	}
 	loaded := loadModel(workspace, cfg, options.cache)
@@ -370,16 +371,21 @@ func analyseFolder(folder string, cfg config.Config, options checkOptions, told 
 		}
 	}
 	if len(loaded.Failures) > 0 {
-		return nil, &unreadError{loaded.Failures}
+		return ratchet.Found{}, &unreadError{loaded.Failures}
 	}
 	writes := options.action == ratchet.Update || options.action == ratchet.ShrinkAction
 	if writes && len(loaded.Model.Unparsed) > 0 {
-		return nil, &unreadError{[]string{"the baseline stays as it is: written now, it would lose the findings in the files that do not parse"}}
+		return ratchet.Found{}, &unreadError{[]string{"the baseline stays as it is: written now, it would lose the findings in the files that do not parse"}}
 	}
 	if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
-		return nil, err
+		return ratchet.Found{}, err
 	}
-	return rules.Run(loaded.Model, cfg), nil
+	found := ratchet.Found{Findings: rules.Run(loaded.Model, cfg)}
+	for _, file := range loaded.Model.Unparsed {
+		file.Names = nil
+		found.Unparsed = append(found.Unparsed, file)
+	}
+	return found, nil
 }
 
 // maxUnparsed is how many files that do not parse are named: the one being edited, not every file of a folder that holds

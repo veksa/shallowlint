@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
@@ -149,10 +150,12 @@ func TestBrokenBaselinesAreRefused(t *testing.T) {
 	}
 }
 
+func found(findings ...rules.Finding) Found { return Found{Findings: findings} }
+
 func TestBaseRefusesABaselineFile(t *testing.T) {
 	base, file := "HEAD", "x.json"
 	for _, options := range []Options{{Base: &base, Action: ShrinkAction}, {Base: &base, File: &file}} {
-		_, err := Run(nil, options)
+		_, err := Run(Found{}, options)
 		if err == nil || err.Error() != "--base compares with a revision: it does not read or write a baseline file" {
 			t.Errorf("got %v", err)
 		}
@@ -190,18 +193,18 @@ func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
 
 	// The fake analysis reads the metric from the checked-out file, so the revision's state is visible.
 	var folders []string
-	analyse := func(folder string) ([]rules.Finding, error) {
+	analyse := func(folder string) (Found, error) {
 		folders = append(folders, folder)
 		data, err := os.ReadFile(filepath.Join(folder, "src", "a.ts"))
 		if err != nil {
-			return nil, err
+			return Found{}, err
 		}
-		return []rules.Finding{finding("field-leak:a", int(data[0]-'0'))}, nil
+		return found(finding("field-leak:a", int(data[0]-'0'))), nil
 	}
 	base := "HEAD"
 	options := Options{Root: package_, WorkspaceRoot: package_, Base: &base, Action: Check, Settings: map[string]int{"x": 1},
 		Version: "0.0.0", AnalyseAt: analyse}
-	result, err := Run([]rules.Finding{finding("field-leak:a", 4)}, options)
+	result, err := Run(found(finding("field-leak:a", 4)), options)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,11 +220,11 @@ func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
 	}
 
 	// The second run remembers the first, and so does one on another commit of the same files.
-	if _, err := Run([]rules.Finding{finding("field-leak:a", 3)}, options); err != nil || len(folders) != 1 {
+	if _, err := Run(found(finding("field-leak:a", 3)), options); err != nil || len(folders) != 1 {
 		t.Errorf("remembered: %v, %d runs", err, len(folders))
 	}
 	gitIn(t, repo, "commit", "--quiet", "--allow-empty", "-m", "again")
-	if _, err := Run(nil, options); err != nil || len(folders) != 1 {
+	if _, err := Run(Found{}, options); err != nil || len(folders) != 1 {
 		t.Errorf("the same files: %v, %d runs", err, len(folders))
 	}
 	// Types come from the installed packages: findings of a run without them say nothing about one with them.
@@ -229,23 +232,23 @@ func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
 	if err := os.MkdirAll(filepath.Join(package_, "node_modules", "@vendor", "tool"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Run(nil, options); err != nil || len(folders) != 2 {
+	if _, err := Run(Found{}, options); err != nil || len(folders) != 2 {
 		t.Errorf("a package installed: %v, %d runs", err, len(folders))
 	}
 	write("node_modules/.package-lock.json", "{}")
-	if _, err := Run(nil, options); err != nil || len(folders) != 3 {
+	if _, err := Run(Found{}, options); err != nil || len(folders) != 3 {
 		t.Errorf("another version installed: %v, %d runs", err, len(folders))
 	}
 	t.Setenv("SHALLOWLINT_RUST", "/opt/frontend")
 	for range 2 {
-		if _, err := Run(nil, options); err != nil || len(folders) != 4 {
+		if _, err := Run(Found{}, options); err != nil || len(folders) != 4 {
 			t.Errorf("a frontend installed: %v, %d runs", err, len(folders))
 		}
 	}
 
 	missing := "no-such-rev"
 	options.Base = &missing
-	if _, err := Run(nil, options); err == nil || err.Error() != "no such revision: no-such-rev" {
+	if _, err := Run(Found{}, options); err == nil || err.Error() != "no such revision: no-such-rev" {
 		t.Errorf("got %v", err)
 	}
 }
@@ -298,8 +301,8 @@ func TestBaseLinksThePackagesOfTheRepositoryToTheirCodeAtThatRevision(t *testing
 
 	read := map[string]string{}
 	base := "HEAD"
-	_, err = Run(nil, Options{Root: repo, WorkspaceRoot: repo, Base: &base, Action: Check, Version: "0.0.0",
-		AnalyseAt: func(folder string) ([]rules.Finding, error) {
+	_, err = Run(Found{}, Options{Root: repo, WorkspaceRoot: repo, Base: &base, Action: Check, Version: "0.0.0",
+		AnalyseAt: func(folder string) (Found, error) {
 			for _, name := range []string{"installed/index.js", "@vendor/tool/index.js", "@scope/core/index.ts",
 				"@scope/added", "plain/index.ts", "deep/index.js", "dangling", ".cache"} {
 				file := filepath.Join(folder, "web", "node_modules", filepath.FromSlash(name))
@@ -313,7 +316,7 @@ func TestBaseLinksThePackagesOfTheRepositoryToTheirCodeAtThatRevision(t *testing
 					read[name] = string(data)
 				}
 			}
-			return nil, nil
+			return Found{}, nil
 		}})
 	if err != nil {
 		t.Fatal(err)
@@ -340,7 +343,7 @@ func TestAStoreForgetsWhatWasNotAskedForLongest(t *testing.T) {
 	old := time.Now().Add(-time.Hour)
 	for i := range maxRemembered {
 		file := filepath.Join(store, name(i))
-		if err := os.WriteFile(file, []byte("[]"), 0o644); err != nil {
+		if err := os.WriteFile(file, []byte(`{"findings":[]}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Chtimes(file, old, old.Add(time.Duration(i)*time.Second)); err != nil {
@@ -354,7 +357,7 @@ func TestAStoreForgetsWhatWasNotAskedForLongest(t *testing.T) {
 	if _, ok := (memory{filepath.Join(store, name(0))}).recall(); !ok {
 		t.Fatal("not remembered")
 	}
-	if err := (memory{filepath.Join(store, name(maxRemembered))}).keep([]rules.Finding{finding("a", 1)}); err != nil {
+	if err := (memory{filepath.Join(store, name(maxRemembered))}).keep(found(finding("a", 1))); err != nil {
 		t.Fatal(err)
 	}
 	for file, want := range map[string]bool{name(0): true, name(1): false, name(2): true, name(maxRemembered): true, "other.json": true} {
@@ -404,5 +407,46 @@ func TestASetThatGotSmallerIsBetterNotNew(t *testing.T) {
 	let := baselineOf("module-cycle:a+b+c+d", 4, "module-cycle:a+b", 2, "duplicate-code:x.ts+y.ts", 91, "duplicate-code:p.ts+q.ts+r.ts", 50)
 	if beyond := let.Beyond(baseline); !reflect.DeepEqual(beyond.Keys(), []string{"module-cycle:a+b", "duplicate-code:x.ts+y.ts"}) {
 		t.Errorf("let in %v", beyond.Keys())
+	}
+}
+
+// A file that did not parse at the revision had its findings hidden: what it shows once it is mended is not new. One
+// that parsed then and does not now hides its own, so it is named.
+func TestBaseTellsAMendedFileFromABrokenOne(t *testing.T) {
+	t.Parallel()
+	repo, write := repository(t)
+	write("a.ts", "")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "--quiet", "-m", "start")
+	in := func(file, key string) rules.Finding {
+		f := finding(key, 1)
+		f.File = file
+		return f
+	}
+	broken := func(files ...string) []model.Unparsed {
+		var all []model.Unparsed
+		for _, file := range files {
+			all = append(all, model.Unparsed{File: file, Line: 1, Column: 1, Message: "';' expected."})
+		}
+		return all
+	}
+	base := "HEAD"
+	runs := 0
+	options := Options{Root: repo, WorkspaceRoot: repo, Base: &base, Action: Check, Version: "0.0.0", AnalyseAt: func(string) (Found, error) {
+		runs++
+		return Found{Findings: []rules.Finding{in("c.ts", "c")}, Unparsed: broken("mended.ts", "never.ts")}, nil
+	}}
+	for range 2 {
+		result, err := Run(Found{Findings: []rules.Finding{in("mended.ts", "a"), in("other.ts", "b")}, Unparsed: broken("c.ts", "never.ts")}, options)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var statuses []Status
+		for _, finding := range result.Comparison.Findings {
+			statuses = append(statuses, finding.Status)
+		}
+		if !reflect.DeepEqual(statuses, []Status{Known, New}) || !reflect.DeepEqual(result.Broken, broken("c.ts")) || runs != 1 {
+			t.Errorf("%v, broken %v after %d runs", statuses, result.Broken, runs)
+		}
 	}
 }

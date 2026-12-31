@@ -73,6 +73,14 @@ func TestAgentGateChecksWhatTheSessionChanged(t *testing.T) {
 	equal(t, "second stop", decode(t, runWith(input, "hook", "stop").out),
 		map[string]any{"systemMessage": "shallowlint: 1 new or worse finding remains; not blocking again"})
 
+	writeFile(t, filepath.Join(folder, "src/before.ts"), before+"export const size = (\n")
+	reason, _ = field(decode(t, runWith(input, "hook", "stop").out), "reason").(string)
+	if !strings.Contains(reason, "files that no longer parse") || !strings.Contains(reason, "/src/before.ts:4:22: ") {
+		t.Errorf("a file broken by the session: %q", reason)
+	}
+	writeFile(t, filepath.Join(folder, "src/before.ts"), before+"export const size = (queue: RunQueue): number => queue.items.length;\n")
+	equal(t, "mended", field(decode(t, runWith(input, "hook", "stop").out), "decision"), "block")
+
 	next := `{"session_id":"two","source":"startup","cwd":` + quoteJSON(folder) + `}`
 	if told := runWith(next, "hook", "session-start").out; !strings.Contains(told, "- field-leak: RunQueue.items is read by src/before") {
 		t.Errorf("the next session is told %q", told)

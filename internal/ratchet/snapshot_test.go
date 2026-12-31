@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/veksa/shallowlint/internal/git"
-	"github.com/veksa/shallowlint/internal/rules"
 )
 
 // repository is an empty git repository and a function that writes files into it.
@@ -160,21 +159,21 @@ func TestFindingsNowAreRememberedByTheFilesTheyWereFoundIn(t *testing.T) {
 	runs := 0
 	now := func(meanwhile func()) int {
 		t.Helper()
-		found, err := FindingsNow(repo, snapshotOf(t, repo), nil, "0.0.0", func() ([]rules.Finding, error) {
+		now, err := FindingsNow(repo, snapshotOf(t, repo), nil, "0.0.0", func() (Found, error) {
 			runs++
 			data, err := os.ReadFile(filepath.Join(repo, "a.ts"))
 			if err != nil {
-				return nil, err
+				return Found{}, err
 			}
 			if meanwhile != nil {
 				meanwhile()
 			}
-			return []rules.Finding{finding("a", int(data[0]-'0'))}, nil
+			return found(finding("a", int(data[0]-'0'))), nil
 		})
-		if err != nil || len(found) != 1 {
-			t.Fatalf("%v, %v", found, err)
+		if err != nil || len(now.Findings) != 1 {
+			t.Fatalf("%v, %v", now, err)
 		}
-		return found[0].Metric
+		return now.Findings[0].Metric
 	}
 	if metric := now(nil); metric != 1 || runs != 1 {
 		t.Errorf("first: %d after %d runs", metric, runs)
@@ -185,8 +184,8 @@ func TestFindingsNowAreRememberedByTheFilesTheyWereFoundIn(t *testing.T) {
 	// They are also what a comparison with a revision of the same files takes.
 	gitIn(t, repo, "add", ".")
 	gitIn(t, repo, "commit", "--quiet", "-m", "start")
-	at, err := FindingsAt(repo, "HEAD", nil, "0.0.0", func(string) ([]rules.Finding, error) { runs++; return nil, nil })
-	if err != nil || runs != 1 || !reflect.DeepEqual(at, []rules.Finding{finding("a", 1)}) {
+	at, err := FindingsAt(repo, "HEAD", nil, "0.0.0", func(string) (Found, error) { runs++; return Found{}, nil })
+	if err != nil || runs != 1 || !reflect.DeepEqual(at, found(finding("a", 1))) {
 		t.Errorf("at HEAD: %v, %v after %d runs", at, err, runs)
 	}
 	// A file changed while the check ran: whose findings they are is not known.

@@ -13,11 +13,20 @@ import (
 
 	"github.com/veksa/shallowlint/internal/git"
 	"github.com/veksa/shallowlint/internal/jsjson"
+	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
-// Analyse returns the findings of the same folder in another checkout.
-type Analyse func(folder string) ([]rules.Finding, error)
+// Found is what a check of a folder finds.
+type Found struct {
+	Findings []rules.Finding `json:"findings"`
+	// Unparsed are the files with a syntax error, their Names left out: nothing in them is checked, so Findings has none
+	// of theirs.
+	Unparsed []model.Unparsed `json:"unparsed,omitempty"`
+}
+
+// Analyse checks the same folder in another checkout.
+type Analyse func(folder string) (Found, error)
 
 // run is git in a folder, its failure the ratchet's.
 func run(folder string, args ...string) (string, error) {
@@ -35,44 +44,44 @@ func run(folder string, args ...string) (string, error) {
 //
 // It runs analyse on the same folder as root at revision rev. settings is everything else the findings depend on
 // (the config), written as JSON.stringify writes it; version is the shallowlint version.
-func FindingsAt(root, rev string, settings any, version string, analyse Analyse) (findings []rules.Finding, err error) {
+func FindingsAt(root, rev string, settings any, version string, analyse Analyse) (found Found, err error) {
 	place, err := placeOf(root)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	sha, err := run(root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
 	if err != nil {
-		return nil, fail("no such revision: %s", rev)
+		return Found{}, fail("no such revision: %s", rev)
 	}
 	packages, err := packageFolders(place.top)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	seen, err := place.memory(sha, packages, settings, version)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
-	if findings, ok := seen.recall(); ok {
-		return findings, nil
+	if found, ok := seen.recall(); ok {
+		return found, nil
 	}
 
 	tree := filepath.Join(place.store, "tree-"+sha[:min(12, len(sha))]+"-"+strconv.Itoa(os.Getpid()))
 	if _, err := run(place.top, "worktree", "add", "--detach", "--quiet", tree, sha); err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	var linked []string
 	defer func() {
 		// A failure while cleaning up replaces the run's result, as a throw in a JavaScript `finally` does.
 		for _, folder := range linked {
 			if removeErr := os.RemoveAll(folder); removeErr != nil {
-				findings, err = nil, removeErr
+				found, err = Found{}, removeErr
 				return
 			}
 		}
 		if _, removeErr := run(place.top, "worktree", "remove", tree); removeErr != nil {
 			// Build output of the run left untracked files: it is our own worktree.
 			if _, forceErr := run(place.top, "worktree", "remove", "--force", tree); forceErr != nil {
-				findings, err = nil, forceErr
+				found, err = Found{}, forceErr
 				return
 			}
 		}
@@ -86,50 +95,47 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 		}
 		linked = append(linked, filepath.Join(tree, folder))
 		if err := linkPackages(place.top, tree, folder); err != nil {
-			return nil, err
+			return Found{}, err
 		}
 	}
-	findings, err = analyse(filepath.Join(tree, place.prefix))
+	found, err = analyse(filepath.Join(tree, place.prefix))
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
-	if findings == nil {
-		findings = []rules.Finding{}
-	}
-	return findings, seen.keep(findings)
+	return found, seen.keep(found)
 }
 
 // FindingsNow are the findings of a folder as it is, when now is a commit of the same files: remembered from the last
 // check of these files, or what analyse finds. settings and version are those of FindingsAt.
-func FindingsNow(root, now string, settings any, version string, analyse func() ([]rules.Finding, error)) ([]rules.Finding, error) {
+func FindingsNow(root, now string, settings any, version string, analyse func() (Found, error)) (Found, error) {
 	place, err := placeOf(root)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	packages, err := packageFolders(place.top)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	seen, err := place.memory(now, packages, settings, version)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
-	if findings, ok := seen.recall(); ok {
-		return findings, nil
+	if found, ok := seen.recall(); ok {
+		return found, nil
 	}
-	findings, err := analyse()
+	found, err := analyse()
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	after, err := Snapshot(root)
 	if err != nil {
-		return nil, err
+		return Found{}, err
 	}
 	// Files changed in the meantime: the findings are not those of now.
 	if same, err := SameFiles(root, now, after); err != nil || !same {
-		return findings, err
+		return found, err
 	}
-	return findings, seen.keep(findings)
+	return found, seen.keep(found)
 }
 
 // place is a folder of a checkout: where the checkout is, the folder's path in it, and where shallowlint keeps its own
@@ -184,26 +190,23 @@ func (p place) memory(rev string, packages []string, settings any, version strin
 	return memory{filepath.Join(p.store, tree+"-"+hex.EncodeToString(sum[:])[:16]+".json")}, nil
 }
 
-func (m memory) recall() ([]rules.Finding, bool) {
+func (m memory) recall() (Found, bool) {
 	data, err := os.ReadFile(m.file)
 	if err != nil {
-		return nil, false
+		return Found{}, false
 	}
-	var findings []rules.Finding
-	if json.Unmarshal(data, &findings) != nil {
-		return nil, false
-	}
-	if findings == nil {
-		findings = []rules.Finding{}
+	var found Found
+	if json.Unmarshal(data, &found) != nil {
+		return Found{}, false
 	}
 	now := time.Now()
 	_ = os.Chtimes(m.file, now, now)
-	return findings, true
+	return found, true
 }
 
-// keep writes the findings and forgets the ones not asked for longest.
-func (m memory) keep(findings []rules.Finding) error {
-	data, err := jsjson.Marshal(findings)
+// keep writes what was found and forgets what was not asked for longest.
+func (m memory) keep(found Found) error {
+	data, err := jsjson.Marshal(found)
 	if err != nil {
 		return err
 	}

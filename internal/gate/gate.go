@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/veksa/shallowlint/internal/git"
+	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/ratchet"
 )
 
@@ -69,8 +70,8 @@ func Start(folder string, input Input) (string, error) {
 }
 
 // Stop checks what the session changed and returns the answer for the agent: a block while there are findings that are
-// new or worse since the session began. The same findings block once, so a gate the agent cannot satisfy does not
-// loop. nil when there is nothing to say.
+// new or worse since the session began, or files it broke, which hide theirs. The same ones block once, so a gate the
+// agent cannot satisfy does not loop. nil when there is nothing to say.
 func Stop(folder string, input Input, check Check) (*Answer, error) {
 	notes, ok := storeOf(folder)
 	if !ok {
@@ -196,6 +197,8 @@ type view struct {
 	findings []ratchet.Judged
 	// failing are the findings the session added or made worse, older the others in the files it changed.
 	failing, older []ratchet.Judged
+	// broken are the files the session left with a syntax error.
+	broken []model.Unparsed
 	// loosened is how the session let more in, config what the config says now.
 	loosened, config string
 	let              *ratchet.Baseline
@@ -228,7 +231,7 @@ func look(p place, check Check) (view, error) {
 	if err != nil {
 		return seen, err
 	}
-	seen.checked, seen.findings = true, result.Comparison.Findings
+	seen.checked, seen.findings, seen.broken = true, result.Comparison.Findings, result.Broken
 	for _, finding := range seen.findings {
 		switch {
 		case ratchet.Changed(finding):
@@ -255,6 +258,9 @@ func (v view) against() []string {
 	}
 	for _, finding := range v.failing {
 		lines = append(lines, fmt.Sprintf("%s\n%s=%d", v.folder, finding.Key, finding.Metric))
+	}
+	for _, file := range v.broken {
+		lines = append(lines, v.folder+"\n"+file.File+" does not parse")
 	}
 	return lines
 }

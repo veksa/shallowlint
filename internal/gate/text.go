@@ -28,6 +28,16 @@ func reason(seen []view, start string) string {
 				"instead, or ask the user to make that change.\n\n", v.loosened)
 		}
 	}
+	for _, v := range seen {
+		if len(v.broken) > 0 {
+			var lines []string
+			for _, file := range v.broken {
+				lines = append(lines, fmt.Sprintf("%s:%d:%d: %s", filepath.Join(v.folder, file.File), file.Line, file.Column, file.Message))
+			}
+			text.WriteString("shallowlint: files that no longer parse since this session started, so nothing in them is checked. Mend them, " +
+				"unless another session working in this folder is in the middle of an edit.\n" + list(lines) + "\n")
+		}
+	}
 	fired := map[rules.RuleID]bool{}
 	for i, v := range seen {
 		if len(v.failing) == 0 {
@@ -65,18 +75,25 @@ func short(sha string) string { return sha[:min(12, len(sha))] }
 // remains says what a session that is not blocked again leaves.
 func remains(seen []view) string {
 	var parts []string
-	count := 0
+	failing, broken := 0, 0
 	for _, v := range seen {
 		if v.loosened != "" {
 			parts = append(parts, "this session "+v.loosened)
 		}
-		count += len(v.failing)
+		failing += len(v.failing)
+		broken += len(v.broken)
 	}
 	switch {
-	case count == 1:
+	case failing == 1:
 		parts = append(parts, "1 new or worse finding remains")
-	case count > 1:
-		parts = append(parts, fmt.Sprintf("%d new or worse findings remain", count))
+	case failing > 1:
+		parts = append(parts, fmt.Sprintf("%d new or worse findings remain", failing))
+	}
+	switch {
+	case broken == 1:
+		parts = append(parts, "1 file does not parse")
+	case broken > 1:
+		parts = append(parts, fmt.Sprintf("%d files do not parse", broken))
 	}
 	return strings.Join(parts, ", ")
 }

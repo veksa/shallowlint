@@ -10,11 +10,13 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/ratchet"
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
-// project is a repository where every `src/*.txt` lists its findings, a line `key=metric` each.
+// project is a repository where every `src/*.txt` lists its findings, a line `key=metric` each; one with a `{` in it
+// does not parse.
 type project struct {
 	t      *testing.T
 	folder string
@@ -65,37 +67,42 @@ func (p *project) commit(message string) {
 	p.git("commit", "--quiet", "-m", message)
 }
 
-func analyse(folder string) ([]rules.Finding, error) {
+func analyse(folder string) (ratchet.Found, error) {
 	files, err := filepath.Glob(filepath.Join(folder, "src", "*.txt"))
 	if err != nil {
-		return nil, err
+		return ratchet.Found{}, err
 	}
-	var findings []rules.Finding
+	var found ratchet.Found
 	for _, file := range files {
 		data, err := os.ReadFile(file)
 		if err != nil {
-			return nil, err
+			return ratchet.Found{}, err
+		}
+		name := "src/" + filepath.Base(file)
+		if strings.Contains(string(data), "{") {
+			found.Unparsed = append(found.Unparsed, model.Unparsed{File: name, Line: 2, Column: 3, Message: "'}' expected."})
+			continue
 		}
 		for _, row := range strings.Fields(string(data)) {
 			key, metric, _ := strings.Cut(row, "=")
 			value, err := strconv.Atoi(metric)
 			if err != nil {
-				return nil, err
+				return ratchet.Found{}, err
 			}
-			findings = append(findings, rules.Finding{Rule: rules.DeadExport, Key: key, Severity: "warning", Message: key + " is dead",
-				File: "src/" + filepath.Base(file), Line: 1, Column: 1, Notes: []rules.Note{}, Metric: value})
+			found.Findings = append(found.Findings, rules.Finding{Rule: rules.DeadExport, Key: key, Severity: "warning", Message: key + " is dead",
+				File: name, Line: 1, Column: 1, Notes: []rules.Note{}, Metric: value})
 		}
 	}
-	return findings, nil
+	return found, nil
 }
 
 func (p *project) check(folder, now, start string) (ratchet.Result, bool) {
 	p.checks++
-	findings, err := analyse(folder)
+	found, err := analyse(folder)
 	if err != nil {
 		p.t.Fatal(err)
 	}
-	result, err := ratchet.Run(findings, ratchet.Options{Root: folder, WorkspaceRoot: folder, Base: &start, Action: ratchet.Check, AnalyseAt: analyse})
+	result, err := ratchet.Run(found, ratchet.Options{Root: folder, WorkspaceRoot: folder, Base: &start, Action: ratchet.Check, AnalyseAt: analyse})
 	if err != nil {
 		p.t.Fatal(err)
 	}
@@ -361,6 +368,32 @@ func TestOlderFindingsInChangedFilesAreShownOnceAndBlockNothing(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	p.passes(p.stop(one))
+}
+
+// A file that stops parsing hides its findings, so the gate does not let it pass for a clean one.
+func TestStopBlocksForAFileTheSessionBroke(t *testing.T) {
+	t.Parallel()
+	p := newProject(t, map[string]string{"src/a.txt": "old=1", "src/b.txt": "hidden=1 {"})
+	p.start(one)
+	p.write("src/a.txt", "old=1 added=1 {")
+	blocked := p.stop(one)
+	want := "shallowlint: files that no longer parse since this session started, so nothing in them is checked. Mend them, unless another " +
+		"session working in this folder is in the middle of an edit.\n- " + p.folder + "/src/a.txt:2:3: '}' expected.\n"
+	if blocked.Decision != "block" || strings.TrimSpace(blocked.Reason) != strings.TrimSpace(want) {
+		t.Errorf("got %+v, want %s", blocked, want)
+	}
+	if got := p.stop(one); got != (Answer{SystemMessage: "shallowlint: 1 file does not parse; not blocking again"}) {
+		t.Errorf("second stop: %+v", got)
+	}
+	p.write("src/a.txt", "old=1 added=1")
+	p.blocks(p.stop(one), "added")
+
+	// Mended by the session, the other file shows what it had before.
+	p.write("src/a.txt", "old=1")
+	p.write("src/b.txt", "hidden=1")
+	if got := p.stop(one); got.Decision != "" || !strings.Contains(got.SystemMessage, "- dead-export: hidden is dead (src/b.txt:1)") {
+		t.Errorf("mended: %+v", got)
+	}
 }
 
 func TestStopSaysWhenTheCheckCouldNotRun(t *testing.T) {

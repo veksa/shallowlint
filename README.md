@@ -581,6 +581,7 @@ project in it and type `/hooks`.
 - `Stop` runs `shallowlint hook stop`. It compares the files with that start, the same way `--base` does, and blocks the
   agent from stopping while there are findings that are new or worse: errors and warnings alike. The agent reads the
   findings, what to ask about each rule that fired, and the older findings in the files it changed; those block nothing.
+  A file that no longer parses blocks too: nothing in it is checked until it is mended.
   When the agent has moved into another worktree of the repository, that one is checked too.
 
 Only a person moves the gate: the hook also blocks when the session changed the config, or let findings into the
