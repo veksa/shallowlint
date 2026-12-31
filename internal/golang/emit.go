@@ -24,7 +24,9 @@ type packageModel struct {
 	imports    []model.ImportEdge
 	generated  []model.Pair
 	unresolved []string
-	files      []string
+	// names are what the package's templates call by name, as `file: name`.
+	names []string
+	files []string
 }
 
 // emitter writes the model records of one package.
@@ -125,6 +127,11 @@ func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 		w := &walker{e: e, s: s, edges: edges, built: map[*types.Var]bool{}}
 		w.file(s.file)
 		e.importEdges(s, edges)
+		if own {
+			for _, name := range l.namesByText(p, s) {
+				e.out.names = append(e.out.names, s.rel+": "+name)
+			}
+		}
 	}
 	e.out.imports = edges.all()
 	p.out = e.out

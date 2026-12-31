@@ -10,7 +10,7 @@ var toolchain = sync.OnceValue(golang.FindToolchain)
 
 // readGo reads Go modules with package golang and writes its records as a frontend's output.
 func readGo(options Options, projects []Project) (*Output, error) {
-	input := golang.Input{Root: options.Root, Generated: options.Generated, Toolchain: toolchain()}
+	input := golang.Input{Root: options.Root, Files: options.Files, Generated: options.Generated, Toolchain: toolchain()}
 	for _, project := range projects {
 		input.Projects = append(input.Projects, golang.Project{Dir: project.Dir, Files: project.Files, Tests: project.Tests})
 	}
@@ -25,7 +25,8 @@ func outputOf(result *golang.Result) *Output {
 	output := &Output{
 		Protocol: Protocol, Frontend: "go", Backend: "go/types", Modules: result.Modules, Items: result.Items,
 		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics,
-		Generated: result.Generated, UnresolvedImports: result.UnresolvedImports, Tests: result.Tests,
+		Generated: result.Generated, UnresolvedImports: result.UnresolvedImports,
+		UnresolvedNames: result.UnresolvedNames, Tests: result.Tests,
 	}
 	for _, project := range result.Projects {
 		output.Projects = append(output.Projects, struct {

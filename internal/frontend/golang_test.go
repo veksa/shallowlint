@@ -118,6 +118,9 @@ func golden(t *testing.T, output *Output) []byte {
 	line(output.Generated)
 	b.WriteString(",")
 	list("unresolvedImports", nonNil(output.UnresolvedImports), false)
+	if len(output.UnresolvedNames) > 0 {
+		list("unresolvedNames", output.UnresolvedNames, false)
+	}
 	list("diagnostics", nonNil(output.Diagnostics), true)
 	b.WriteString("}\n")
 	return b.Bytes()

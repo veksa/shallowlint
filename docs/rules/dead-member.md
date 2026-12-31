@@ -49,7 +49,8 @@ A member is not reported when something other than a direct call may reach it:
 - **A language or a framework calls it by its name**: Kotlin operators and conventions (`invoke`, `getValue`,
   `iterator`, `compareTo`, `close`, `toString`), JavaScript `toJSON`, `valueOf` and `then`, React's static
   `getDerivedStateFromError` and `getDerivedStateFromProps`, Nest lifecycle hooks (`onModuleInit`, …), Go `String`,
-  `Error`, `Format`, `Unwrap`, `Is`, `As`, Expo module `component*` functions, C# patterns (`GetEnumerator`,
+  `Error`, `Format`, `Unwrap`, `Is`, `As` and, in a program that serves `net/rpc`, methods of the shape it calls
+  (`func (t *T) Name(args A, reply *R) error`), Expo module `component*` functions, C# patterns (`GetEnumerator`,
   `GetAwaiter`, `Deconstruct`, `Add`, `Dispose`, `ToString`, an async method builder's members), Unity messages
   (`Awake`, `Update`, `OnValidate` …) of a class that derives from Unity's, and the methods of a class an
   `AndroidJavaProxy` hands to Java.
@@ -58,8 +59,10 @@ A member is not reported when something other than a direct call may reach it:
 - **A Unity build starts it by its name**: a static method a script runs with `-executeMethod`, or a script, a config or
   a doc names in full (`Tools.Build.Run`); see `dead-export`.
 - **A name the frontend could not resolve may be it**: a Kotlin call on a value whose type comes from a library off the
-  classpath, or a TypeScript read off a value of type `any` (`error.toError` in a `catch`). Any member of that name in
-  the same language is left alone.
+  classpath, a TypeScript read off a value of type `any` (`error.toError` in a `catch`), or a name Go code calls by its
+  text — one a template uses (`{{ .Title }}` in a string, in a file the code embeds with `//go:embed` or names, as
+  `ParseFiles("web/list.html")` does) or `MethodByName("Title")`. Any member of that name in the same language is left
+  alone.
 - **It is public in a library**: the library's users call it (and, in C#, override its `protected` members). Libraries are the ones `rules.dead-export.mode` finds.
 - **It is public in a class an entry declares**: a class in an entry file (`rules.dead-export.entry`, a manifest's
   `main`, a script a package.json runs) or one an entry annotation or decorator starts (`@Controller`, `@Resolver`,

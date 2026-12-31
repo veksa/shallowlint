@@ -1690,12 +1690,24 @@ exports[`long-function > fires where it should, with a stable message 1`] = `
 `;
 
 exports[`go dead-member > fires where it should, with a stable message 1`] = `
-"warning[dead-member]: Sum.MarshalJSONTo is never called
+"warning[dead-member]: Calc.Divide is never called
+  --> calc/calc.go:15:14
+   = help: delete it
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:calc/calc.go#Calc
+
+warning[dead-member]: Sum.MarshalJSONTo is never called
   --> money/money.go:8:14
    = help: delete it
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:money/money.go#Sum
 
-shallowlint: 0 errors, 1 warning
+warning[dead-member]: 4 members of Page are never called: Draft, Subtitle, Author, Date
+  --> page/page.go:18:13
+   = help: delete them
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:page/page.go#Page
+
+shallowlint: 0 errors, 3 warnings
 "
 `;

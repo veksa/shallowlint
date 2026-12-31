@@ -107,6 +107,15 @@ type loader struct {
 	stats Stats
 
 	scopes, works sync.Map
+
+	// files are the repository's, for the templates among them; byBase the ones that may be, by their name.
+	files  []string
+	byBase struct {
+		once  sync.Once
+		files map[string][]string
+	}
+	// templates are the names each template file read so far uses, by its path.
+	templates sync.Map
 }
 
 // Stats are counts for the measurements: how many packages of each origin were read, how many imports stayed

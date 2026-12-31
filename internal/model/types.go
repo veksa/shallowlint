@@ -195,8 +195,8 @@ type Model struct {
 	// UnresolvedImports are imports no platform could resolve, as `file: specifier`.
 	UnresolvedImports []string `json:"unresolvedImports"`
 	// UnresolvedNames are names read in calls and accesses that could not be resolved, as `file: name`: a Kotlin call
-	// on a value whose type is off the classpath, a TypeScript read off `any`. A member of that name may be the one
-	// called.
+	// on a value whose type is off the classpath, a TypeScript read off `any`, a name a Go template uses. A member of
+	// that name may be the one called.
 	UnresolvedNames []string `json:"unresolvedNames,omitempty"`
 	// QuotedNames are the members' names TypeScript code writes as strings where a property's name may stand
 	// (`state['total']`, `pick(state, 'total')`, a list of keys): a member of that name may be the one read.
