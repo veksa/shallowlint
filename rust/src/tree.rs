@@ -171,6 +171,8 @@ pub struct World {
     pub diagnostics: Vec<String>,
     /// Files only `#[cfg(test)] mod` declarations reach.
     pub test_files: HashSet<String>,
+    /// The macros each `macro_rules!` of the repository calls, by its name.
+    macros: HashMap<String, HashSet<String>>,
     pub stats: Stats,
 }
 
@@ -182,6 +184,39 @@ pub struct Stats {
 }
 
 pub const STD_CRATES: &[&str] = &["std", "core", "alloc"];
+
+/// Macros that take a format string: those of std, of the loggers (`log`, `tracing`) and of the error crates.
+const FORMAT_MACROS: &[&str] = &[
+    "format",
+    "format_args",
+    "print",
+    "println",
+    "eprint",
+    "eprintln",
+    "write",
+    "writeln",
+    "panic",
+    "todo",
+    "unimplemented",
+    "unreachable",
+    "assert",
+    "assert_eq",
+    "assert_ne",
+    "debug_assert",
+    "debug_assert_eq",
+    "debug_assert_ne",
+    "trace",
+    "debug",
+    "info",
+    "warn",
+    "error",
+    "log",
+    "event",
+    "anyhow",
+    "bail",
+    "ensure",
+    "eyre",
+];
 
 /// Traits a plain value implements without becoming an object with behaviour.
 const VALUE_TRAITS: &[&str] = &[
@@ -448,6 +483,7 @@ impl World {
             impls: vec![],
             diagnostics: vec![],
             test_files: HashSet::new(),
+            macros: HashMap::new(),
             stats: Stats::default(),
         };
         w.load_crates(listed);
@@ -697,7 +733,9 @@ impl World {
                     }
                 }
                 Item::Macro(mac) => {
-                    if mac.mac.path.is_ident("macro_rules") {
+                    if let Some(name) = mac.ident.as_ref().filter(|_| mac.mac.path.is_ident("macro_rules")) {
+                        let calls = self.macros.entry(name.to_string()).or_default();
+                        called_macros(mac.mac.tokens.clone(), calls);
                         continue;
                     }
                     // `define_class!( struct X; impl X { … } )`, `thread_local! { static … }`: a body that reads as
@@ -732,6 +770,24 @@ impl World {
     fn push_def(&mut self, def: Def) -> DefId {
         self.defs.push(def);
         self.defs.len() - 1
+    }
+
+    /// Whether a macro takes a format string: a known one, or one of the repository that calls such a macro.
+    pub fn formats(&self, name: &str) -> bool {
+        let mut seen: Vec<&str> = vec![name];
+        let mut next = 0;
+        while let Some(&name) = seen.get(next) {
+            if FORMAT_MACROS.contains(&name) {
+                return true;
+            }
+            for called in self.macros.get(name).into_iter().flatten() {
+                if !seen.contains(&called.as_str()) {
+                    seen.push(called);
+                }
+            }
+            next += 1;
+        }
+        false
     }
 
     /// Whether a module's items from a file are the model's: the owning crate's walk, not generated code.
@@ -1527,6 +1583,20 @@ fn written_path(path: &syn::Path) -> String {
         format!("::{joined}")
     } else {
         joined
+    }
+}
+
+/// The names of the macros called in tokens: `eprintln` of `eprintln!(…)`.
+fn called_macros(tokens: TokenStream, names: &mut HashSet<String>) {
+    let trees: Vec<TokenTree> = tokens.into_iter().collect();
+    for (i, tree) in trees.iter().enumerate() {
+        match (tree, trees.get(i + 1), trees.get(i + 2)) {
+            (TokenTree::Ident(name), Some(TokenTree::Punct(p)), Some(TokenTree::Group(_))) if p.as_char() == '!' => {
+                names.insert(name.to_string());
+            }
+            (TokenTree::Group(group), ..) => called_macros(group.stream(), names),
+            _ => {}
+        }
     }
 }
 

@@ -167,6 +167,10 @@ What a published library hands to its users is alive, though nothing in the repo
 - A `#[cfg(test)]` module written inside a source file is read as test code: its uses never keep code alive, and an
   item only it uses is reported as used only by tests. Other `#[cfg(test)]` items are left out of the model; what a
   `#[cfg(test)]` or `#[test]` function outside a test module calls counts as a test use.
+- A constant a format string names in its braces is used: `"{NAME}"`, `"{NAME:?}"`, the width and the precision of
+  `"{x:>WIDTH$.PLACES$}"`. Format strings are those of the standard library's macros (`format!`, `println!`, `write!`,
+  `assert!`, `panic!` …), of `log` and `tracing`, of `anyhow!`, `bail!`, `ensure!` and `eyre!`, and of a macro of the
+  repository that calls one of them. `{{NAME}}`, and braces in any other text, name nothing.
 
 ## C#
 

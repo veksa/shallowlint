@@ -1914,7 +1914,8 @@ impl<'w> Walker<'w> {
     // ---- macros ----
 
     /// Macro arguments are read as expressions when they parse as such: `format!`, `vec!`, `assert!`, logging
-    /// macros with `name = %value` fields. Other macro bodies are not expanded.
+    /// macros with `name = %value` fields. A format string is read for the names in its braces. Other macro bodies
+    /// are not expanded.
     fn mac(&mut self, mac: &'static syn::Macro) -> Ty {
         let name = crate::tree::last_ident(&mac.path);
         if name == "matches" {
@@ -1935,24 +1936,104 @@ impl<'w> Walker<'w> {
         }
         let args = macro_args(mac.tokens.clone());
         let mut first = Ty::Unknown;
-        for (i, e) in args.iter().enumerate() {
+        for (i, arg) in args.iter().enumerate() {
             let acc =
                 if i == 0 && matches!(name.as_str(), "write" | "writeln") { Access::Mutate } else { Access::Read };
-            let t = self.expr(e, acc);
+            let t = self.expr(arg.value, acc);
             if i == 0 {
                 first = t;
             }
+        }
+        if self.w.formats(&name) {
+            self.captured(&name, &args);
         }
         match name.as_str() {
             "vec" => Ty::Std(Std::Seq, vec![first]),
             _ => Ty::Unknown,
         }
     }
+
+    /// The constants a format string takes from the code around it are read: `"{NAME}"`, `"{x:>WIDTH$}"`.
+    fn captured(&mut self, name: &str, args: &[Argument]) {
+        // The values `assert_eq!` compares come before its text, and either may be a string itself.
+        let compared = match name {
+            "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne" => 2,
+            _ => 0,
+        };
+        let format = args.iter().enumerate().skip(compared).find_map(|(i, arg)| match (&arg.name, arg.value) {
+            (None, Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. })) => Some((text, &args[i + 1..])),
+            _ => None,
+        });
+        let Some((text, given)) = format else { return };
+        let start = self.at(text.span());
+        for (offset, name) in captures(&text.token().to_string()) {
+            // A local, or the argument of that name: `format!("{NAME}", NAME = value)`.
+            if self.local(&name).is_some() || given.iter().any(|arg| arg.name.as_ref() == Some(&name)) {
+                continue;
+            }
+            let mut defs = self.resolve_segs(&[name], false, Ns::Value);
+            defs.retain(|d| self.w.def(*d).kind != Kind::Fn);
+            self.value_defs(&defs, start + offset, Access::Read);
+        }
+    }
+}
+
+/// The names in the braces of a format string that stand for variables — `{name}`, `{name:?}`, and the width and the
+/// precision of `{x:>width$.places$}` — each with its byte offset in the literal as written, quotes included. `{{` is
+/// a brace of the text, and a number is a positional argument.
+fn captures(literal: &str) -> Vec<(usize, String)> {
+    let raw = literal.starts_with('r');
+    let bytes = literal.as_bytes();
+    let mut found = vec![];
+    let mut add = |at: usize, text: &str| {
+        // `{:0width$}`: the zero is a flag.
+        let name = text.trim_start_matches(|c: char| c.is_ascii_digit() || c.is_whitespace());
+        if !name.is_empty() && name.trim_end().chars().all(|c| c.is_alphanumeric() || c == '_') {
+            found.push((at + text.len() - name.len(), name.trim_end().to_string()));
+        }
+    };
+    let mut at = 0;
+    while at < bytes.len() {
+        match bytes[at] {
+            // `\u{2014}` has braces of its own.
+            b'\\' if !raw && bytes.get(at + 1) == Some(&b'u') => at += literal[at..].find('}').unwrap_or(0),
+            b'\\' if !raw => at += 1,
+            b'{' if bytes.get(at + 1) == Some(&b'{') => at += 1,
+            b'{' => {
+                let start = at + 1;
+                let Some(length) = literal[start..].find('}') else { break };
+                let argument = &literal[start..start + length];
+                let (name, spec) = argument.split_once(':').unwrap_or((argument, ""));
+                add(start, name);
+                let spec_at = start + length - spec.len();
+                for (end, _) in spec.match_indices('$') {
+                    let from = spec[..end]
+                        .char_indices()
+                        .rev()
+                        .take_while(|(_, c)| c.is_alphanumeric() || *c == '_')
+                        .last()
+                        .map_or(end, |(i, _)| i);
+                    add(spec_at + from, &spec[from..end]);
+                }
+                at = start + length;
+            }
+            _ => {}
+        }
+        at += 1;
+    }
+    found
+}
+
+/// An argument of a macro call.
+struct Argument {
+    /// What stands before the value in `name = value` and `name: value`.
+    name: Option<String>,
+    value: &'static Expr,
 }
 
 /// The arguments of a macro call as expressions: split at top-level commas (and `;` of `vec![x; n]`), with the
-/// `%`/`?` sigils and `name =` / `name:` prefixes of logging macros stripped. Pieces that do not parse are skipped.
-pub fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<&'static Expr> {
+/// `%`/`?` sigils and `name =` / `name:` prefixes of logging macros taken off. Pieces that do not parse are skipped.
+fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<Argument> {
     use proc_macro2::{Spacing, TokenTree};
     let trees: Vec<TokenTree> = tokens.into_iter().collect();
     let mut pieces: Vec<Vec<TokenTree>> = vec![vec![]];
@@ -1971,10 +2052,12 @@ pub fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<&'static Expr> {
         if piece.is_empty() {
             continue;
         }
+        let mut name = None;
         // `name: value` (tracing's target:, parent:).
         if piece.len() > 2 {
-            if let (TokenTree::Ident(_), TokenTree::Punct(p)) = (&piece[0], &piece[1]) {
+            if let (TokenTree::Ident(field), TokenTree::Punct(p)) = (&piece[0], &piece[1]) {
                 if p.as_char() == ':' && p.spacing() == Spacing::Alone {
+                    name = Some(field.to_string());
                     piece.drain(..2);
                 }
             }
@@ -1993,6 +2076,7 @@ pub fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<&'static Expr> {
             let prev_is_op = eq > 0
                 && matches!(&piece[eq - 1], TokenTree::Punct(p) if matches!(p.as_char(), '=' | '!' | '<' | '>' | '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^'));
             if lhs_plain && !prev_is_op {
+                name = Some(piece[..eq].iter().map(|t| t.to_string()).collect());
                 piece.drain(..=eq);
             }
         }
@@ -2005,7 +2089,7 @@ pub fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<&'static Expr> {
         }
         let stream: proc_macro2::TokenStream = piece.into_iter().collect();
         if let Ok(e) = syn::parse2::<Expr>(stream) {
-            out.push(&*Box::leak(Box::new(e)));
+            out.push(Argument { name, value: Box::leak(Box::new(e)) });
         }
     }
     out
