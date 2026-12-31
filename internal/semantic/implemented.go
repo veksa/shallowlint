@@ -97,30 +97,52 @@ func (p *Project) Reached(file string) (reached Reached) {
 	return reached
 }
 
-// inherited marks the instance members of a class that a type in its `extends` or `implements` clause also has.
+// inherited marks the instance members of a class that a type in its `extends` or `implements` clause also has, or may
+// have: nothing tells the members of a type from a package that is not installed, or has no types.
 func (p *Project) inherited(class *ast.Node, add func(*ast.Symbol)) {
-	var supertypes []*checker.Type
-	for _, element := range ast.GetExtendsHeritageClauseElements(class) {
-		supertypes = append(supertypes, p.checker.GetTypeAtLocation(element))
-	}
-	for _, element := range ast.GetImplementsHeritageClauseElements(class) {
-		supertypes = append(supertypes, p.checker.GetTypeAtLocation(element))
-	}
+	supertypes := p.supertypes(class)
 	if len(supertypes) == 0 {
 		return
 	}
+	unknown := p.isUnknownAbove(class, map[*ast.Node]bool{})
 	for _, member := range class.Members() {
 		name := ast.GetNameOfDeclaration(member)
 		if name == nil || ast.IsStatic(member) || member.Symbol() == nil {
 			continue
 		}
-		for _, supertype := range supertypes {
-			if supertype != nil && p.checker.GetPropertyOfType(supertype, member.Symbol().Name) != nil {
-				add(member.Symbol())
-				break
-			}
+		own := ast.IsPrivateIdentifier(name) || ast.GetCombinedModifierFlags(member)&ast.ModifierFlagsPrivate != 0
+		if unknown && !own || slices.ContainsFunc(supertypes, func(supertype *checker.Type) bool {
+			return supertype != nil && p.checker.GetPropertyOfType(supertype, member.Symbol().Name) != nil
+		}) {
+			add(member.Symbol())
 		}
 	}
+}
+
+// supertypes are the types in the `extends` and `implements` clauses of a class or an interface.
+func (p *Project) supertypes(declaration *ast.Node) (types []*checker.Type) {
+	for _, clause := range []ast.Kind{ast.KindExtendsKeyword, ast.KindImplementsKeyword} {
+		for _, element := range ast.GetHeritageElements(declaration, clause) {
+			types = append(types, p.checker.GetTypeAtLocation(element))
+		}
+	}
+	return types
+}
+
+// isUnknownAbove: a type a class or an interface is declared over, at any remove, is unknown.
+func (p *Project) isUnknownAbove(declaration *ast.Node, seen map[*ast.Node]bool) bool {
+	if seen[declaration] {
+		return false
+	}
+	seen[declaration] = true
+	return slices.ContainsFunc(p.supertypes(declaration), func(supertype *checker.Type) bool {
+		if supertype == nil || supertype.Flags()&checker.TypeFlagsAny != 0 {
+			return true
+		}
+		return supertype.Symbol() != nil && slices.ContainsFunc(supertype.Symbol().Declarations, func(above *ast.Node) bool {
+			return (ast.IsClassLike(above) || ast.IsInterfaceDeclaration(above)) && p.isUnknownAbove(above, seen)
+		})
+	})
 }
 
 // handed: an expression in a place that gives it a type of its own — a call's argument, a variable's or a

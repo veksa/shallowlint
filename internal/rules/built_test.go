@@ -415,6 +415,22 @@ func TestAMemberReadThroughAUnionIsOneOfEach(t *testing.T) {
 	}
 }
 
+// TestAMemberOfAClassOverAnUnknownOneMayBeCalled: what a class from a package that is not installed calls on itself is
+// not known, so a method over it is not dead, private ones aside, which it cannot call. A known base says what it calls.
+func TestAMemberOfAClassOverAnUnknownOneMayBeCalled(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "dead-member/unknown-base") {
+		got = append(got, finding.Message)
+	}
+	want := []string{
+		"Plain.flush is never called",
+		"2 members of Traced are never called: retry, #count",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
 // TestAFileInAHiddenFolderUsesTheCode: no tsconfig's wildcard reaches `.storybook/preview.ts` or a release script in a
 // hidden folder above every tsconfig, yet what they import is used; what they leave beside it is still reported.
 func TestAFileInAHiddenFolderUsesTheCode(t *testing.T) {

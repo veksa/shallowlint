@@ -36,7 +36,8 @@ A member is not reported when something other than a direct call may reach it:
   Key() string }`) by the methods it has, and a method may be called through a type that embeds its own. A Go interface
   is known only when its package is on disk: with no module cache (`go mod download` not run), a method that meets an
   interface of a third-party package — a generated gRPC server interface, a router's handler — looks uncalled. Download
-  the modules before checking, or keep such a finding in the baseline. A C# member that names its interface (`event
+  the modules before checking, or keep such a finding in the baseline. A TypeScript class over one from a package that is
+  not installed, or has no types, may have any of its members called by it. A C# member that names its interface (`event
   Action IDoor.Opened`) can be called through the interface alone, so it is left alone also when the interface comes
   from a package. A C# method with a parameter of a type nothing resolves (a package's, Unity's `Rect`) meets the
   interface's method of the same name and number of parameters.
