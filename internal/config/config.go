@@ -564,15 +564,15 @@ func readSection(where string, value jsjson.Value, fields []field) error {
 }
 
 // GlobMatcher turns globs into a test on paths relative to the root: `**` crosses folders, `*` and `?` do not, a
-// trailing `/` means everything inside, a leading `./` or `/` is the root, and a pattern without `/` matches at any
-// depth (`*.gen.ts`, `fixtures`).
+// trailing `/` means everything inside, a leading `./` or `/` is the root, a pattern without `/` matches at any depth
+// (`*.gen.ts`, `fixtures`), and `{a,b}` is each of its choices.
 func GlobMatcher(patterns []string) func(file string) bool { return globMatcher(patterns, true) }
 
 // FileGlobMatcher is GlobMatcher with only the globs that name files: a glob of a folder (`src/jobs/`, `src/**`,
 // `fixtures`) matches nothing, and a glob matches a file only as a whole, never as a folder that holds it.
 func FileGlobMatcher(patterns []string) func(file string) bool {
 	var files []string
-	for _, pattern := range patterns {
+	for _, pattern := range withoutBraces(patterns) {
 		last := pattern[strings.LastIndexByte(pattern, '/')+1:]
 		if last != "" && !strings.Contains(last, "**") && strings.ContainsAny(last, ".*?") {
 			files = append(files, pattern)
@@ -581,10 +581,53 @@ func FileGlobMatcher(patterns []string) func(file string) bool {
 	return globMatcher(files, false)
 }
 
+// withoutBraces writes globs with braces out as the globs they stand for: `src/{a,b/{c,d}}.ts` is `src/a.ts`,
+// `src/b/c.ts` and `src/b/d.ts`. Braces with no comma or no pair stand for themselves, as in a shell.
+func withoutBraces(patterns []string) []string {
+	var list []string
+	for _, pattern := range patterns {
+		if before, choices, after, ok := firstBraces(pattern); ok {
+			for _, choice := range choices {
+				list = append(list, withoutBraces([]string{before + choice + after})...)
+			}
+			continue
+		}
+		list = append(list, pattern)
+	}
+	return list
+}
+
+// firstBraces are the choices of the first braces in a glob that have any, and what stands before and after them.
+func firstBraces(glob string) (before string, choices []string, after string, ok bool) {
+	for open := range len(glob) {
+		if glob[open] != '{' {
+			continue
+		}
+		depth, start := 1, open+1
+		choices = nil
+		for at := open + 1; at < len(glob) && depth > 0; at++ {
+			switch glob[at] {
+			case '{':
+				depth++
+			case '}':
+				if depth--; depth == 0 && choices != nil {
+					return glob[:open], append(choices, glob[start:at]), glob[at+1:], true
+				}
+			case ',':
+				if depth == 1 {
+					choices, start = append(choices, glob[start:at]), at+1
+				}
+			}
+		}
+	}
+	return "", nil, "", false
+}
+
 func globMatcher(patterns []string, folders bool) func(file string) bool {
 	if len(patterns) == 0 {
 		return func(string) bool { return false }
 	}
+	patterns = withoutBraces(patterns)
 	// JavaScript's `.` stops at every line terminator, not only at \n.
 	const any = `[^\n\r\x{2028}\x{2029}]`
 	expressions := make([]*regexp.Regexp, 0, len(patterns))

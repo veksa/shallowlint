@@ -173,7 +173,8 @@ func TestLoadFileReadsAConfigFromAnyPath(t *testing.T) {
 
 // FileGlobMatcher keeps only the globs that name files, and matches a file only as a whole.
 func TestFileGlobMatcherNamesFilesOnly(t *testing.T) {
-	match := FileGlobMatcher([]string{"src/quality/**/suites/*.eval.ts", "src/jobs/**", "src/tools/", "fixtures", "src/main.ts"})
+	match := FileGlobMatcher([]string{"src/quality/**/suites/*.eval.ts", "src/jobs/**", "src/tools/", "fixtures", "src/main.ts",
+		"scripts/{seed,sync}.ts", "bin/{run.ts,jobs/**}"})
 	for file, want := range map[string]bool{
 		"src/quality/text/suites/tone.eval.ts":   true,
 		"src/quality/suites/tone.eval.ts":        true,
@@ -183,6 +184,9 @@ func TestFileGlobMatcherNamesFilesOnly(t *testing.T) {
 		"a/fixtures/x.test.ts":                   false,
 		"src/main.ts":                            true,
 		"src/main.ts/inner.ts":                   false,
+		"scripts/sync.ts":                        true,
+		"bin/run.ts":                             true,
+		"bin/jobs/nightly.ts":                    false,
 	} {
 		if got := match(file); got != want {
 			t.Errorf("%s: got %v, want %v", file, got, want)
@@ -192,7 +196,7 @@ func TestFileGlobMatcherNamesFilesOnly(t *testing.T) {
 
 // Globs as the README says: `**` in the middle crosses any number of folders, none included; `*` and `?` stay within
 // one segment; a leading `./` or `/` is the root; a pattern with a `/` is anchored at the root, one without matches at
-// any depth; a match may be a folder that holds the file.
+// any depth; a match may be a folder that holds the file; `{a,b}` is each of its choices, nested ones too.
 func TestGlobsAsTheDocsSay(t *testing.T) {
 	cases := []struct {
 		glob string
@@ -223,6 +227,26 @@ func TestGlobsAsTheDocsSay(t *testing.T) {
 		{"./main.ts", "app/main.ts", false},
 		{"/fixtures", "fixtures/a/b.ts", true},
 		{"/fixtures", "app/fixtures/b.ts", false},
+		{"{legacy,old}/**", "legacy/a.ts", true},
+		{"{legacy,old}/**", "old/deep/b.ts", true},
+		{"{legacy,old}/**", "src/old/b.ts", false},
+		{"{legacy,old}/**", "older/b.ts", false},
+		{"src/*.{ts,tsx}", "src/a.tsx", true},
+		{"src/*.{ts,tsx}", "src/a.js", false},
+		{"src/{app,lib/{a,b}}/*.ts", "src/app/x.ts", true},
+		{"src/{app,lib/{a,b}}/*.ts", "src/lib/b/x.ts", true},
+		{"src/{app,lib/{a,b}}/*.ts", "src/lib/x.ts", false},
+		{"{a,b}-{c,d}.ts", "src/b-c.ts", true},
+		{"{a,b}-{c,d}.ts", "src/b-a.ts", false},
+		{"{,app/}main.ts", "app/main.ts", true},
+		{"{gen,src/gen}", "app/gen/a.ts", true},
+		{"{gen,src/gen}", "app/src/gen/a.ts", true},
+		{"{src/gen,src/out}", "app/src/gen/a.ts", false},
+		{"src/{a}.ts", "src/{a}.ts", true},
+		{"src/{a}.ts", "src/a.ts", false},
+		{"src/{a,b.ts", "src/{a,b.ts", true},
+		{"src/a,b.ts", "src/a.ts", false},
+		{"src/{a{b,c}}.ts", "src/{ac}.ts", true},
 	}
 	for _, c := range cases {
 		if got := GlobMatcher([]string{c.glob})(c.file); got != c.want {

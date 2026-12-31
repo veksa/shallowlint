@@ -290,7 +290,7 @@ off.
 | `rules.orphan-doc.entry` | `[]` | Globs of documents that something outside the repository leads to. |
 | `rules.long-function.maxLines` | `150` | The most lines of its own a function may have. Below 60 counts as 60. |
 
-Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth (`/CLAUDE.md` is only the root's).
+Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; `{a,b}` is each of its choices (`{app,lib/{a,b}}/*.ts`); a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth (`/CLAUDE.md` is only the root's).
 
 ## Languages
 
