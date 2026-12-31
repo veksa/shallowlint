@@ -2,8 +2,6 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -468,6 +466,9 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		result = build.Cached{Model: model.Empty(version, workspace.Root, slices.Clone(workspace.Diagnostics))}
 	}
 	extended := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
+	if cache && extended.Fresh {
+		build.TidyUserCache(workspace.Root)
+	}
 	result.Model.AddTests(config.GlobMatcher(cfg.Tests))
 	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)
 	result.Model.Scanned = clones.Scan(workspace.Files.Root, result.Model, extended.Unread...)
@@ -493,11 +494,7 @@ func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache boo
 	if cache {
 		options.CacheDir = build.CacheDir(workspace.Root)
 		if options.CacheDir == "" {
-			// A repository with no node_modules, as Gradle ones are: the user's cache, a folder per repository.
-			if dir, err := os.UserCacheDir(); err == nil {
-				sum := sha256.Sum256([]byte(workspace.Root))
-				options.CacheDir = filepath.Join(dir, "shallowlint", hex.EncodeToString(sum[:8]))
-			}
+			options.CacheDir = build.UserCacheDir(workspace.Root)
 		}
 	}
 	return options

@@ -176,7 +176,8 @@ there (`was`), and the baseline keys that no longer fire (`stale`, each with its
 only about the files that an edit, a code generator or an install of packages can reach, so an unchanged repository
 costs seconds. The other languages' models are cached by the content of their files, in the same folder or, for a
 repository without `node_modules`, in the user's cache folder (`shallowlint/<hash of the path>` under
-`~/Library/Caches`, `~/.cache` or `%LocalAppData%`). `--no-cache` skips the cache.
+`~/Library/Caches`, `~/.cache` or `%LocalAppData%`; what a folder that is gone left there is deleted). `--no-cache` skips
+the cache.
 
 ### Adopting it in a codebase that already has findings
 
