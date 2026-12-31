@@ -662,6 +662,14 @@ exports[`go shared-mutable-state > fires where it should, with a stable message 
    = help: hand Counter out through state's operations, or pass the state to the code that needs it, instead of a global others read
    = key: shared-mutable-state:state/state.go#Counter
 
+error[shared-mutable-state]: Current is global state changed at runtime and shared by 3 modules: 2 writes
+  --> state/state.go:25:5
+   = note: A mutates it at a/a.go:8:8
+   = note: A mutates it at a/a.go:9:15
+   = note: read by b
+   = help: keep Current inside state and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:state/state.go#Current
+
 error[shared-mutable-state]: Default is global state changed at runtime and shared by 3 modules: 1 write
   --> state/state.go:6:5
    = note: A mutates it at a/a.go:7:8
@@ -670,8 +678,8 @@ error[shared-mutable-state]: Default is global state changed at runtime and shar
    = key: shared-mutable-state:state/state.go#Default
 
 warning[shared-mutable-state]: Hits is global state changed at runtime and shared by 2 modules: 1 write
-  --> state/state.go:27:5
-   = note: Visit mutates it at state/state.go:31:10
+  --> state/state.go:37:5
+   = note: Visit mutates it at state/state.go:41:10
    = note: read by b
    = help: hand Hits out through state's operations, or pass the state to the code that needs it, instead of a global others read
    = key: shared-mutable-state:state/state.go#Hits
@@ -690,7 +698,7 @@ warning[shared-mutable-state]: OnReload is global state changed at runtime and s
    = help: hand OnReload out through state's operations, or pass the state to the code that needs it, instead of a global others read
    = key: shared-mutable-state:state/state.go#OnReload
 
-shallowlint: 2 errors, 3 warnings
+shallowlint: 3 errors, 3 warnings
 "
 `;
 

@@ -827,23 +827,10 @@ func (w *walker) classify(id *ast.Ident, obj types.Object) usage {
 	if isWritten(user, expr) {
 		return w.changed("write", expr)
 	}
+	if w.changedWithin(level, expr, obj) {
+		return w.changed("mutate", expr)
+	}
 	switch u := user.(type) {
-	case *ast.SelectorExpr, *ast.IndexExpr, *ast.StarExpr:
-		if inner(u) == expr {
-			outer := w.above(level + 1)
-			for {
-				paren, ok := outer.(*ast.ParenExpr)
-				if !ok {
-					break
-				}
-				_ = paren
-				level++
-				outer = w.above(level + 1)
-			}
-			if isWritten(outer, u.(ast.Expr)) || isAddressed(outer, u.(ast.Expr)) && w.changedThrough(level+1) {
-				return w.changed("mutate", expr)
-			}
-		}
 	case *ast.UnaryExpr:
 		if u.Op == token.AND && u.X == expr && w.changedThrough(level) {
 			return w.changed("mutate", expr)
@@ -854,6 +841,38 @@ func (w *walker) classify(id *ast.Ident, obj types.Object) usage {
 		}
 	}
 	return usage{access: "read", handedOver: w.handedOver(user, expr, level)}
+}
+
+// changedWithin: something is written in what expr holds, the expression right below `level`: a field or an element
+// of it, or what it points to. A field is judged by what is written right in it, as deeper ones are other types'; a
+// package variable at any depth (`Current.Server.Port = 1`), as all of it is that variable's.
+func (w *walker) changedWithin(level int, expr ast.Expr, obj types.Object) bool {
+	for {
+		step, _ := w.above(level).(ast.Expr)
+		if step == nil || inner(step) != expr {
+			return false
+		}
+		level++
+		for {
+			paren, ok := w.above(level).(*ast.ParenExpr)
+			if !ok {
+				break
+			}
+			step = paren
+			level++
+		}
+		user := w.above(level)
+		if isWritten(user, step) || isAddressed(user, step) && w.changedThrough(level) {
+			return true
+		}
+		if obj.Pkg() == nil || obj.Parent() != obj.Pkg().Scope() {
+			return false
+		}
+		if call, ok := user.(*ast.CallExpr); ok && len(call.Args) > 0 && call.Args[0] == step && w.isBuiltin(call.Fun, "delete", "clear") {
+			return true
+		}
+		expr = step
+	}
 }
 
 // changed is a write or a mutation of expr, with where it lands.

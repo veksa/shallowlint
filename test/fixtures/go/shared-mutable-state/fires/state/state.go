@@ -21,6 +21,16 @@ func init() {
 
 func watch(changed func()) { changed() }
 
+// Current is changed two fields deep, and in a table one of its fields holds.
+var Current Settings
+
+type Settings struct {
+	Server Address
+	Routes map[string]int
+}
+
+type Address struct{ Port int }
+
 // Hit is a page's visits.
 type Hit struct{ Visits int }
 

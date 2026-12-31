@@ -28,6 +28,13 @@ func init() {
 	}
 }
 
+// Current is read two fields deep, and a copy of a part of it is changed.
+var Current = Settings{Server: Address{Port: 1}}
+
+type Settings struct{ Server Address }
+
+type Address struct{ Port int }
+
 // Plan is one of the plans on sale.
 type Plan struct{ Price int }
 
