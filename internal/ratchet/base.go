@@ -38,20 +38,18 @@ func run(folder string, args ...string) (string, error) {
 }
 
 // FindingsAt is `--base <rev>`: the findings of a git revision, to compare against without a committed baseline —
-// "did this change make it worse?". The revision is checked out into a temporary worktree under
-// `.git/shallowlint/`, with the packages of the current checkout's `node_modules` linked in so imports resolve, and
-// removed after the run. Its findings are remembered.
+// "did this change make it worse?". They are remembered.
 //
 // It runs analyse on the same folder as root at revision rev. settings is everything else the findings depend on
 // (the config), written as JSON.stringify writes it; version is the shallowlint version.
-func FindingsAt(root, rev string, settings any, version string, analyse Analyse) (found Found, err error) {
+func FindingsAt(root, rev string, settings any, version string, analyse Analyse) (Found, error) {
 	place, err := placeOf(root)
 	if err != nil {
 		return Found{}, err
 	}
-	sha, err := run(root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	sha, err := commitOf(root, rev)
 	if err != nil {
-		return Found{}, fail("no such revision: %s", rev)
+		return Found{}, err
 	}
 	packages, err := packageFolders(place.top)
 	if err != nil {
@@ -64,29 +62,93 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 	if found, ok := seen.recall(); ok {
 		return found, nil
 	}
-
-	tree := filepath.Join(place.store, "tree-"+sha[:min(12, len(sha))]+"-"+strconv.Itoa(os.Getpid()))
-	if _, err := run(place.top, "worktree", "add", "--detach", "--quiet", tree, sha); err != nil {
+	var found Found
+	err = place.checkedOut(sha, packages, func(folder string) error {
+		var err error
+		found, err = analyse(folder)
+		return err
+	})
+	if err != nil {
 		return Found{}, err
+	}
+	return found, seen.keep(found)
+}
+
+// AtVariable is `--at` for a git hook that runs shallowlint among other checks.
+const AtVariable = "SHALLOWLINT_AT"
+
+// At is `--at <rev>`: it runs work on the folder as it is at a git revision. That is the folder itself when its files are
+// those of the revision, otherwise the same folder of a checkout, removed after.
+func At(root, rev string, work func(folder string) error) error {
+	place, err := placeOf(root)
+	if err != nil {
+		return err
+	}
+	sha, err := commitOf(root, rev)
+	if err != nil {
+		return err
+	}
+	now, err := Snapshot(root)
+	if err != nil {
+		return err
+	}
+	if same, err := SameFiles(root, sha, now); err != nil {
+		return err
+	} else if same {
+		return work(root)
+	}
+	packages, err := packageFolders(place.top)
+	if err != nil {
+		return err
+	}
+	return place.checkedOut(sha, packages, func(folder string) error {
+		if !exists(folder) {
+			return fail("no %s at %s", place.prefix, rev)
+		}
+		return work(folder)
+	})
+}
+
+// Has tells whether the repository of a folder has a revision.
+func Has(root, rev string) bool {
+	_, err := commitOf(root, rev)
+	return err == nil
+}
+
+func commitOf(root, rev string) (string, error) {
+	sha, err := run(root, "rev-parse", "--verify", "--quiet", rev+"^{commit}")
+	if err != nil {
+		return "", fail("no such revision: %s", rev)
+	}
+	return sha, nil
+}
+
+// checkedOut runs work on the folder as it was at a commit: in a temporary worktree under `.git/shallowlint/`, with the
+// packages of the current checkout's `node_modules` linked in so imports resolve, and removed after the run.
+func (p place) checkedOut(sha string, packages []string, work func(folder string) error) (err error) {
+	p.sweep()
+	if err := os.MkdirAll(p.store, 0o777); err != nil {
+		return err
+	}
+	tree, err := os.MkdirTemp(p.store, treePrefix+sha[:min(12, len(sha))]+"-")
+	if err != nil {
+		return err
+	}
+	if _, err := run(p.top, "worktree", "add", "--detach", "--quiet", tree, sha); err != nil {
+		_ = os.Remove(tree)
+		return err
 	}
 	var linked []string
 	defer func() {
 		// A failure while cleaning up replaces the run's result, as a throw in a JavaScript `finally` does.
 		for _, folder := range linked {
 			if removeErr := os.RemoveAll(folder); removeErr != nil {
-				found, err = Found{}, removeErr
+				err = removeErr
 				return
 			}
 		}
-		if _, removeErr := run(place.top, "worktree", "remove", tree); removeErr != nil {
-			// Build output of the run left untracked files: it is our own worktree.
-			if _, forceErr := run(place.top, "worktree", "remove", "--force", tree); forceErr != nil {
-				found, err = Found{}, forceErr
-				return
-			}
-		}
-		if _, statErr := os.Stat(tree); statErr == nil {
-			_ = os.RemoveAll(tree)
+		if removeErr := p.removeTree(tree); removeErr != nil {
+			err = removeErr
 		}
 	}()
 	for _, folder := range packages {
@@ -94,15 +156,38 @@ func FindingsAt(root, rev string, settings any, version string, analyse Analyse)
 			continue
 		}
 		linked = append(linked, filepath.Join(tree, folder))
-		if err := linkPackages(place.top, tree, folder); err != nil {
-			return Found{}, err
+		if err := linkPackages(p.top, tree, folder); err != nil {
+			return err
 		}
 	}
-	found, err = analyse(filepath.Join(tree, place.prefix))
-	if err != nil {
-		return Found{}, err
+	return work(filepath.Join(tree, p.prefix))
+}
+
+const (
+	treePrefix = "tree-"
+	// abandoned is the age of a worktree nobody works in: no run takes that long, so the one that made it was killed.
+	abandoned = time.Hour
+)
+
+// removeTree removes a worktree of our own, with the build output a run may have left in it.
+func (p place) removeTree(tree string) error {
+	if _, err := run(p.top, "worktree", "remove", tree); err != nil {
+		if _, err := run(p.top, "worktree", "remove", "--force", tree); err != nil {
+			return err
+		}
 	}
-	return found, seen.keep(found)
+	return os.RemoveAll(tree)
+}
+
+// sweep removes the worktrees of runs that were killed.
+func (p place) sweep() {
+	entries, _ := os.ReadDir(p.store)
+	for _, entry := range entries {
+		info, err := entry.Info()
+		if err == nil && entry.IsDir() && strings.HasPrefix(entry.Name(), treePrefix) && time.Since(info.ModTime()) > abandoned {
+			_ = p.removeTree(filepath.Join(p.store, entry.Name()))
+		}
+	}
 }
 
 // FindingsNow are the findings of a folder as it is, when now is a commit of the same files: remembered from the last
@@ -177,7 +262,7 @@ func (p place) memory(rev string, packages []string, settings any, version strin
 	}
 	var frontends []string
 	for _, variable := range os.Environ() {
-		if strings.HasPrefix(variable, "SHALLOWLINT_") {
+		if strings.HasPrefix(variable, "SHALLOWLINT_") && !strings.HasPrefix(variable, AtVariable+"=") {
 			frontends = append(frontends, variable)
 		}
 	}

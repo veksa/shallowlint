@@ -120,6 +120,7 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `--update-baseline` | Record the current findings as the baseline and exit 0. |
 | `--shrink` | Drop stale keys and lower improved metrics in the baseline, never add any; then check. Not with `--update-baseline`. |
 | `--base <rev>` | Compare with the findings of a git revision instead of the baseline file. |
+| `--at <rev>` | Check the code, the config and the baseline of a git revision instead of the files as they are (see [Before a push](#before-a-push)). |
 | `--no-cache` | Build the model afresh and do not store it. |
 | `--claude`, `--codex` | `init`: write the hooks of Claude Code, of Codex. |
 | `-h`, `--help` / `-v`, `--version` | Show the help or the version. |
@@ -199,6 +200,23 @@ too, git keeps the lines of both, and shallowlint reads the result:
 ```gitattributes
 .shallowlint-baseline.json merge=union
 ```
+
+### Before a push
+
+A folder that several people or agents work in at once always holds somebody's unfinished edit. `--at <rev>` checks a
+commit instead: the folder itself when its files are the commit's, otherwise a temporary checkout of the kind `--base`
+uses, with the config and the baseline the commit brings. So a git hook can check exactly what is pushed:
+
+```sh
+#!/bin/sh
+# .git/hooks/pre-push
+while read -r _ commit _; do
+  case $commit in *[!0]*) npx shallowlint --at "$commit" || exit 1 ;; esac # all zeros: a branch is deleted
+done
+```
+
+When the hook runs a script that has shallowlint among other checks, set `SHALLOWLINT_AT` to the commit instead: it is
+`--at` for every plain check of that repository.
 
 ### In CI
 
@@ -352,6 +370,7 @@ what only tests use, and the rules never count a test as a caller.
 | Variable | What it does |
 |---|---|
 | `SHALLOWLINT_BINARY` | The `npx shallowlint` launcher runs this binary instead of the platform package's. |
+| `SHALLOWLINT_AT` | `--at` for every check that writes no baseline, in the repository that has the revision. |
 | `SHALLOWLINT_KOTLIN_JAR` | The Kotlin frontend's jar, instead of the package. |
 | `SHALLOWLINT_KOTLIN_CLASSPATH` | A file of classpath entries, one per line, for Kotlin references into libraries. |
 | `SHALLOWLINT_JAVA_OPTS` | JVM options for the Kotlin frontend, replacing the heap shallowlint picks (`-Xmx4g`). |

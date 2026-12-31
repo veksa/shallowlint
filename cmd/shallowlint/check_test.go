@@ -110,6 +110,40 @@ func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
 	equal(t, "missing revision", check(folder, "--base", "no-such-rev").err, "no such revision: no-such-rev\n")
 }
 
+// Before a push the files may hold what somebody else is in the middle of: the check is of what is pushed, with the
+// config and the baseline it brings.
+func TestAtChecksARevisionWhateverTheFilesHold(t *testing.T) {
+	folder := copyLeaks(t)
+	git(t, folder, "init", "--quiet")
+	equal(t, "baseline", check(folder, "--update-baseline").code, 0)
+	git(t, folder, "add", ".")
+	git(t, folder, "commit", "--quiet", "-m", "start")
+	clean := check(folder)
+	equal(t, "the files as committed", check(folder, "--at", "HEAD"), clean)
+
+	report, baseline := filepath.Join(folder, "src/report.ts"), filepath.Join(folder, ".shallowlint-baseline.json")
+	writeFile(t, report, worseReport)
+	equal(t, "edited", check(folder).code, 1)
+	equal(t, "at HEAD", check(folder, "--at", "HEAD"), clean)
+	equal(t, "at HEAD, against HEAD", check(folder, "--at", "HEAD", "--base", "HEAD").code, 0)
+	git(t, folder, "commit", "--quiet", "-am", "worse")
+	writeFile(t, report, plainReport)
+	writeFile(t, baseline, "{")
+	equal(t, "mended in the files only", check(folder, "--at", "HEAD").code, 1)
+
+	t.Setenv("SHALLOWLINT_AT", "HEAD~1")
+	equal(t, "the variable", check(folder), clean)
+	equal(t, "the option goes first", check(folder, "--at", "HEAD").code, 1)
+	equal(t, "a baseline is of the files", check(folder, "--shrink").code, 2)
+	t.Setenv("SHALLOWLINT_AT", "0123456789012345678901234567890123456789")
+	equal(t, "a revision of another repository", check(folder).code, 2)
+	equal(t, "no such revision", check(folder, "--at", "no-such-rev"), outcome{2, "", "no such revision: no-such-rev\n"})
+	equal(t, "at and shrink", check(folder, "--at", "HEAD", "--shrink").code, 2)
+	if lines := strings.Split(strings.TrimSpace(git(t, folder, "worktree", "list")), "\n"); len(lines) != 1 {
+		t.Errorf("worktrees %v", lines)
+	}
+}
+
 func TestSarifBaselineStatesAndGithubAnnotationsForNewFindingsOnly(t *testing.T) {
 	folder := copyLeaks(t)
 	check(folder, "--update-baseline")

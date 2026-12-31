@@ -59,6 +59,7 @@ Options:
   --update-baseline   record the current findings as the baseline and exit 0
   --shrink            drop stale keys and lower improved metrics in the baseline, never add any; then check
   --base <rev>        compare with the findings of a git revision instead of the baseline file
+  --at <rev>          check the code of a git revision instead of the files as they are
   --no-cache          build the model afresh and do not store it
   --claude, --codex   init: write the hooks of Claude Code, of Codex
   -h, --help          show this help
@@ -149,6 +150,14 @@ func mainCommand(argv []string, io Io) int {
 	if _, err := os.Stat(root); err != nil {
 		return misused("no such folder or command: "+*folder, io)
 	}
+	if command == "check" {
+		return atRevision(root, parsed, io, func(folder string) int { return withConfig(folder, command, parsed, io) })
+	}
+	return withConfig(root, command, parsed, io)
+}
+
+// withConfig runs a command that works by the config of the folder.
+func withConfig(root, command string, parsed parsedArgs, io Io) int {
 	cfg, ok := loadConfig(root, parsed.text("config"), io)
 	switch {
 	case !ok:
@@ -159,6 +168,36 @@ func mainCommand(argv []string, io Io) int {
 		return modelCommand(root, cfg, parsed, io)
 	}
 	return checkCommand(root, cfg, parsed, io)
+}
+
+// atRevision checks the folder as it is at the revision that --at or its variable names, or as its files are. A
+// repository without the revision the variable names is not the one the hook that set it is about.
+func atRevision(root string, parsed parsedArgs, io Io, check func(folder string) int) int {
+	writes := parsed.flags["update-baseline"] || parsed.flags["shrink"]
+	rev := parsed.text("at")
+	switch asked := os.Getenv(ratchet.AtVariable); {
+	case rev != nil && writes:
+		io.Err("--at checks a revision, and a baseline is written for the files as they are\n")
+		return 2
+	case rev == nil && (asked == "" || writes || !ratchet.Has(root, asked)):
+		return check(root)
+	case rev == nil:
+		rev = &asked
+	}
+	code := 0
+	err := ratchet.At(root, *rev, func(folder string) error {
+		code = check(folder)
+		return nil
+	})
+	var wrong *ratchet.RatchetError
+	switch {
+	case errors.As(err, &wrong):
+		io.Err(wrong.Message + "\n")
+		return 2
+	case err != nil:
+		panic(err)
+	}
+	return code
 }
 
 // misused tells what is wrong with the command line, and how it is written.

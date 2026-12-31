@@ -16,7 +16,8 @@ type optionSpec struct {
 
 var optionSpecs = []optionSpec{
 	{long: "json"}, {long: "format", string: true}, {long: "all"}, {long: "baseline", string: true},
-	{long: "update-baseline"}, {long: "shrink"}, {long: "base", string: true}, {long: "config", string: true}, {long: "no-cache"}, {long: "claude"}, {long: "codex"},
+	{long: "update-baseline"}, {long: "shrink"}, {long: "base", string: true}, {long: "at", string: true}, {long: "config", string: true},
+	{long: "no-cache"}, {long: "claude"}, {long: "codex"},
 	{long: "help", short: 'h'}, {long: "version", short: 'v'},
 }
 

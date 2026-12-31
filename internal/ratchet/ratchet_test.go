@@ -450,3 +450,47 @@ func TestBaseTellsAMendedFileFromABrokenOne(t *testing.T) {
 		}
 	}
 }
+
+// A run that is killed leaves its worktree: the next one takes it away once nobody can be working in it.
+func TestTheWorktreeOfAKilledRunIsRemovedByALaterOne(t *testing.T) {
+	t.Parallel()
+	repo, write := repository(t)
+	write("a.ts", "1")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "--quiet", "-m", "start")
+	store := filepath.Join(repo, ".git", "shallowlint")
+	old, young := filepath.Join(store, "tree-0123456789ab-1"), filepath.Join(store, "tree-0123456789ab-2")
+	for _, tree := range []string{old, young} {
+		gitIn(t, repo, "worktree", "add", "--quiet", "--detach", tree, "HEAD")
+	}
+	before := time.Now().Add(-2 * time.Hour)
+	if err := os.Chtimes(old, before, before); err != nil {
+		t.Fatal(err)
+	}
+	write("a.ts", "2")
+	ran := ""
+	if err := At(repo, "HEAD", func(folder string) error {
+		data, err := os.ReadFile(filepath.Join(folder, "a.ts"))
+		ran = string(data)
+		return err
+	}); err != nil || ran != "1" {
+		t.Errorf("read %q, %v", ran, err)
+	}
+	list := gitIn(t, repo, "worktree", "list")
+	if exists(old) || !exists(young) || strings.Count(list, "\n") != 2 {
+		t.Errorf("worktrees:\n%s", list)
+	}
+}
+
+func TestAtNeedsTheFolderToBeThere(t *testing.T) {
+	t.Parallel()
+	repo, write := repository(t)
+	write("a.ts", "1")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "--quiet", "-m", "start")
+	write("app/b.ts", "1")
+	err := At(filepath.Join(repo, "app"), "HEAD", func(string) error { t.Error("checked a folder that is not there"); return nil })
+	if err == nil || err.Error() != "no app at HEAD" {
+		t.Errorf("got %v", err)
+	}
+}
