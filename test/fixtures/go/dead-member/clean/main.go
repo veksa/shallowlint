@@ -6,6 +6,7 @@ import (
 	"os"
 
 	"demo/calc"
+	"demo/disk"
 	"demo/driver"
 	"demo/index"
 	"demo/money"
@@ -24,6 +25,7 @@ func main() {
 	fmt.Println(sum, err, money.Text(0.2), calc.Serve(), money.Total(sum))
 	page.New(page.Row{}).Write(os.Stdout)
 	fmt.Println(sink.Empty(&sink.Sink{}), sink.Flush(nil), index.Of(index.ID(1)), index.Load[index.Name]("a"))
+	disk.Close(&disk.Disk{})
 	jobs := queue.New(func(a, b int) bool { return a < b }, 2, 1)
 	fmt.Println(jobs.Len(), store.Has[store.User](&store.Users{}, "a"), driver.Show(driver.Open()))
 }

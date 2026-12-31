@@ -51,11 +51,12 @@ func templateNames(text []byte) []string {
 	return names
 }
 
-// namesByText are the names a file's strings, and the files it embeds or names, use: a method of any type may be the
-// one called.
-func (l *loader) namesByText(p *pkg, s *source) []string {
+// namesByText notes the names a file's strings, and the files it embeds or names, use: a method of any type may be
+// the one called.
+func (e *emitter) namesByText(s *source) {
+	l := e.l
 	var names []string
-	for _, file := range embedded(p.dir, s.text) {
+	for _, file := range embedded(e.p.dir, s.text) {
 		names = append(names, l.namesOfFile(file)...)
 	}
 	ast.Inspect(s.file, func(node ast.Node) bool {
@@ -82,7 +83,9 @@ func (l *loader) namesByText(p *pkg, s *source) []string {
 		return true
 	})
 	slices.Sort(names)
-	return slices.Compact(names)
+	for _, name := range slices.Compact(names) {
+		e.out.names = append(e.out.names, s.rel+": "+name)
+	}
 }
 
 func stringOf(expr ast.Expr) (string, bool) {

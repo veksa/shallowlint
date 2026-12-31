@@ -74,7 +74,7 @@
 {"from":".","to":"store","kind":"value","reexport":false,"specifier":"demo/store","file":"main.go","line":6,"platforms":null},
 {"from":"store","to":"package:sync","kind":"value","reexport":false,"specifier":"sync","file":"store/store.go","line":4,"platforms":null},
 {"from":"store","to":"package:testing","kind":"value","reexport":false,"specifier":"testing","file":"store/store_test.go","line":3,"platforms":null}
-],"generated":{"store/zz_generated.go":"generated header"},"generatedUses":[
+],"generated":{"store/zz_generated.go":"generated header"},"leftOutUses":[
 {"module":"store","target":"store/store_linux.go:117"}
 ],"unresolvedImports":[
 "main.go: example.com/missing"

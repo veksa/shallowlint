@@ -51,7 +51,7 @@ type Result struct {
 	References        []model.Reference
 	Imports           []model.ImportEdge
 	Generated         []model.Pair
-	GeneratedUses     []model.GeneratedUse
+	LeftOutUses       []model.LeftOutUse
 	UnresolvedImports []string
 	// UnresolvedNames are names the code calls by their text, as `file: name`: a template's, a reflected method's.
 	UnresolvedNames []string
@@ -116,6 +116,7 @@ func Read(input Input) (*Result, error) {
 				result.Tests = append(result.Tests, file)
 			}
 		}
+		out.add(r.leftOut)
 		config := path.Join(r.project.Dir, "go.mod")
 		for _, file := range out.files {
 			m := addModule(folderOf(file), r.project.Dir, config)
@@ -125,7 +126,7 @@ func Read(input Input) (*Result, error) {
 		result.References = append(result.References, out.references...)
 		result.Imports = append(result.Imports, out.imports...)
 		result.Generated = append(result.Generated, out.generated...)
-		result.GeneratedUses = append(result.GeneratedUses, out.generatedUses...)
+		result.LeftOutUses = append(result.LeftOutUses, out.leftOutUses...)
 		result.UnresolvedImports = append(result.UnresolvedImports, out.unresolved...)
 		result.UnresolvedNames = append(result.UnresolvedNames, out.names...)
 	}
@@ -159,6 +160,7 @@ type rootPackage struct {
 	project Project
 	tests   map[string]bool
 	testOut *packageModel
+	leftOut *packageModel
 }
 
 // readPackages reads the projects' packages and what they import. inOrder reads one package at a time, and keeps the
@@ -246,19 +248,22 @@ func readPackages(root string, input Input, inOrder bool) (*loader, []rootPackag
 	close(work)
 	wg.Wait()
 
-	// Tests, once every package of the repository is read.
+	// Tests and the files left out, once every package of the repository is read.
 	testWork := make(chan *rootPackage)
 	for range workers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
 			for r := range testWork {
-				r.testOut = l.readTests(r.p, r.tests)
+				if len(r.tests) > 0 {
+					r.testOut = l.readTests(r.p, r.tests)
+				}
+				r.leftOut = l.readLeftOut(r.p)
 			}
 		}()
 	}
 	for i := range roots {
-		if len(roots[i].tests) > 0 {
+		if len(roots[i].tests) > 0 || len(roots[i].p.leftOut) > 0 {
 			testWork <- &roots[i]
 		}
 	}

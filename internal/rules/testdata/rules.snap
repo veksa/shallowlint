@@ -996,7 +996,26 @@ warning[dead-export]: Off is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:level/level.go#Off
 
-shallowlint: 0 errors, 9 warnings
+warning[dead-export]: Start is exported but never used
+  --> spare/spare.go:4:6
+   = note: nothing else in spare/spare.go is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:spare/spare.go#Start
+
+warning[dead-export]: Reset is exported but never used
+  --> tables/tables.go:11:6
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:tables/tables.go#Reset
+
+warning[dead-export]: Suffix is exported but never used
+  --> winapi/winapi.go:6:6
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:winapi/winapi.go#Suffix
+
+shallowlint: 0 errors, 12 warnings
 "
 `;
 

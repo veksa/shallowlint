@@ -23,9 +23,9 @@ type packageModel struct {
 	references []model.Reference
 	imports    []model.ImportEdge
 	generated  []model.Pair
-	// generatedUses are what the package's generated files use.
-	generatedUses []model.GeneratedUse
-	unresolved    []string
+	// leftOutUses are what the files of the package's folder that the model leaves out use.
+	leftOutUses []model.LeftOutUse
+	unresolved  []string
 	// names are what the package's templates call by name, as `file: name`.
 	names []string
 	files []string
@@ -130,14 +130,12 @@ func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 		w.file(s.file)
 		e.importEdges(s, edges)
 		if own {
-			for _, name := range l.namesByText(p, s) {
-				e.out.names = append(e.out.names, s.rel+": "+name)
-			}
+			e.namesByText(s)
 		}
 	}
 	for _, s := range sources {
 		if s.generated != "" && s.generated != "skip" && own {
-			e.generatedUses(s)
+			e.leftOutUses(s, l.moduleOf(s.rel))
 		}
 	}
 	e.out.imports = edges.all()

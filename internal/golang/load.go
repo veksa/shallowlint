@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,8 +49,9 @@ type pkg struct {
 	// is read for the platform of the package that imports it, once per platform.
 	platform int
 
-	// sources are the parsed files of a package the model is written for, for the build of its tests.
-	sources []*source
+	// sources are the parsed files of a package the model is written for, for the build of its tests; leftOut the
+	// ones of its folder that its own build has no place for.
+	sources, leftOut []*source
 
 	// done is closed once the package is read, nil until someone starts; needs is the package it waits for meanwhile.
 	// Both are the loader's, under its lock.
@@ -522,7 +524,13 @@ func (l *loader) note(text string) {
 // check parses and type-checks a package: a repository package in full, with the information the model needs;
 // any other only for its declarations.
 func (l *loader) check(p *pkg) {
-	sources := l.parse(p, l.buildable(p, l.filesOf(p)))
+	all := l.filesOf(p)
+	sources := l.parse(p, l.buildable(p, all))
+	for _, s := range all {
+		if p.emitted[s.rel] && !slices.Contains(sources, s) {
+			p.leftOut = append(p.leftOut, s)
+		}
+	}
 	switch p.kind {
 	case fromRepo:
 		atomic.AddInt64(&l.stats.Repo, 1)

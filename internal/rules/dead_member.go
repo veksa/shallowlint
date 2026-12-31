@@ -50,10 +50,10 @@ func deadMember(c *context) []Finding {
 			unresolved[languageOfFile[file]+"\x00"+name] = true
 		}
 	}
-	generated := map[string]bool{}
-	for _, use := range c.model.GeneratedUses {
-		if top := f.topOf(use.From); top != nil && d.alive[top.Key] || top == nil && d.loaded[use.Module] {
-			generated[use.Target] = true
+	leftOut := map[string]bool{}
+	for _, use := range c.model.LeftOutUses {
+		if top := f.topOf(use.From); top != nil && d.alive[top.Key] || top == nil && (use.Module == "" || d.loaded[use.Module]) {
+			leftOut[use.Target] = true
 		}
 	}
 	tested := map[string][]string{}
@@ -95,7 +95,7 @@ func deadMember(c *context) []Finding {
 	byClass := map[string]*deadClass{}
 	for _, key := range f.itemOrder {
 		member := f.items[key]
-		if !d.deadMemberCandidate(member) || len(f.into[key]) > 0 || generated[key] {
+		if !d.deadMemberCandidate(member) || len(f.into[key]) > 0 || leftOut[key] {
 			continue
 		}
 		if used[twins(key)] || unresolved[f.languageOf(member.Module)+"\x00"+member.Name] {

@@ -219,20 +219,27 @@ func newLiveness(c *context) *liveness {
 		}
 		d.importsFrom[edge.From] = append(d.importsFrom[edge.From], edge)
 	}
-	// Generated code is no item: it runs as its module does, or as the type its method is of.
-	for _, use := range c.model.GeneratedUses {
-		reference := &model.Reference{Target: use.Target, Module: use.Module}
+	// Code left out of the model is no item: it runs as its module does, or as the type its method is of.
+	for _, use := range c.model.LeftOutUses {
+		module := use.Module
+		if module == "" {
+			module = noModule
+		}
+		reference := &model.Reference{Target: use.Target, Module: module}
 		switch top := d.f.topOf(use.From); {
 		case use.Import != "":
-			d.importsFrom[use.Module] = append(d.importsFrom[use.Module], model.ImportEdge{From: use.Module, To: use.Import, Kind: "value"})
+			d.importsFrom[module] = append(d.importsFrom[module], model.ImportEdge{From: module, To: use.Import, Kind: "value"})
 		case top != nil:
 			d.out[top.Key] = append(d.out[top.Key], reference)
 		default:
-			d.moduleLevel[use.Module] = append(d.moduleLevel[use.Module], reference)
+			d.moduleLevel[module] = append(d.moduleLevel[module], reference)
 		}
 	}
 	return d
 }
+
+// noModule stands for the module of the files left out of the model that belong to none. They are always loaded.
+const noModule = "\x00"
 
 // scripts are the Python and JavaScript files nothing imports whose module-level code calls something: run by hand
 // (`python run.py`, `node seed.mjs`), as no import loads them. A call of the repository's code is a reference; one of
@@ -369,6 +376,7 @@ func (d *liveness) run() {
 		}
 	}
 
+	d.load(noModule)
 	// A Swift file with code at its top level is a program's start: main.swift, or a script compiled alone.
 	for module, references := range d.moduleLevel {
 		if d.f.languageOf(module) == "swift" {

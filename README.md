@@ -456,7 +456,8 @@ library's parser and type checker (`go/parser`, `go/types`).
   `shallowlint model` lists it. Run `go mod download` yourself first for a fuller model; the rules look at the
   repository's own code and rarely need it.
 - **One platform per package**: Linux, macOS or Windows, whichever keeps the most of its files under their build
-  constraints. A cgo file is read with its C names unknown.
+  constraints. No rule judges the others — another platform's, a custom tag's, a `//go:build ignore` generator — but
+  what they use counts as used. A cgo file is read with its C names unknown.
 - **Tests**: `_test.go` files are read as `go test` builds them — the in-package ones with the package, the external
   `_test` package against that build — and marked as tests.
 - **Left out**: `testdata/`, `vendor/`, folders starting with `_` or `.`, and generated files (a

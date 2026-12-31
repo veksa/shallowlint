@@ -25,7 +25,7 @@ func outputOf(result *golang.Result) *Output {
 	output := &Output{
 		Protocol: Protocol, Frontend: "go", Backend: "go/types", Modules: result.Modules, Items: result.Items,
 		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics,
-		Generated: result.Generated, GeneratedUses: result.GeneratedUses, UnresolvedImports: result.UnresolvedImports,
+		Generated: result.Generated, LeftOutUses: result.LeftOutUses, UnresolvedImports: result.UnresolvedImports,
 		UnresolvedNames: result.UnresolvedNames, Tests: result.Tests,
 	}
 	for _, project := range result.Projects {

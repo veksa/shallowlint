@@ -48,7 +48,7 @@ func (d *liveness) importable(item *model.Item) bool {
 // module's own, which its path names.
 func (d *liveness) goLibraries() []string {
 	reached := map[string]bool{}
-	var queue []string
+	queue := []string{noModule}
 	for module, runs := range d.commands {
 		if runs {
 			queue = append(queue, module)

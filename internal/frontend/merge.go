@@ -92,9 +92,9 @@ func Merge(d Descriptor, m *model.Model, output *Output) {
 	}
 	part.Scripts = output.Scripts
 	part.Generated = output.Generated
-	for _, use := range output.GeneratedUses {
+	for _, use := range output.LeftOutUses {
 		use.Module, use.Import = id(use.Module), id(use.Import)
-		part.GeneratedUses = append(part.GeneratedUses, use)
+		part.LeftOutUses = append(part.LeftOutUses, use)
 	}
 	part.UnresolvedImports = output.UnresolvedImports
 	part.UnresolvedNames = output.UnresolvedNames

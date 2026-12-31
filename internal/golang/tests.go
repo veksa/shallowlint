@@ -27,19 +27,7 @@ func (l *loader) readTests(p *pkg, files map[string]bool) *packageModel {
 	if len(listed) == 0 {
 		return nil
 	}
-	// Parsed one by one: the external tests' package name differs from the package's own.
-	var parsed []*source
-	for _, s := range listed {
-		file, err := parser.ParseFile(l.fset, s.abs, s.text, parser.SkipObjectResolution)
-		if file == nil {
-			continue
-		}
-		if err != nil {
-			l.note(s.rel + ": " + firstError(err))
-		}
-		s.file, s.tf = file, l.fset.File(file.Package)
-		parsed = append(parsed, s)
-	}
+	parsed := l.parseEach(listed)
 	name := ""
 	for _, s := range p.sources {
 		name = s.file.Name.Name
@@ -72,8 +60,35 @@ func (l *loader) readTests(p *pkg, files map[string]bool) *packageModel {
 	return out
 }
 
+// parseEach parses files one by one, whatever packages they say to be of: the external tests' name differs from the
+// package's own.
+func (l *loader) parseEach(sources []*source) []*source {
+	var parsed []*source
+	for _, s := range sources {
+		file, err := parser.ParseFile(l.fset, s.abs, s.text, parser.SkipObjectResolution)
+		if file == nil {
+			continue
+		}
+		if err != nil {
+			l.note(s.rel + ": " + firstError(err))
+		}
+		s.file, s.tf = file, l.fset.File(file.Package)
+		parsed = append(parsed, s)
+	}
+	return parsed
+}
+
 // checkTests type-checks a test build of a package and writes the records of its test files.
 func (l *loader) checkTests(p *pkg, sources, tests []*source, override map[string]*types.Package) {
+	info := l.checkBuild(p, sources, override)
+	for _, s := range tests {
+		s.generated = l.generatedReason(s)
+	}
+	l.emit(p, tests, info)
+}
+
+// checkBuild type-checks a second build of a package, of files its own build has not.
+func (l *loader) checkBuild(p *pkg, sources []*source, override map[string]*types.Package) *types.Info {
 	files := make([]*ast.File, len(sources))
 	for i, s := range sources {
 		files[i] = s.file
@@ -92,10 +107,7 @@ func (l *loader) checkTests(p *pkg, sources, tests []*source, override map[strin
 		l.byTypes[checked] = p
 	}
 	l.mu.Unlock()
-	for _, s := range tests {
-		s.generated = l.generatedReason(s)
-	}
-	l.emit(p, tests, info)
+	return info
 }
 
 // testFilesOf reads the folder's `_test.go` files, with their text.
@@ -128,7 +140,7 @@ func (out *packageModel) add(other *packageModel) {
 	out.references = append(out.references, other.references...)
 	out.imports = append(out.imports, other.imports...)
 	out.generated = append(out.generated, other.generated...)
-	out.generatedUses = append(out.generatedUses, other.generatedUses...)
+	out.leftOutUses = append(out.leftOutUses, other.leftOutUses...)
 	out.unresolved = append(out.unresolved, other.unresolved...)
 	out.names = append(out.names, other.names...)
 	out.files = append(out.files, other.files...)
