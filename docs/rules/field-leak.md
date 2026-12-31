@@ -44,8 +44,8 @@ fixing it is one change in one place — an operation on the type that the modul
   - Reads of the fields of a class that extends `…Error` or `…Exception`, directly or through classes of the
     repository (`error.status`, `error.code`): they are what the error is thrown to tell. Writes to them still count.
   - Reads of a field whose name ends in `$` (`cache.connect$`): an observable stream made to be subscribed to.
-  - Writes to a value the function owns outright — one it built itself or holds by value (Go's composite literals,
-    Rust's by-value bindings and parameters): setting its fields builds it, whatever its type.
+  - Writes to a value the function owns outright — one it built itself or holds by value (Go's composite literals
+    and struct copies, Rust's by-value bindings and parameters): setting its fields builds it, whatever its type.
   - Writes inside an Expo `Prop(...)` closure (Swift and Kotlin): the declaration that wires a view prop sets the view
     from the prop.
 
@@ -134,12 +134,13 @@ fixing it is one change in one place — an operation on the type that the modul
   exporting them all is a record handed out on purpose, as an all-`pub` Rust struct is), methods or not — belongs to
   its package's folder, the package and the packages below it.
 - A capitalized field is public; the field of an embedded struct is the embedded type's.
-- Building a value is local: writing the fields of a variable the function declares, or of a parameter or receiver
-  passed by value (a copy), down through struct fields and arrays but not through a pointer, slice or map. Writing
-  through a pointer parameter still counts.
-- **A struct the function builds is its own**, for any struct: a local whose every assignment is a composite literal
-  (`&engine.Options{}`, `engine.Options{}`), `new(T)` or a zero-value `var`, then field by field. A pointer it got from
-  elsewhere (`current := engine.Current()`) is not built, and writing through it counts.
+- **A copy is the function's own**, for any struct: a variable that holds the struct itself, whoever it came from
+  (`limits := engine.Defaults()`, `copied := *base`), a parameter, a named result or a receiver passed by value.
+  Writing its fields, down through struct fields and arrays but not through a pointer, slice or map, builds a value.
+  Writing through a pointer parameter still counts.
+- **So is a struct the function builds behind a pointer**: a local whose every assignment is the address of a
+  composite literal (`&engine.Options{}`) or `new(T)`. A pointer it got from elsewhere (`current := engine.Current()`)
+  is not built, and writing through it counts.
 - **An address is a change where someone writes through it.** `&gauge.Level` changes the field when it is an argument
   of a call (`json.Unmarshal(data, &gauge.Level)`), an untyped target (`map[string]any{"level.json": &gauge.Level}`,
   `[]any{…}`), or held in a local variable the function writes through (`level := &gauge.Level; *level = 0`). Returned,

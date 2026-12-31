@@ -957,12 +957,19 @@ func (w *walker) onLocal(expr ast.Expr) bool {
 	return true
 }
 
-// owned: the written expression starts at a local variable that only ever holds a value the function built — a
-// composite literal, its address, `new(T)` or the zero value of a struct — and reaches the written field without
-// leaving that value through a pointer, a slice or a map. Setting its fields is building it, whatever its type.
+// owned: the write lands in a value the function has to itself, so setting its fields is building it, whatever its
+// type. The written expression starts at a variable, a parameter or a receiver that holds the value itself, a copy
+// whoever it came from; or at a local variable that only ever holds the address of a value the function built, a
+// composite literal's or `new(T)`'s. From there it reaches the field through no pointer, slice or map.
 func (w *walker) owned(expr ast.Expr) bool {
 	v, path := w.chain(expr)
-	if v == nil || !w.built[v] {
+	if v == nil {
+		return false
+	}
+	if w.byValue(path) {
+		return true
+	}
+	if !w.built[v] {
 		return false
 	}
 	for _, set := range w.params {
@@ -1094,8 +1101,8 @@ func (w *walker) fresh(expr ast.Expr) bool {
 	return false
 }
 
-// byValue: every step of the path reads into the value itself — a field of a struct, not through a pointer; an
-// element of an array, not of a slice or a map.
+// byValue: every step of the path reads into the value itself — a field of a struct, not through a pointer, its own
+// or one it embeds; an element of an array, not of a slice or a map.
 func (w *walker) byValue(path []ast.Expr) bool {
 	for _, step := range path {
 		switch t := step.(type) {
@@ -1106,6 +1113,11 @@ func (w *walker) byValue(path []ast.Expr) bool {
 			}
 			if _, pointer := inner.Underlying().(*types.Pointer); pointer {
 				return false
+			}
+			if field := w.e.info.Uses[t.Sel]; field != nil {
+				if _, _, indirect := types.LookupFieldOrMethod(inner, false, field.Pkg(), field.Name()); indirect {
+					return false
+				}
 			}
 		case *ast.IndexExpr:
 			inner := w.typeOf(t.X)

@@ -31,6 +31,22 @@ func Configure() (*engine.Options, engine.Options) {
 	return options, copied
 }
 
+// Relaxed changes copies: of a value a call returned, of one a pointer led to, and of its own parameter.
+func Relaxed(from *engine.Limits, given engine.Limits) []engine.Limits {
+	called := engine.Defaults()
+	called.Max = 16
+	copied := *from
+	copied.Max = 32
+	given.Max *= 2
+	return []engine.Limits{called, copied, given}
+}
+
+// Named fills in the value it returns.
+func Named() (limits engine.Limits) {
+	limits.Max = 4
+	return
+}
+
 // Stalled reads the error's fields.
 func Stalled(err *engine.StallError) bool { return err.RPM == 0 }
 

@@ -34,6 +34,18 @@ type Options struct {
 
 func (o *Options) Valid() bool { return o.Retries >= 0 }
 
+// Limits has behaviour and keeps a field to itself, and is handed around by value.
+type Limits struct {
+	Max    int
+	strict bool
+}
+
+func (l Limits) Allows(n int) bool { return n <= l.Max || !l.strict }
+
+func Defaults() Limits { return Limits{Max: 8, strict: true} }
+
+func Run(l Limits) bool { return l.Allows(l.Max) }
+
 // StallError implements error: its fields are what it is returned to tell, read wherever it is handled.
 type StallError struct {
 	RPM  int

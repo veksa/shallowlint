@@ -119,8 +119,8 @@ type Reference struct {
 	HandedOver  bool       `json:"handedOver"`
 	Platforms   []Platform `json:"platforms"`
 	// Owned: the access lands on a value the function owns outright — one it built itself (a Go composite
-	// literal) or holds by value (a Rust binding or parameter that is not a reference). Changing it is building
-	// the value, whatever its type. TypeScript sets none: a local there may alias anyone's object.
+	// literal) or holds by value (a Go struct's copy, a Rust binding or parameter that is not a reference). Changing
+	// it is building the value, whatever its type. TypeScript sets none: a local there may alias anyone's object.
 	Owned bool `json:"owned,omitempty"`
 	// Subclass: the access comes from a subclass of the class that declares the field, as Kotlin's `protected`
 	// allows; a Python subclass reaching an inherited field.

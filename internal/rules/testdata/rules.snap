@@ -332,13 +332,17 @@ error[field-leak]: Meter.Value is read by plan, outside engine: 1 place
    = help: ask Meter for what plan needs instead of handing out Value
    = key: field-leak:engine/engine.go#Meter<-plan
 
-error[field-leak]: Gauge.Level is changed by control, outside engine: 5 places
+error[field-leak]: Gauge.Level is changed by control, outside engine: 9 places
   --> engine/gauge.go:6:2
    = note: Load mutates it at control/load.go:11:33
    = note: LoadAll mutates it at control/load.go:16:58
    = note: Lower mutates it at control/load.go:26:14
    = note: Steer writes it at control/pilot.go:11:4
    = note: Reset writes it at control/pilot.go:19:10
+   = note: Raise writes it at control/shared.go:12:25
+   = note: Reach writes it at control/shared.go:16:10
+   = note: Reach writes it at control/shared.go:17:12
+   = note: … and 1 more
    = note: still kept inside: peak
    = help: give engine an operation that makes the change, and keep Level inside
    = key: field-leak:engine/gauge.go#Gauge<-control
