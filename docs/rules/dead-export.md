@@ -161,7 +161,10 @@ What a published library hands to its users is alive, though nothing in the repo
 - Swift: `public` and `open` items of a package with a `.library` product, and of a podspec.
 - Kotlin: `public` items of a Gradle module that publishes (`maven-publish`).
 - Rust: `pub` items of a crate with `src/lib.rs` and no binary.
-- Go: exported names of a module with no `main` package, outside `internal/`.
+- Go: exported names of a module with no `main` package, outside `internal/`. A library may keep commands of its own (a
+  generator under `cmd/`): a module is one too when its commands reach less than half of the packages it has for
+  others, those outside `internal/`, `cmd/` and `main`. An application's commands run on its packages, so a package
+  they leave out is dead. A `main` in `examples/` shows how to use a library and is no command.
 - C#: `public` items of a `.csproj` that makes a package (`PackageId`, `IsPackable`, `GeneratePackageOnBuild`) and
   is not an app or a test, and every file of a Unity package (`package.json` with `unity`) that no
   `Packages/manifest.json` of the repository uses.

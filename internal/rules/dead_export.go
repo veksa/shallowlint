@@ -163,6 +163,10 @@ type liveness struct {
 	api map[string]bool
 	// libs are the project configs read as libraries.
 	libs map[string]bool
+	// commands are the Go packages with a `main`, true unless it is an example; runs the Go modules with a true one,
+	// config to folder.
+	commands map[string]bool
+	runs     map[string]string
 	// named are the names a command takes from a file it loads by its import path, by file (model.Entries.Objects).
 	named map[string]map[string]bool
 	// calledFromAssets are the member names a serialized file calls by name, and started the static methods a build
@@ -340,6 +344,7 @@ func (d *liveness) run() {
 	for _, name := range d.cfg.BaseTypes {
 		baseTypes[lastSegment(name)] = true
 	}
+	d.goCommands()
 	libraries := d.libraries(entries)
 	// A project that hands out a surface is a library for its members: its users call the public members of what it
 	// exports.
@@ -429,7 +434,7 @@ func (d *liveness) run() {
 }
 
 // libraries are the project configs read as libraries: by their build files under `auto`, every one under
-// `library`, none under `app`. A Go module is a library when no package of it is a `main`.
+// `library`, none under `app`.
 func (d *liveness) libraries(entries *model.Entries) map[string]bool {
 	libraries := map[string]bool{}
 	switch d.mode() {
@@ -441,19 +446,8 @@ func (d *liveness) libraries(entries *model.Entries) map[string]bool {
 		}
 		return libraries
 	}
-	for _, config := range entries.Libraries {
+	for _, config := range slices.Concat(entries.Libraries, d.goLibraries()) {
 		libraries[config] = true
-	}
-	hasMain := map[string]bool{}
-	for _, item := range d.tops {
-		if item.Kind == "function" && item.Name == "main" && d.f.languageOf(item.Module) == "go" && !d.f.isTest(item.File) {
-			hasMain[d.projectOf[item.Module]] = true
-		}
-	}
-	for _, project := range d.c.model.Projects {
-		if project.Language == "go" && !hasMain[project.Config] {
-			libraries[project.Config] = true
-		}
 	}
 	return libraries
 }
@@ -467,8 +461,7 @@ func (d *liveness) public(item *model.Item, language string) bool {
 		// C#'s `internal` stays inside the assembly, as Kotlin's does inside the module.
 		return item.Visibility == "public"
 	case "go":
-		module := "/" + item.Module + "/"
-		return item.Exported && !strings.Contains(module, "/internal/")
+		return item.Exported && d.importable(item)
 	case "python":
 		return item.Exported
 	}

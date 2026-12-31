@@ -936,13 +936,34 @@ exports[`go dead-export > fires where it should, with a stable message 1`] = `
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:greet/greet.go#Whisper
 
+warning[dead-export]: Verbose is exported but never used
+  --> kit/cmd/gen/flags.go:4:6
+   = note: nothing else in kit/cmd/gen/flags.go is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:kit/cmd/gen/flags.go#Verbose
+
+warning[dead-export]: Sorted is exported but never used
+  --> kit/cmd/gen/names/sorted.go:4:6
+   = note: nothing else in kit/cmd/gen/names/sorted.go is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:kit/cmd/gen/names/sorted.go#Sorted
+
+warning[dead-export]: Old is exported but never used
+  --> kit/internal/ring/old.go:4:6
+   = note: nothing else in kit/internal/ring/old.go is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:kit/internal/ring/old.go#Old
+
 warning[dead-export]: nothing in legacy/legacy.go is used: its 2 exports are dead (OldGreet, OldFarewell)
   --> legacy/legacy.go:4:6
    = help: delete the file
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:legacy/legacy.go
 
-shallowlint: 0 errors, 2 warnings
+shallowlint: 0 errors, 5 warnings
 "
 `;
 
