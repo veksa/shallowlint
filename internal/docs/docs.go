@@ -24,6 +24,8 @@ type Repository struct {
 	Files []string
 	// Skip leaves a document out, nil for none.
 	Skip func(file string) bool
+	// Baseline is the name of a file with the findings of earlier checks: it names documents and leads nobody to them.
+	Baseline string
 }
 
 // notRead are the documents of others, and those made up for tests.
@@ -128,7 +130,7 @@ func unnamed(repository Repository, texts map[string]string) map[string]bool {
 	}
 	var others []string
 	for _, file := range repository.Files {
-		if _, doc := texts[file]; !doc && mayName(file) {
+		if _, doc := texts[file]; !doc && mayName(file) && path.Base(file) != repository.Baseline {
 			others = append(others, file)
 		}
 	}

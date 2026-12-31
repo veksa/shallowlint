@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/veksa/shallowlint/internal/rules"
 )
 
 // copyLeaks copies the fixture with five field leaks, one per type and module that reaches in: `MailChannel.name`
@@ -298,6 +300,23 @@ func TestALanguageThatCannotBeReadStopsTheCheckAndKeepsTheBaseline(t *testing.T)
 		}
 	}
 	equal(t, "baseline", readFile(t, file), before)
+}
+
+// A baseline names the code and the documents that have findings, and that is no use of them: a finding would go once it
+// is recorded, and be new again once it is dropped.
+func TestRecordingWhatIsFoundChangesNothingOfIt(t *testing.T) {
+	for _, rule := range rules.RULES {
+		t.Run(string(rule), func(t *testing.T) {
+			folder := copyFixture(t, "rules/"+string(rule)+"/fires")
+			git(t, folder, "init", "--quiet")
+			equal(t, "update", check(folder, "--update-baseline").code, 0)
+			result := check(folder)
+			equal(t, "code", result.code, 0)
+			if !strings.Contains(result.out, "no worse than the baseline") || strings.Contains(result.out, "no longer fire") {
+				t.Error(result.out)
+			}
+		})
+	}
 }
 
 // A baseline is written where every frontend is installed, and CI may lack one: Swift's runs on a Mac only.

@@ -473,7 +473,9 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	result.Model.Scanned = clones.Scan(workspace.Files.Root, result.Model, extended.Unread...)
 	result.Model.PackageRoots = workspace.PackageRoots(result.Model.Imports)
 	result.Model.Manifests = workspace.Manifests
-	result.Model.Docs = docs.Scan(docs.Repository{Root: workspace.Files.Root, Files: workspace.Files.Files, Skip: config.GlobMatcher(cfg.Exclude)})
+	result.Model.Docs = docs.Scan(docs.Repository{
+		Root: workspace.Files.Root, Files: workspace.Files.Files, Skip: config.GlobMatcher(cfg.Exclude), Baseline: ratchet.BaselineFile,
+	})
 	if len(workspace.Projects) == 0 {
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !extended.Fresh

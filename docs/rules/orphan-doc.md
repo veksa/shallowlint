@@ -8,7 +8,8 @@ One finding for each document.
 
 - **A document is pointed to** when another file of the repository names it — its file name, its path without the
   extension as the menu of a site has it (`guides/start`) — or names the folder it is in as a whole (`docs/plans/`,
-  `docs/plans/*.md`, `'letters'` in code). Any text file counts: another document, code, a config, a script.
+  `docs/plans/*.md`, `'letters'` in code). Any text file counts: another document, code, a config, a script. The baseline,
+  which has the names of the documents found, does not.
 - A path of another file in the same folder does not count, and a document that names itself does not either.
 - Left alone:
   - documents people and tools find by their name: `README`, `CLAUDE`, `AGENTS`, `GEMINI`, `SKILL`, `CHANGELOG`,
