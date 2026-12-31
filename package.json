@@ -38,7 +38,8 @@
   },
   "scripts": {
     "check-all": "go vet ./... && go test ./... && go run ./cmd/shallowlint",
-    "release": "node scripts/release.mjs"
+    "release": "node scripts/release.mjs",
+    "approve": "node scripts/approve.mjs"
   },
   "optionalDependencies": {
     "@veksa/shallowlint-darwin-arm64": "0.6.0",

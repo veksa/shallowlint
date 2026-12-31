@@ -7,9 +7,8 @@
 #           @veksa/shallowlint-rust, which lists them as optional dependencies; the same for the C# frontend
 #           (@veksa/shallowlint-csharp-<platform>-<arch>, NativeAOT binaries, and @veksa/shallowlint-csharp)
 #   GitHub  a release with the six binaries and their SHA256SUMS
-# npm gets the versions staged, not published: a maintainer approves each with 2FA (`npm stage list shallowlint`,
-# `npm stage list @veksa/shallowlint-linux-x64` and so on, then `npm stage approve <id>`), and only then can they be
-# installed. Needs the NPM_TOKEN secret: a granular token with "Read and write (stage only)" on @veksa and on
+# npm gets the versions staged, not published: a maintainer approves them with 2FA (`npm run approve`), and only then
+# can they be installed. Needs the NPM_TOKEN secret: a granular token with "Read and write (stage only)" on @veksa and on
 # shallowlint.
 name: release
 

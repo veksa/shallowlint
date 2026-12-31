@@ -1,10 +1,10 @@
 // Cuts a release: `npm run release 0.2.0`. Sets the version in package.json (the binary embeds it, and so does the
 // Kotlin frontend's jar, whose package @veksa/shallowlint-kotlin takes the same version), in the Swift frontend's
-// swift/Sources/ShallowlintSwift/Version.swift (its packages take it too), in the Rust frontend's rust/Cargo.toml (and
-// its Cargo.lock; its packages take it too), in the C# frontend's csharp/shallowlint-csharp.csproj (its packages take
-// it too) and in the optional dependencies on the
-// platform packages, commits it, tags it and pushes both; the tag's workflow stages the packages on npm (approved by
-// hand) and creates the GitHub release with the binaries. Runs from a clean, up-to-date main after the checks pass.
+// swift/Sources/ShallowlintSwift/Version.swift (its packages take it too), in the Rust frontend's rust/Cargo.toml
+// (and its Cargo.lock; its packages take it too), in the C# frontend's csharp/shallowlint-csharp.csproj (its
+// packages take it too) and in the optional dependencies on the platform packages, commits it, tags it and pushes
+// both; the tag's workflow stages the packages on npm (`npm run approve` publishes them) and creates the GitHub
+// release with the binaries. Runs from a clean, up-to-date main after the checks pass.
 
 import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
@@ -68,10 +68,4 @@ sh(
 );
 sh('git', ['tag', '-s', version, '-m', version], {stdio: 'inherit'});
 sh('git', ['push', '--quiet', '--atomic', 'origin', 'main', version], {stdio: 'inherit'});
-console.log(
-  `release: ${version} tagged and pushed; once the workflow has staged it on npm: npm stage list shallowlint ` +
-    '(and each @veksa/shallowlint-<platform>, @veksa/shallowlint-kotlin, @veksa/shallowlint-swift and its two ' +
-    '@veksa/shallowlint-swift-darwin-<arch>, @veksa/shallowlint-rust and its five ' +
-    '@veksa/shallowlint-rust-<platform>-<arch>, @veksa/shallowlint-csharp and its five ' +
-    '@veksa/shallowlint-csharp-<platform>-<arch>), then npm stage approve <id> for every one',
-);
+console.log(`release: ${version} tagged and pushed; once its workflow has staged the packages on npm: npm run approve`);
