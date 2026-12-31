@@ -1050,8 +1050,8 @@ func deadFileFinding(file string, group []*deadItem) Finding {
 }
 
 // GlobWarnings are the dead-export.entry and tests globs that change nothing: one that matches only files the model does
-// not read (a file no project holds, an excluded or a generated one), and one that matches no file of the repository.
-// files are the repository's files.
+// not read (a file no project holds, an excluded or a generated one), and one that matches no file of the repository;
+// and the globs of documents that match none. files are the repository's files.
 func GlobWarnings(m *model.Model, cfg config.Config, files []string) []string {
 	read := map[string]bool{}
 	for _, module := range m.Modules {
@@ -1087,5 +1087,5 @@ func GlobWarnings(m *model.Model, cfg config.Config, files []string) []string {
 	}
 	warn("rules.dead-export.entry", "an entry", cfg.Rules.DeadExport.Entry)
 	warn("tests", "a test", cfg.Tests)
-	return warnings
+	return append(warnings, docGlobWarnings(m.Docs, cfg)...)
 }

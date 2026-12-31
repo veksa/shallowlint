@@ -20,6 +20,9 @@ const (
 	WriteOnlyState       RuleID = "write-only-state"
 	UnusedOption         RuleID = "unused-option"
 	UndeclaredDependency RuleID = "undeclared-dependency"
+	StaleDoc             RuleID = "stale-doc"
+	DocSize              RuleID = "doc-size"
+	OrphanDoc            RuleID = "orphan-doc"
 )
 
 // catalogue is every rule, in the order findings are listed: its name, what it finds in a sentence, and how it runs. A
@@ -45,6 +48,9 @@ var catalogue = []struct {
 	{WriteOnlyState, "State is written and never read.", writeOnlyState},
 	{UnusedOption, "An optional parameter that no call passes.", unusedOption},
 	{UndeclaredDependency, "A package is imported that no package.json declares.", undeclaredDependency},
+	{StaleDoc, "A document points to files, scripts or pages that are gone.", staleDoc},
+	{DocSize, "A document is longer than its reader takes in.", docSize},
+	{OrphanDoc, "Nothing in the repository points to a document.", orphanDoc},
 }
 
 // RULES are the rules in the order findings are listed.

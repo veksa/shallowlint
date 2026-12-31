@@ -1,0 +1,5 @@
+{
+  "rules": {
+    "doc-size": { "limits": { "docs/": 200, "docs/guide.md": 300 } }
+  }
+}

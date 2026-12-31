@@ -1483,3 +1483,51 @@ exports[`csharp shallow-module > fires where it should, with a stable message 1`
 shallowlint: 1 error, 0 warnings
 "
 `;
+
+exports[`stale-doc > fires where it should, with a stable message 1`] = `
+"warning[stale-doc]: docs/setup.md points to 3 things that are gone
+  --> docs/setup.md:3:1
+   = note: line 3: the link images/states.png leads nowhere
+   = note: line 6: the link ../src/config.ts leads nowhere
+   = note: line 10: the link glossary.md leads nowhere
+   = help: say what holds now, or delete it; a document about the past goes in rules.stale-doc.history
+   = key: stale-doc:docs/setup.md
+
+warning[stale-doc]: README.md: the link docs/retries.md#limits leads nowhere
+  --> README.md:3:1
+   = help: say what holds now, or delete it; a document about the past goes in rules.stale-doc.history
+   = key: stale-doc:README.md
+
+shallowlint: 0 errors, 2 warnings
+"
+`;
+
+exports[`doc-size > fires where it should, with a stable message 1`] = `
+"warning[doc-size]: docs/guide.md is 343 characters long; the limit is 200
+  --> docs/guide.md:1:1
+   = help: keep what every reader needs; move the rest to documents of their own, each with a line here that says when to read it
+   = key: doc-size:docs/guide.md
+
+warning[doc-size]: the description of skills/report/SKILL.md is 1,124 characters long; the limit is 1,024
+  --> skills/report/SKILL.md:1:1
+   = help: say what the skill does and when to use it; the rest belongs in its text
+   = key: doc-size:skills/report/SKILL.md#description
+
+shallowlint: 0 errors, 2 warnings
+"
+`;
+
+exports[`orphan-doc > fires where it should, with a stable message 1`] = `
+"warning[orphan-doc]: nothing in the repository points to docs/retries.md
+  --> docs/retries.md:1:1
+   = help: link it from the document its reader starts with, or delete it. One that is found from outside the repository goes in rules.orphan-doc.entry
+   = key: orphan-doc:docs/retries.md
+
+warning[orphan-doc]: nothing in the repository points to SUMMARY.md
+  --> SUMMARY.md:1:1
+   = help: link it from the document its reader starts with, or delete it. One that is found from outside the repository goes in rules.orphan-doc.entry
+   = key: orphan-doc:SUMMARY.md
+
+shallowlint: 0 errors, 2 warnings
+"
+`;

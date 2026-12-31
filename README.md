@@ -40,6 +40,9 @@ of hiding the symptom.
 | [`write-only-state`](https://github.com/veksa/shallowlint/blob/main/docs/rules/write-only-state.md) | State the code keeps up to date and nothing reads: a field of a class with behaviour, or a field of a store that reducers change, whose every use is a write. Names read off `any` or written as strings are left out. TypeScript. A warning. |
 | [`unused-option`](https://github.com/veksa/shallowlint/blob/main/docs/rules/unused-option.md) | An optional parameter that no call passes: the function offers a choice nobody makes. Functions handed on as values, platform variants, a library's exports and parameters only tests pass (a clock, a fake) are left out. TypeScript. A warning. |
 | [`undeclared-dependency`](https://github.com/veksa/shallowlint/blob/main/docs/rules/undeclared-dependency.md) | A package the code imports and no `package.json` at its folder or above declares: it is there only because another package brought it. Path aliases, ambient modules of the repository, Node.js modules and folders with a Deno config are left out. TypeScript and JavaScript. A warning. |
+| [`stale-doc`](https://github.com/veksa/shallowlint/blob/main/docs/rules/stale-doc.md) | A Markdown document that points to what is gone: the path of a file git once had, a script a `package.json` once had, a link that leads nowhere. Paths that were never there, code blocks and changelogs are left alone. One finding per document. A warning. |
+| [`doc-size`](https://github.com/veksa/shallowlint/blob/main/docs/rules/doc-size.md) | A Markdown document longer than its reader takes in: more than Codex reads of an `AGENTS.md`, more than Claude Code wants in a `CLAUDE.md`, a skill's description over 1,024 characters, or the limit you set for it. A warning. |
+| [`orphan-doc`](https://github.com/veksa/shallowlint/blob/main/docs/rules/orphan-doc.md) | A Markdown document that no other document and no code points to, neither to it nor to its folder: a report somebody left. Documents read by their name or place (a README, a skill, a changelog) are left alone. A warning. |
 
 ```text
 error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outside src/queue/ring: 2 places
@@ -248,7 +251,10 @@ off.
     "twin-constant": { "crossLanguage": true },
     "scattered-env": { "minModules": 3 },
     "dead-handler": { "matchers": [] },
-    "undeclared-dependency": { "ignore": [] }
+    "undeclared-dependency": { "ignore": [] },
+    "stale-doc": { "history": ["docs/plans/"] },
+    "doc-size": { "limits": { "/CLAUDE.md": 15000, "*/**/CLAUDE.md": 5000 } },
+    "orphan-doc": { "entry": [] }
   }
 }
 ```
@@ -277,8 +283,11 @@ off.
 | `rules.scattered-env.minModules` | `3` | Modules that must read a variable with one default, or none, before it is reported; reads with different defaults are reported from 2. |
 | `rules.dead-handler.matchers` | `[]` | More functions that take a message factory to recognise its messages, besides the libraries' `ofType`, `isTypeOf`, `case` and the like: handing a factory to one receives it. |
 | `rules.undeclared-dependency.ignore` | `[]` | Packages the place the code runs in provides (an editor's or a game's API), so no `package.json` declares them. |
+| `rules.stale-doc.history` | `[]` | Globs of documents about the past (plans that were carried out, notes on a migration): what they point to may be gone. |
+| `rules.doc-size.limits` | `{}` | The most characters a document may have, by glob. Of several globs that match a document the smallest limit holds; it holds instead of the built-in one. |
+| `rules.orphan-doc.entry` | `[]` | Globs of documents that something outside the repository leads to. |
 
-Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth.
+Globs are paths relative to the checked folder, where the config sits (a `--config` file elsewhere does not move them): `**` crosses any number of folders, none included (`src/**/suites/*.eval.ts` matches `src/suites/a.eval.ts`); `*` and `?` stay within one folder name; a leading `./` or `/` is the root; a trailing `/`, or a glob that names a folder, means everything inside; and a pattern without `/` matches at any depth (`/CLAUDE.md` is only the root's).
 
 ## Languages
 
@@ -507,6 +516,9 @@ Add this to your `CLAUDE.md`, or to the `AGENTS.md` that Codex and other agents 
   - `write-only-state`: who was meant to read this? Use the value there, or delete the field with the code that writes it.
   - `unused-option`: does anyone need this choice? Delete the parameter and keep its default in the body.
   - `undeclared-dependency`: add the package to the package.json of the code that imports it, or stop importing it.
+  - `stale-doc`: say what holds now, or delete it. Does the document need a list the code already gives?
+  - `doc-size`: what does every reader need? Move the rest to documents of their own and point to them.
+  - `orphan-doc`: who should read this, and from where do they come? Link it there, or delete it.
 ```
 
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from

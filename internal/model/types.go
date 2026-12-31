@@ -215,6 +215,8 @@ type Model struct {
 	PackageRoots []PackageRoot `json:"packageRoots,omitempty"`
 	// Manifests names more packages the code may import; nil when not read.
 	Manifests *Manifests `json:"manifests,omitempty"`
+	// Docs are the Markdown documents; nil when not read.
+	Docs []Doc `json:"docs,omitempty"`
 }
 
 // PackageRoot is a folder with a package.json: an npm package or project of its own. Code in two of them can be
@@ -414,6 +416,30 @@ func (r *Reference) Share(once func(*string)) {
 	if len(r.Platforms) == 1 && r.Platforms[0] == "" {
 		r.Platforms = everyPlatform
 	}
+}
+
+// Doc is a Markdown document of the repository.
+type Doc struct {
+	File string `json:"file"`
+	// Characters and Bytes are how long it is.
+	Characters int `json:"characters"`
+	Bytes      int `json:"bytes"`
+	// Description is how long the `description` it opens with is: what an agent reads of a skill to choose it.
+	Description int `json:"description,omitempty"`
+	// Gone is what it points to that is not there.
+	Gone []Gone `json:"gone,omitempty"`
+	// Loose: nothing in the repository names it, nor the folder it is in.
+	Loose bool `json:"loose,omitempty"`
+}
+
+// Gone is a thing a document points to and the repository has no more.
+type Gone struct {
+	// Kind is "file" for the path of a file git once had, "script" for one a package.json once had, or "link".
+	Kind string `json:"kind"`
+	Name string `json:"name"`
+	Line int    `json:"line"`
+	// Now is where the only file of the same name is.
+	Now string `json:"now,omitempty"`
 }
 
 // Pair is one entry of an Ordered object.

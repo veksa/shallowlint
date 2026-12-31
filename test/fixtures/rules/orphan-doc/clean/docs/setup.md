@@ -1,0 +1,3 @@
+# Setup
+
+Run the program.

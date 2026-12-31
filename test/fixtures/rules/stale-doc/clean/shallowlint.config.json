@@ -1,0 +1,5 @@
+{
+  "rules": {
+    "stale-doc": { "history": ["docs/plans/"] }
+  }
+}

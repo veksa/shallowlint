@@ -1,0 +1,5 @@
+{
+  "rules": {
+    "orphan-doc": { "entry": ["docs/prices.md"] }
+  }
+}

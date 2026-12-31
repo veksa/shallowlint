@@ -10,6 +10,7 @@ import (
 	"github.com/veksa/shallowlint/internal/build"
 	"github.com/veksa/shallowlint/internal/clones"
 	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/docs"
 	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/rules"
@@ -32,6 +33,7 @@ func built(t *testing.T, path string) *model.Model {
 	m.Bodies, m.Twins, m.Strings, m.Envs = found.Bodies, found.Twins, found.Strings, found.Envs
 	m.PackageRoots = workspace.PackageRoots
 	m.Manifests = workspace.Manifests
+	m.Docs = docs.Scan(docs.Repository{Root: workspace.Files.Root, Files: workspace.Files.Files})
 	return m
 }
 

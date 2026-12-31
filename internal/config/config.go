@@ -44,6 +44,28 @@ type Rules struct {
 	ScatteredEnv         ScatteredEnv         `json:"scattered-env"`
 	DeadHandler          DeadHandler          `json:"dead-handler"`
 	UndeclaredDependency UndeclaredDependency `json:"undeclared-dependency"`
+	StaleDoc             StaleDoc             `json:"stale-doc"`
+	DocSize              DocSize              `json:"doc-size"`
+	OrphanDoc            OrphanDoc            `json:"orphan-doc"`
+}
+
+// StaleDoc tunes the stale-doc rule.
+type StaleDoc struct {
+	// History lists globs of documents about the past: what they point to may be gone.
+	History []string `json:"history"`
+}
+
+// DocSize tunes the doc-size rule.
+type DocSize struct {
+	// Limits are the most characters the documents each glob names may have. Of several globs that name a document the
+	// smallest limit holds.
+	Limits map[string]int `json:"limits"`
+}
+
+// OrphanDoc tunes the orphan-doc rule.
+type OrphanDoc struct {
+	// Entry lists globs of documents that something outside the repository leads to.
+	Entry []string `json:"entry"`
 }
 
 // UndeclaredDependency tunes the undeclared-dependency rule.
@@ -162,6 +184,9 @@ func Default() Config {
 			ScatteredEnv:         ScatteredEnv{MinModules: 3},
 			DeadHandler:          DeadHandler{Matchers: []string{}},
 			UndeclaredDependency: UndeclaredDependency{Ignore: []string{}},
+			StaleDoc:             StaleDoc{History: []string{}},
+			DocSize:              DocSize{Limits: map[string]int{}},
+			OrphanDoc:            OrphanDoc{Entry: []string{}},
 		},
 	}
 }
@@ -329,6 +354,27 @@ func stringList(target *[]string, what string) func(string, jsjson.Value) error 
 	}
 }
 
+// limits reads an object of globs, each with the most characters it allows.
+func limits(target *map[string]int) func(string, jsjson.Value) error {
+	return func(label string, value jsjson.Value) error {
+		object, ok := value.(*jsjson.Object)
+		if !ok {
+			return fail("%s must be an object of globs, each with a number of characters", label)
+		}
+		read := map[string]int{}
+		for _, glob := range object.Keys() {
+			entry, _ := object.Get(glob)
+			var limit int
+			if err := positive(&limit)(label+"."+glob, entry); err != nil {
+				return err
+			}
+			read[glob] = limit
+		}
+		*target = read
+		return nil
+	}
+}
+
 func section(fields []field) func(string, jsjson.Value) error {
 	return func(label string, value jsjson.Value) error { return readSection(label, value, fields) }
 }
@@ -365,6 +411,9 @@ func readTop(value jsjson.Value, config *Config) error {
 			{"scattered-env", section([]field{{"minModules", positive(&rules.ScatteredEnv.MinModules)}})},
 			{"dead-handler", section([]field{{"matchers", names(&rules.DeadHandler.Matchers)}})},
 			{"undeclared-dependency", section([]field{{"ignore", names(&rules.UndeclaredDependency.Ignore)}})},
+			{"stale-doc", section([]field{{"history", globs(&rules.StaleDoc.History)}})},
+			{"doc-size", section([]field{{"limits", limits(&rules.DocSize.Limits)}})},
+			{"orphan-doc", section([]field{{"entry", globs(&rules.OrphanDoc.Entry)}})},
 		})},
 	}); err != nil {
 		return err

@@ -20,6 +20,7 @@ import (
 	"github.com/veksa/shallowlint/internal/clones"
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/docs"
 	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/frontend"
 	"github.com/veksa/shallowlint/internal/gate"
@@ -438,6 +439,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		found.Strings, found.Envs
 	result.Model.PackageRoots = workspace.PackageRoots
 	result.Model.Manifests = workspace.Manifests
+	result.Model.Docs = docs.Scan(docs.Repository{Root: workspace.Files.Root, Files: workspace.Files.Files, Skip: config.GlobMatcher(cfg.Exclude)})
 	if len(workspace.Projects) == 0 {
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !extended.Fresh
