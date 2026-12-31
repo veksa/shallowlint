@@ -197,63 +197,63 @@ func typeArgumentsOf(annotation *ast.Node) []*ast.Node {
 	return annotation.TypeArguments()
 }
 
-// givenBy is what a call gives each parameter, as far as it is written at the call: the names of the members an
-// object literal sets. nil for an argument that does not tell, and nothing at all when none does.
-func givenBy(call *ast.Node) [][]string {
-	var given [][]string
+// givenBy is what a call gives each parameter, as far as it is written at the call; nothing when no argument tells.
+func givenBy(call *ast.Node) []GivenFact {
+	var given []GivenFact
 	for i, argument := range call.Arguments() {
-		names := membersSet(argument)
-		if names == nil {
+		set := membersSet(argument)
+		if set.Untold {
 			continue
 		}
 		for len(given) < i {
-			given = append(given, nil)
+			given = append(given, GivenFact{Untold: true})
 		}
-		given = append(given, names)
+		given = append(given, set)
 	}
 	return given
 }
 
-// membersSet are the names an object literal sets; nil when the argument is no literal or not all of them are known.
-func membersSet(argument *ast.Node) []string {
+// membersSet are the names an object literal sets. No other argument tells, nor does one with a name that is computed.
+func membersSet(argument *ast.Node) GivenFact {
 	for argument != nil && isTransparent(argument) {
 		argument = argument.Expression()
 	}
 	if argument == nil || argument.Kind != ast.KindObjectLiteralExpression {
-		return nil
+		return GivenFact{Untold: true}
 	}
-	names := []string{}
+	var set GivenFact
 	for _, property := range argument.Properties() {
 		name, ok := keyName(property.Name())
 		if !ok {
-			return nil
+			return GivenFact{Untold: true}
 		}
-		names = append(names, name)
+		set.Names = append(set.Names, name)
 	}
-	return names
+	return set
 }
 
-// propsGiven are the names of the props an element gives its component; nil when a spread hides some, or when the
-// element is given more by the one around it (`<Trigger asChild><Button/></Trigger>`).
-func propsGiven(element, attributes *ast.Node, children []*ast.Node) []string {
+// propsGiven are the names of the props an element gives its component. A spread hides some, and the element is given
+// more by the one around it in `<Trigger asChild><Button/></Trigger>`.
+func propsGiven(element, attributes *ast.Node, children []*ast.Node) GivenFact {
 	if isSlotted(element) {
-		return nil
+		return GivenFact{Untold: true}
 	}
-	names := []string{}
+	var set GivenFact
 	for _, attribute := range attributes.Properties() {
 		if attribute.Kind != ast.KindJsxAttribute {
-			return nil
+			return GivenFact{Untold: true}
 		}
-		names = append(names, attribute.Name().Text())
+		set.Names = append(set.Names, attribute.Name().Text())
 	}
 	for _, child := range children {
 		if child.Kind == ast.KindJsxText && child.AsJsxText().ContainsOnlyTriviaWhiteSpaces ||
 			child.Kind == ast.KindJsxExpression && child.Expression() == nil {
 			continue
 		}
-		return append(names, "children")
+		set.Names = append(set.Names, "children")
+		break
 	}
-	return names
+	return set
 }
 
 // isSlotted: the element stands in one that hands its own props to its child.
@@ -278,7 +278,7 @@ func isSlotted(element *ast.Node) bool {
 // may be used unseen, as those written as strings are.
 func (w *walker) clonedProps(call *ast.Node) {
 	if arguments := call.Arguments(); len(arguments) > 1 && calleeName(call) == "cloneElement" {
-		for _, name := range membersSet(arguments[1]) {
+		for _, name := range membersSet(arguments[1]).Names {
 			w.quoteName(name)
 		}
 	}

@@ -483,30 +483,38 @@ func TestACallTellsWhatItsObjectsSet(t *testing.T) {
 		var list []string
 		for _, reference := range ReadFacts("a.tsx", source).References {
 			if reference.Name == "F" {
-				list = append(list, fmt.Sprintf("%d %q", reference.Arguments, reference.Given))
+				arguments := []string{}
+				for _, set := range reference.Given {
+					if set.Untold {
+						arguments = append(arguments, "?")
+					} else {
+						arguments = append(arguments, "{"+strings.Join(set.Names, " ")+"}")
+					}
+				}
+				list = append(list, fmt.Sprintf("%d %s", reference.Arguments, strings.Join(arguments, " ")))
 			}
 		}
 		return strings.Join(list, ", ")
 	}
 	for source, want := range map[string]string{
-		"F(1, {a: 1, 'b': 2, c, d() {}})":   `2 [[] ["a" "b" "c" "d"]]`,
-		"F({a: 1} as Options, options)":     `2 [["a"]]`,
-		"F({...options, a: 1}, {[key]: 1})": `2 []`,
-		"new F({})":                         `1 [[]]`,
-		"<F/>":                              `1 [[]]`,
-		"<F a b={1} data-c=''/>":            `1 [["a" "b" "data-c"]]`,
-		"<F a>\n  {/* a note */}\n</F>":     `1 [["a"]]`,
-		"<F>text</F>":                       `1 [["children"]]`,
-		"<F><b/></F>":                       `1 [["children"]]`,
-		"<F a {...rest}/>":                  `1 []`,
-		"<F.Item a/>":                       `0 []`,
-		"<Trigger asChild>{open && <F a/>}</Trigger>": `1 []`,
+		"F(1, {a: 1, 'b': 2, c, d() {}})":   "2 ? {a b c d}",
+		"F({a: 1} as Options, options)":     "2 {a}",
+		"F({...options, a: 1}, {[key]: 1})": "2 ",
+		"new F({})":                         "1 {}",
+		"<F/>":                              "1 {}",
+		"<F a b={1} data-c=''/>":            "1 {a b data-c}",
+		"<F a>\n  {/* a note */}\n</F>":     "1 {a}",
+		"<F>text</F>":                       "1 {children}",
+		"<F><b/></F>":                       "1 {children}",
+		"<F a {...rest}/>":                  "1 ?",
+		"<F.Item a/>":                       "0 ",
+		"<Trigger asChild>{open && <F a/>}</Trigger>": "1 ?",
 	} {
 		if got := given(source); got != want {
 			t.Errorf("%s: %s, want %s", source, got, want)
 		}
 	}
-	equal(t, "of a member", named(ReadFacts("a.tsx", "<List.F a/>"), "F")[0].Given, [][]string{{"a"}})
+	equal(t, "of a member", named(ReadFacts("a.tsx", "<List.F a/>"), "F")[0].Given, []GivenFact{{Names: []string{"a"}}})
 }
 
 func TestAFunctionListsWhatACallerMayLeaveOut(t *testing.T) {

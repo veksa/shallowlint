@@ -153,12 +153,18 @@ type Reference struct {
 	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; a JSX element passes
 	// one, the props of its component. TypeScript only.
 	Arguments int `json:"arguments,omitempty"`
-	// Given are, for each argument, the names of the members it sets, when it is an object written at the call or the
-	// props of an element; nil for one that does not tell, and nothing past the last that does. TypeScript only.
-	Given [][]string `json:"given,omitempty"`
+	// Given is what the call gives each parameter, nothing past the last argument that tells. TypeScript only.
+	Given []Given `json:"given,omitempty"`
 	// Test: the access is test code inside a file that is not a test — a Rust `#[cfg(test)]` module. A test file's
 	// references need no mark: the file is in the model's Tests.
 	Test bool `json:"test,omitempty"`
+}
+
+// Given is what an argument sets: an object written at the call, or the props of an element.
+type Given struct {
+	Names []string `json:"names,omitempty"`
+	// Untold: the argument does not tell.
+	Untold bool `json:"untold,omitempty"`
 }
 
 type ImportEdge struct {

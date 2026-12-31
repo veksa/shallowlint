@@ -65,12 +65,11 @@ type ReferenceFact struct {
 	// Arguments is how many arguments a call passes, or -1 when a spread or a template hides it; 0 for other uses. A
 	// JSX element passes one, the props.
 	Arguments int `json:"arguments,omitempty"`
-	// Given are the names of the members each argument sets, when it is an object written at the call or the props of
-	// an element; nil for one that does not tell, and nothing past the last that does.
-	Given    [][]string `json:"given,omitempty"`
-	Position int        `json:"position"`
-	Name     string     `json:"name"`
-	Access   string     `json:"access"`
+	// Given is what the call gives each parameter, nothing past the last argument that tells.
+	Given    []GivenFact `json:"given,omitempty"`
+	Position int         `json:"position"`
+	Name     string      `json:"name"`
+	Access   string      `json:"access"`
 	// From is the position of the enclosing item, or -1 at module level.
 	From        int  `json:"from"`
 	InFunction  bool `json:"inFunction"`
@@ -98,6 +97,14 @@ type ItemFact struct {
 	Supertypes []string `json:"supertypes,omitempty"`
 	// Options are what a caller of a function or a method with a body may leave out.
 	Options []OptionFact `json:"options,omitempty"`
+}
+
+// GivenFact is what an argument sets: an object written at the call, or the props of an element.
+type GivenFact struct {
+	Names []string `json:"names,omitempty"`
+	// Untold: the argument does not tell. It is a mark of its own, for the cache does not keep an empty list apart from
+	// one that is not there.
+	Untold bool `json:"untold,omitempty"`
 }
 
 // OptionFact is what a caller may leave out: a parameter, or a member of the object a parameter takes.

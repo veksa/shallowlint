@@ -519,8 +519,8 @@ type refOptions struct {
 	element *element
 }
 
-// element is what a JSX element gives its component: the names of the props, nil when a spread hides some.
-type element struct{ props []string }
+// element is what a JSX element gives its component.
+type element struct{ props GivenFact }
 
 func (w *walker) reference(position int, name, access string, options refOptions) {
 	kind := access
@@ -539,10 +539,7 @@ func (w *walker) reference(position int, name, access string, options refOptions
 	arguments, given := argumentsOf(options.use, kind)
 	if options.element != nil {
 		// A component takes one argument, its props.
-		arguments, given = 1, nil
-		if options.element.props != nil {
-			given = [][]string{options.element.props}
-		}
+		arguments, given = 1, []GivenFact{options.element.props}
 	}
 	w.references = append(w.references, ReferenceFact{
 		Argument:    argument,
@@ -821,7 +818,7 @@ func isValued(expression *ast.Node) bool {
 
 // argumentsOf is how many arguments a call of the expression passes, or -1 when they cannot be counted, and what they
 // are known to give.
-func argumentsOf(expression *ast.Node, access string) (count int, given [][]string) {
+func argumentsOf(expression *ast.Node, access string) (count int, given []GivenFact) {
 	if expression == nil || access != AccessCall {
 		return 0, nil
 	}

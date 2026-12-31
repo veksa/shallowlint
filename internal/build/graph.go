@@ -199,8 +199,16 @@ func (g *graph) refer(file string, platform model.Platform, target Target, calle
 		Target: target.Key, From: from, Module: entry.module, File: file, Line: line, Column: column,
 		Access: access, InFunction: fact.InFunction, InDecorator: fact.InDecorator, OnLocal: fact.OnLocal, JSX: fact.JSX,
 		HandedOver: fact.HandedOver, Argument: fact.Argument, Member: fact.Member, Passed: fact.Passed, Valued: fact.Valued,
-		Draft: fact.Draft, Default: fact.Default, Arguments: fact.Arguments, Given: fact.Given, Platforms: []model.Platform{platform},
+		Draft: fact.Draft, Default: fact.Default, Arguments: fact.Arguments, Given: given(fact.Given), Platforms: []model.Platform{platform},
 	})
+}
+
+func given(facts []syntax.GivenFact) []model.Given {
+	var all []model.Given
+	for _, fact := range facts {
+		all = append(all, model.Given(fact))
+	}
+	return all
 }
 
 func with(platforms []model.Platform, platform model.Platform) []model.Platform {

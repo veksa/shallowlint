@@ -193,14 +193,14 @@ func (o *offers) read(item *model.Item, p *passed, seen map[string]bool) bool {
 func (p *passed) add(call *model.Reference) {
 	p.most = max(p.most, call.Arguments)
 	for i := range call.Arguments {
-		if i >= len(call.Given) || call.Given[i] == nil {
+		if i >= len(call.Given) || call.Given[i].Untold {
 			p.hidden[i] = true
 			continue
 		}
 		if p.given[i] == nil {
 			p.given[i] = map[string]bool{}
 		}
-		for _, name := range call.Given[i] {
+		for _, name := range call.Given[i].Names {
 			p.given[i][name] = true
 		}
 	}

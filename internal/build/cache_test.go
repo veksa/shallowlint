@@ -12,14 +12,14 @@ import (
 	"github.com/veksa/shallowlint/internal/model"
 )
 
-// copyFixture copies a fixture into a temporary folder with an empty node_modules, where the cache lives.
+// copyFixture copies a fixture into a temporary folder with a node_modules, where the cache lives.
 func copyFixture(t *testing.T, name string) string {
 	t.Helper()
 	root := filepath.Join(t.TempDir(), name)
 	if err := os.CopyFS(root, os.DirFS(fixture(t, name))); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Mkdir(filepath.Join(root, "node_modules"), 0o755); err != nil {
+	if err := os.MkdirAll(filepath.Join(root, "node_modules"), 0o755); err != nil {
 		t.Fatal(err)
 	}
 	return root
@@ -99,6 +99,34 @@ func TestCacheServesAnUnchangedRepositoryAndRebuildsAfterAnEdit(t *testing.T) {
 
 	if build.Load(discoverAt(t, root), version, "", false).FromCache {
 		t.Error("a load with the cache off came from the cache")
+	}
+}
+
+// What a build writes down is read back as it was, whatever the code: the fixtures of the rules have some of everything.
+func TestTheCacheKeepsAllThatABuildFinds(t *testing.T) {
+	folders, err := filepath.Glob(filepath.Join(fixture(t, "rules"), "*", "*"))
+	if err != nil || len(folders) < 50 {
+		t.Fatalf("%d fixtures, %v", len(folders), err)
+	}
+	for _, folder := range folders {
+		name, err := filepath.Rel(fixture(t, ""), folder)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			root := copyFixture(t, name)
+			if len(discoverAt(t, root).Projects) == 0 {
+				t.Skip("no TypeScript")
+			}
+			built, cached := build.Load(discoverAt(t, root), version, "", true), build.Load(discoverAt(t, root), version, "", true)
+			if !cached.FromCache {
+				t.Error("the second load did not come from the cache")
+			}
+			if got, want := canon(t, cached.Model), canon(t, built.Model); !reflect.DeepEqual(got, want) {
+				t.Errorf("the cached model differs from the built one:\n got %v\nwant %v", got, want)
+			}
+		})
 	}
 }
 
