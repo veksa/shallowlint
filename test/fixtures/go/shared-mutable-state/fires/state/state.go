@@ -10,3 +10,14 @@ const Limit = 3
 type Config struct{ Name string }
 
 func Bump() { Counter++ }
+
+// Hit is a page's visits.
+type Hit struct{ Visits int }
+
+var Hits = []Hit{{}, {}}
+
+// Visit changes the list through a pointer to its element.
+func Visit(page int) {
+	hit := &Hits[page]
+	hit.Visits++
+}

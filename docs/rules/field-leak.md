@@ -140,6 +140,10 @@ fixing it is one change in one place — an operation on the type that the modul
 - **A struct the function builds is its own**, for any struct: a local whose every assignment is a composite literal
   (`&engine.Options{}`, `engine.Options{}`), `new(T)` or a zero-value `var`, then field by field. A pointer it got from
   elsewhere (`current := engine.Current()`) is not built, and writing through it counts.
+- **An address is a change where someone writes through it.** `&gauge.Level` changes the field when it is an argument
+  of a call (`json.Unmarshal(data, &gauge.Level)`), an untyped target (`map[string]any{"level.json": &gauge.Level}`,
+  `[]any{…}`), or held in a local variable the function writes through (`level := &gauge.Level; *level = 0`). Returned,
+  kept in a field, put in a record as an optional value (`View{Level: &gauge.Level}`) or compared, it is a read.
 - A type that implements `error` is read like an error class: reading its fields (`err.RPM`) is what the error is
   returned to tell. Writes still count.
 - **A field nothing writes reads like a `val`**, as in Rust: when no code assigns or mutates it after the composite

@@ -237,3 +237,109 @@ func TestToolchainIsFoundBehindALinkedFolder(t *testing.T) {
 		t.Errorf("GOROOT is not %s", real)
 	}
 }
+
+// Taking an address changes a value only where the pointer is written through: by a call that gets it, by whoever
+// gets it as an untyped target, or through a local variable of the function.
+func TestAnAddressIsAChangeOnlyWhereItIsWrittenThrough(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"go.mod": "module example.com/app\n\ngo 1.22\n",
+		"app.go": `package app
+
+type Row struct {
+	Returned, Kept, Compared, Optional, Listed, Alias, ReadBack, Nested int
+	Argument, Untyped, Slot, Appended, Target, Table, Ranged, Record, Written, Passed, Counted, Both, Field int
+	Inner Inner
+}
+
+type Inner struct{ Deep int }
+
+type View struct{ Value *int }
+
+type Option struct {
+	Name string
+	Into any
+}
+
+func scan(targets ...any)          {}
+func decode(into *int)             {}
+func show(v View)                  {}
+func fill(table map[string]*int)   {}
+func list(rows []*Inner)           {}
+
+func reads(r *Row, held *View) *int {
+	held.Value = &r.Kept
+	if held.Value == &r.Compared {
+		return nil
+	}
+	show(View{Value: &r.Optional})
+	list([]*Inner{&r.Inner})
+	views := []View{{&r.Listed}, {Value: &r.Nested}}
+	for _, view := range views {
+		view.Value = nil
+	}
+	alias := &r.Alias
+	println(*alias)
+	if back := &r.ReadBack; *back > 0 {
+		return nil
+	}
+	return &r.Returned
+}
+
+func changes(r *Row, dest []any) {
+	decode(&r.Argument)
+	for _, into := range map[string]any{"a": &r.Untyped} {
+		_ = into
+	}
+	scan([]any{&r.Slot}...)
+	dest = append(dest, &r.Appended)
+	_ = Option{Name: "n", Into: &r.Target}
+	fill(map[string]*int{"a": &r.Table})
+	for _, one := range []struct {
+		into *int
+		name string
+	}{{&r.Ranged, "a"}} {
+		*one.into = 1
+	}
+	record := View{Value: &r.Record}
+	*record.Value = 1
+	written := &r.Written
+	*written = 1
+	passed := &r.Passed
+	decode(passed)
+	var counted = &r.Counted
+	*counted++
+	both := (*int)(&r.Both)
+	func() { *both = 2 }()
+	inner := &r.Inner
+	inner.Deep = 3
+	decode((&r.Field))
+}
+`,
+	})
+	result, err := Read(Input{Root: root, Projects: []Project{{Dir: "", Files: []string{"app.go"}}}, Toolchain: FindToolchain()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, item := range result.Items {
+		names[item.Key] = item.Name
+	}
+	got := map[string]string{}
+	for _, reference := range result.References {
+		name := names[reference.Target]
+		if reference.From != nil && (names[*reference.From] == "reads" || names[*reference.From] == "changes") {
+			got[names[*reference.From]+" "+name] = reference.Access
+		}
+	}
+	for want, names := range map[string]string{
+		"read":   "reads Returned, reads Kept, reads Compared, reads Optional, reads Listed, reads Nested, reads Alias, reads ReadBack, reads Inner",
+		"mutate": "changes Argument, changes Untyped, changes Slot, changes Appended, changes Target, changes Table, changes Ranged, changes Record, changes Written, changes Passed, changes Counted, changes Both, changes Inner, changes Field",
+	} {
+		for _, name := range strings.Split(names, ", ") {
+			if got[name] != want {
+				t.Errorf("%s: %q, want %q", name, got[name], want)
+			}
+		}
+	}
+}

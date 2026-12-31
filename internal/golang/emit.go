@@ -581,6 +581,8 @@ type walker struct {
 	depth  int
 	// built are the local variables that only hold values their function built (collectBuilt).
 	built map[*types.Var]bool
+	// pointers are what the functions do through their local variables (collectPointers).
+	pointers pointers
 }
 
 func (w *walker) file(f *ast.File) {
@@ -619,6 +621,7 @@ func (w *walker) visit(n ast.Node) bool {
 		w.addParams(set, node.Type.Results)
 		w.params = append(w.params, set)
 		w.collectBuilt(node.Body)
+		w.collectPointers(node.Body)
 	case *ast.FuncLit:
 		set := map[types.Object]bool{}
 		w.addParams(set, node.Type.Params)
@@ -627,6 +630,7 @@ func (w *walker) visit(n ast.Node) bool {
 		if w.depth == 0 {
 			// A function literal at load time; one inside a function is collected with it.
 			w.collectBuilt(node.Body)
+			w.collectPointers(node.Body)
 		}
 	case *ast.TypeSpec:
 		w.owners = append(w.owners, w.keyOr(node.Name))
@@ -823,12 +827,12 @@ func (w *walker) classify(id *ast.Ident, obj types.Object) usage {
 				level++
 				outer = w.above(level + 1)
 			}
-			if isWritten(outer, u.(ast.Expr)) || isAddressed(outer, u.(ast.Expr)) {
+			if isWritten(outer, u.(ast.Expr)) || isAddressed(outer, u.(ast.Expr)) && w.changedThrough(level+1) {
 				return w.changed("mutate", expr)
 			}
 		}
 	case *ast.UnaryExpr:
-		if u.Op == token.AND && u.X == expr {
+		if u.Op == token.AND && u.X == expr && w.changedThrough(level) {
 			return w.changed("mutate", expr)
 		}
 	case *ast.CallExpr:
@@ -874,13 +878,14 @@ func isAddressed(user ast.Node, expr ast.Expr) bool {
 	return ok && u.Op == token.AND && u.X == expr
 }
 
+// isBuiltin: the called function is one of the built-in ones named, or any of them when none is.
 func (w *walker) isBuiltin(fun ast.Expr, names ...string) bool {
 	id, ok := unparen(fun).(*ast.Ident)
 	if !ok {
 		return false
 	}
 	_, builtin := w.e.info.Uses[id].(*types.Builtin)
-	return builtin && slices.Contains(names, id.Name)
+	return builtin && (len(names) == 0 || slices.Contains(names, id.Name))
 }
 
 func unparen(expr ast.Expr) ast.Expr {
