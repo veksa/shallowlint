@@ -1,8 +1,8 @@
 # `stale-doc`
 
-A Markdown document points to what is gone: a file, a script, a page.
+A Markdown document points to what is gone: a file, a script, a page, the files an agent's rule is for.
 
-One finding for each document, listing what it points to in vain: links and scripts, then files, the last deleted one
+One finding for each document, listing what it points to in vain: globs, links and scripts, then files, the last deleted one
 first, so what a change has just broken is at the top of a long list.
 
 ## What counts
@@ -16,6 +16,9 @@ first, so what a change has just broken is at the top of a long list.
   `npm run check-db`, `pnpm check-db`, `bun run check-db`, in inline code or in a code block.
 - **A link** to a file or a folder of the repository: `[setup](docs/setup.md)`, an image, a reference
   (`[setup]: docs/setup.md`). The anchor is not checked.
+- **A glob of an agent's rule** that matches no file: one under `paths` at the top of `.claude/rules/*.md` or of a skill
+  in `.claude/skills`. The agent reads the rule when it opens a file one of them matches, so it never reads it on
+  account of this one. Globs start from the folder that holds `.claude`. One of files git ignores is left alone.
 - Left alone:
   - links to a site, to an anchor, from the root of a site (`/pricing`), or out of the repository;
   - paths in code blocks, with a pattern or a placeholder (`src/*.ts`, `<app>/main.ts`), in `node_modules`, and files
@@ -50,6 +53,7 @@ The key is the document; the metric is the number of things that are gone, each 
 
 ## How to fix
 
+- Point a glob to where the files are now, or delete it; a rule with no files left goes too.
 - Say what holds now. If the document only lists files, scripts or tests, ask whether it is needed: the code lists them
   itself and does not go stale. A sentence on why the code is cut that way is worth more than the list.
 - Delete the document when it tells of code that is gone.

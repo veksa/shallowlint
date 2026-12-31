@@ -17,7 +17,7 @@ import (
 var pastDocs = regexp.MustCompile(`(?i)(^|/)(CHANGELOG|CHANGES|HISTORY|RELEASES|RELEASE[_-]?NOTES)[\w.-]*\.md$`)
 
 // staleDoc reports a document that points to what is gone: files git once had, scripts a package.json once had, links
-// that lead nowhere. A person or an agent that follows it looks for them in vain, and trusts the rest of it less.
+// that lead nowhere, globs of an agent's rule that match nothing. A person or an agent that follows it looks for them in vain, and trusts the rest of it less.
 func staleDoc(c *context) []Finding {
 	past := config.GlobMatcher(c.config.Rules.StaleDoc.History)
 	var findings []Finding
@@ -47,6 +47,8 @@ func whatIsGone(gone model.Gone) string {
 	switch gone.Kind {
 	case "link":
 		return "the link " + gone.Name + " leads nowhere"
+	case "glob":
+		return "the glob " + gone.Name + " in its paths matches no file"
 	case "script":
 		return "no package.json has the script " + gone.Name + " any more"
 	}

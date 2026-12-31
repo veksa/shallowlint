@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/git"
 	"github.com/veksa/shallowlint/internal/model"
 )
@@ -154,8 +155,8 @@ var (
 	scriptRun = regexp.MustCompile(`(?:^|&&|\|\||[;|(]|\$ )\s*(?:[A-Z_][A-Z0-9_]*=\S+\s+)*(?:(?:npm|pnpm|yarn|bun) run|yarn|pnpm)\s+([a-z][\w:.-]*)(\s|$|[&;|)])`)
 )
 
-// gone lists what a document points to that is not there, each thing once: links and scripts in the order of the lines,
-// then the files, the last deleted first — what a change has just broken stands at the top of a long list.
+// gone lists what a document points to that is not there, each thing once: globs, links and scripts in the order of the
+// lines, then the files, the last deleted first — what a change has just broken stands at the top of a long list.
 func (a *around) gone(doc, text string) []model.Gone {
 	var list []model.Gone
 	seen := map[string]bool{}
@@ -165,6 +166,9 @@ func (a *around) gone(doc, text string) []model.Gone {
 			seen[id] = true
 			list = append(list, model.Gone{Kind: kind, Name: name, Line: line, Now: now})
 		}
+	}
+	for _, glob := range a.emptyGlobs(doc, text) {
+		add("glob", glob.text, glob.number, "")
 	}
 	open := ""
 	for i, line := range strings.Split(text, "\n") {
@@ -205,6 +209,78 @@ func (a *around) gone(doc, text string) []model.Gone {
 	}
 	slices.SortStableFunc(list, func(one, other model.Gone) int { return places[one.Name] - places[other.Name] })
 	return list
+}
+
+// agentRule is a document an agent reads when it opens a file that one of the globs under `paths` matches: a rule, or a
+// skill. The globs start from the folder that holds .claude.
+var agentRule = regexp.MustCompile(`^(|.*/)\.claude/(?:rules/.+|skills/.+/SKILL)\.md$`)
+
+// emptyGlobs are the globs of an agent's rule that match no file: the agent never reads the rule on their account.
+func (a *around) emptyGlobs(doc, text string) []frontLine {
+	place := agentRule.FindStringSubmatch(doc)
+	if place == nil {
+		return nil
+	}
+	var empty []frontLine
+	for _, line := range frontLines(text, "paths") {
+		for _, glob := range globsOf(line.text) {
+			if !a.matches(place[1], glob) {
+				empty = append(empty, frontLine{glob, line.number})
+			}
+		}
+	}
+	return empty
+}
+
+// globsOf are the globs in a line of YAML: an item of a list, or several with commas between them, with quotes or
+// without. The commas inside braces are the glob's own.
+func globsOf(line string) []string {
+	line, _, _ = strings.Cut(line, " #")
+	line = strings.TrimSpace(line)
+	line = strings.TrimSpace(strings.TrimPrefix(line, "-"))
+	if line == "]" {
+		return nil
+	}
+	if list, ok := strings.CutPrefix(line, "["); ok {
+		line = strings.TrimSuffix(list, "]")
+	}
+	var globs []string
+	depth, start := 0, 0
+	for at := range len(line) + 1 {
+		switch {
+		case at < len(line) && line[at] == '{':
+			depth++
+		case at < len(line) && line[at] == '}':
+			depth--
+		case at == len(line) || line[at] == ',' && depth == 0:
+			if glob := strings.Trim(strings.TrimSpace(line[start:at]), `"'`); glob != "" {
+				globs = append(globs, glob)
+			}
+			start = at + 1
+		}
+	}
+	return globs
+}
+
+// wildcards are the parts of a glob that stand for any name, or for one of several.
+var wildcards = regexp.MustCompile(`\*+|\?|\{[^{}]*\}`)
+
+// matches tells whether a glob that starts from a folder matches a file. One that leaves files out is taken to, and so
+// is one of files git ignores: whether they are there is not known.
+func (a *around) matches(folder, glob string) bool {
+	if strings.HasPrefix(glob, "!") {
+		return true
+	}
+	glob = strings.TrimPrefix(strings.ReplaceAll(glob, `\`, ""), "./")
+	match := config.GlobMatcher([]string{glob})
+	for file := range a.files {
+		if below, ok := strings.CutPrefix(file, folder); ok && match(below) {
+			return true
+		}
+	}
+	example := path.Join(folder, wildcards.ReplaceAllString(glob, "x"))
+	_, err := git.Call{Folder: a.root}.Run("check-ignore", "--no-index", "--quiet", "--", example)
+	return err == nil
 }
 
 // deadFile reads words as the path of a file, relative to the document or to the root or without its first folders. It

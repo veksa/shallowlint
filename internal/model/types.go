@@ -494,7 +494,8 @@ type Doc struct {
 
 // Gone is a thing a document points to and the repository has no more.
 type Gone struct {
-	// Kind is "file" for the path of a file git once had, "script" for one a package.json once had, or "link".
+	// Kind is "file" for the path of a file git once had, "script" for one a package.json once had, "link", or "glob" for
+	// one under `paths` in an agent's rule that matches no file.
 	Kind string `json:"kind"`
 	Name string `json:"name"`
 	Line int    `json:"line"`

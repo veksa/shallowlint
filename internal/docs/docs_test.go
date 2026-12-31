@@ -161,6 +161,38 @@ func TestGoneAreTheLinksThatLeadNowhere(t *testing.T) {
 	}
 }
 
+func TestGoneAreTheGlobsOfAnAgentsRuleThatMatchNoFile(t *testing.T) {
+	t.Parallel()
+	r := newRepository(t, map[string]string{
+		"src/queue/ring.ts": "1", "app/[locale]/page.tsx": "1", "web/src/store.ts": "1", ".gitignore": "build/\nenv.d.ts\n",
+	})
+	rule := func(paths string) string { return "---\n" + paths + "\n---\n\nKeep it short: `src/gone.ts`.\n" }
+	r.write(".claude/rules/list.md", rule(strings.Join([]string{
+		"description: The queue", "paths:", "  - src/queue/**", `  - "src/jobs/**" # the old ones`, "  - src/{queue,jobs}/*.ts", "  - '*.sql'",
+		"  - ring.ts", `  - "app/\\[locale\\]/**"`, "  - build/*.js", "  - env.d.ts", "  - '!src/store/**'", "- pages/", "name: queue"}, "\n")))
+	r.write(".claude/rules/web/line.md", rule("paths: src/**/*.{ts,tsx}, src/**/*.{vue,svelte}"))
+	r.write(".claude/skills/queue/SKILL.md", rule(`paths: ["src/queue/*.ts", "src/queue/*.go"]`))
+	r.write(".claude/rules/flow.md", rule("paths: [\n  'lib/**',\n  'src/**'\n  ]"))
+	r.write("web/.claude/rules/store.md", rule("paths:\n- src/store.ts\n- src/queue/ring.ts"))
+	r.write("web/.claude/rules/all.md", "Nothing in the front.\n\npaths: lib/**\n")
+	r.write("docs/rules/about.md", rule("paths: lib/**"))
+	found := r.scan()
+	for file, want := range map[string][]model.Gone{
+		".claude/rules/list.md": {
+			{Kind: "glob", Name: "src/jobs/**", Line: 5}, {Kind: "glob", Name: "*.sql", Line: 7}, {Kind: "glob", Name: "pages/", Line: 13}},
+		".claude/rules/web/line.md":     {{Kind: "glob", Name: "src/**/*.{vue,svelte}", Line: 2}},
+		".claude/skills/queue/SKILL.md": {{Kind: "glob", Name: "src/queue/*.go", Line: 2}},
+		".claude/rules/flow.md":         {{Kind: "glob", Name: "lib/**", Line: 3}},
+		"web/.claude/rules/store.md":    {{Kind: "glob", Name: "src/queue/ring.ts", Line: 4}},
+		"web/.claude/rules/all.md":      nil,
+		"docs/rules/about.md":           nil,
+	} {
+		if !reflect.DeepEqual(found[file].Gone, want) {
+			t.Errorf("%s: got %+v, want %+v", file, found[file].Gone, want)
+		}
+	}
+}
+
 func TestLooseAreTheDocumentsNothingNames(t *testing.T) {
 	t.Parallel()
 	r := newRepository(t, map[string]string{

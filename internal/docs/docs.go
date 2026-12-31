@@ -63,12 +63,32 @@ func Scan(repository Repository) []model.Doc {
 // frontMatter is the value of a key in the YAML a document opens with: on its line, or in the lines under it that are
 // set in deeper.
 func frontMatter(text, key string) string {
+	var parts []string
+	for i, line := range frontLines(text, key) {
+		line.text = strings.TrimSpace(line.text)
+		if i == 0 && slices.Contains([]string{"|", ">", "|-", ">-"}, line.text) {
+			line.text = ""
+		}
+		parts = append(parts, line.text)
+	}
+	return strings.Trim(strings.TrimSpace(strings.Join(parts, " ")), `"'`)
+}
+
+// frontLine is a line of the YAML a document opens with, and its number in the document.
+type frontLine struct {
+	text   string
+	number int
+}
+
+// frontLines are the lines of a key's value: what stands after the key, then the lines that belong to it, which are set
+// in deeper or are items of a list.
+func frontLines(text, key string) []frontLine {
 	if !strings.HasPrefix(text, "---\n") {
-		return ""
+		return nil
 	}
 	header, _, ok := strings.Cut(text[4:], "\n---")
 	if !ok {
-		return ""
+		return nil
 	}
 	lines := strings.Split(header, "\n")
 	for i, line := range lines {
@@ -76,20 +96,16 @@ func frontMatter(text, key string) string {
 		if !found {
 			continue
 		}
-		value = strings.TrimSpace(value)
-		if value == "|" || value == ">" || value == "|-" || value == ">-" || value == "" {
-			value = ""
-		}
-		parts := []string{value}
-		for _, next := range lines[i+1:] {
-			if next != "" && next[0] != ' ' && next[0] != '\t' {
+		list := []frontLine{{value, i + 2}}
+		for at, next := range lines[i+1:] {
+			if next != "" && next[0] != ' ' && next[0] != '\t' && next[0] != '-' {
 				break
 			}
-			parts = append(parts, strings.TrimSpace(next))
+			list = append(list, frontLine{next, i + at + 3})
 		}
-		return strings.Trim(strings.TrimSpace(strings.Join(parts, " ")), `"'`)
+		return list
 	}
-	return ""
+	return nil
 }
 
 // readByName are the documents people and tools know by their name or their place: nothing has to point to them.

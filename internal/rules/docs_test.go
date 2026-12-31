@@ -23,6 +23,7 @@ func TestStaleDocSaysWhatIsGone(t *testing.T) {
 	m := &model.Model{Docs: []model.Doc{
 		{File: "README.md", Gone: []model.Gone{{Kind: "file", Name: "src/ring.ts", Line: 4, Now: "core/ring.ts"}}},
 		{File: "docs/map.md", Gone: []model.Gone{{Kind: "script", Name: "check-db", Line: 9}, {Kind: "file", Name: "src/old.ts", Line: 2}}},
+		{File: ".claude/rules/queue.md", Gone: []model.Gone{{Kind: "glob", Name: "src/old/**", Line: 3}}},
 		{File: "docs/fine.md"},
 		{File: "app/CHANGELOG.md", Gone: []model.Gone{{Kind: "file", Name: "src/old.ts", Line: 1}}},
 		{File: "docs/plans/first.md", Gone: []model.Gone{{Kind: "file", Name: "src/old.ts", Line: 1}}},
@@ -31,6 +32,7 @@ func TestStaleDocSaysWhatIsGone(t *testing.T) {
 	cfg.Rules.StaleDoc.History = []string{"docs/plans/"}
 	findings := Run(m, cfg)
 	want := []string{
+		".claude/rules/queue.md: the glob src/old/** in its paths matches no file (1)",
 		"docs/map.md points to 2 things that are gone (2)",
 		"README.md: the file src/ring.ts is gone; core/ring.ts has its name (1)",
 	}
@@ -38,7 +40,7 @@ func TestStaleDocSaysWhatIsGone(t *testing.T) {
 		t.Fatalf("got %q\nwant %q", got, want)
 	}
 	var notes []string
-	for _, note := range findings[0].Notes {
+	for _, note := range findings[1].Notes {
 		notes = append(notes, note.Text)
 	}
 	if got := strings.Join(notes[:2], "|"); got != "line 9: no package.json has the script check-db any more|line 2: the file src/old.ts is gone" {
