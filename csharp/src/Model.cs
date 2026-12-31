@@ -12,7 +12,7 @@ public sealed record Item(string Key, string Name, string Kind, string File, int
     public string Visibility { get; init; } = "public";
     public bool Static { get; init; }
     public bool Readonly { get; init; }
-    public IReadOnlyList<string> Decorators { get; init; } = [];
+    public IReadOnlyList<string> Decorators { get; set; } = [];
     public bool ConstructorLogic { get; init; }
     public bool Constant { get; init; }
     public string? Extends { get; init; }

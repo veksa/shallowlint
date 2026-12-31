@@ -6,7 +6,7 @@
     {
       "config": "Demo.csproj",
       "dir": "",
-      "files": 4
+      "files": 5
     },
     {
       "config": "ports/Ports.csproj",
@@ -64,6 +64,14 @@
       "parent": "src",
       "files": [
         "src/Program.cs"
+      ],
+      "project": "Demo.csproj"
+    },
+    {
+      "id": "src/Warmup",
+      "parent": "src",
+      "files": [
+        "src/Warmup.cs"
       ],
       "project": "Demo.csproj"
     }
@@ -667,6 +675,65 @@
       "constructorLogic": false,
       "constant": false,
       "extends": null
+    },
+    {
+      "key": "src/Warmup.cs:200",
+      "name": "Warmup",
+      "kind": "class",
+      "module": "src/Warmup",
+      "file": "src/Warmup.cs",
+      "line": 6,
+      "column": 21,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/Warmup.cs:232",
+      "name": "Done",
+      "kind": "field",
+      "module": "src/Warmup",
+      "file": "src/Warmup.cs",
+      "line": 8,
+      "column": 24,
+      "parent": "src/Warmup.cs:200",
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "src/Warmup.cs:327",
+      "name": "Begin",
+      "kind": "method",
+      "module": "src/Warmup",
+      "file": "src/Warmup.cs",
+      "line": 13,
+      "column": 26,
+      "parent": "src/Warmup.cs:200",
+      "exported": true,
+      "visibility": "internal",
+      "static": true,
+      "readonly": false,
+      "decorators": [
+        "ModuleInitializer"
+      ],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
     }
   ],
   "references": [
@@ -1117,6 +1184,48 @@
       "onLocal": true,
       "jsx": false,
       "handedOver": false
+    },
+    {
+      "target": "src/Warmup.cs:200",
+      "from": "src/Program.cs:108",
+      "module": "src/Program",
+      "file": "src/Program.cs",
+      "line": 18,
+      "column": 27,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/Warmup.cs:232",
+      "from": "src/Program.cs:108",
+      "module": "src/Program",
+      "file": "src/Program.cs",
+      "line": 18,
+      "column": 34,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "src/Warmup.cs:232",
+      "from": "src/Warmup.cs:327",
+      "module": "src/Warmup",
+      "file": "src/Warmup.cs",
+      "line": 13,
+      "column": 37,
+      "access": "write",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
     }
   ],
   "imports": [
@@ -1166,6 +1275,15 @@
       "line": 13
     },
     {
+      "from": "src/Program",
+      "to": "src/Warmup",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "src/Warmup",
+      "file": "src/Program.cs",
+      "line": 18
+    },
+    {
       "from": "ports/ICounter",
       "to": "package:Vendor.Mail",
       "kind": "value",
@@ -1199,6 +1317,15 @@
       "reexport": false,
       "specifier": "Vendor.Mail",
       "file": "src/Program.cs",
+      "line": 0
+    },
+    {
+      "from": "src/Warmup",
+      "to": "package:System.Runtime",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "System.Runtime.CompilerServices",
+      "file": "src/Warmup.cs",
       "line": 0
     }
   ],

@@ -15,5 +15,6 @@ public static class Program
         counter.Send("Dear", counter.Last);
         counter.Sort(counter.Last);
         counter.Wrap("Book", counter.Last);
+        Console.WriteLine(Warmup.Done);
     }
 }

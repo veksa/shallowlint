@@ -77,7 +77,8 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         // the types were declared in.
         foreach (var part in parts.Where(part => part != FileOf(key)))
             partOf.AddOrUpdate(part, FileOf(key), (_, known) => string.CompareOrdinal(known, FileOf(key)) <= 0 ? known : FileOf(key));
-        if (!items.ContainsKey(key))
+        if (items.TryGetValue(key, out var known)) Mark(known, type);
+        else
         {
             var containing = type.ContainingType is { IsExtension: false } outer ? KeyOf(outer) : null;
             var decorators = Decorators(type);
@@ -115,7 +116,12 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
     {
         if (member is INamedTypeSymbol) return null;
         var key = KeyOf(member);
-        if (key is null || items.ContainsKey(key)) return null;
+        if (key is null) return null;
+        if (items.TryGetValue(key, out var known))
+        {
+            Mark(known, member);
+            return null;
+        }
         Item? item = member switch
         {
             IMethodSymbol { MethodKind: MethodKind.Ordinary } method => NewItem(key, method, "method", parent) with
@@ -223,6 +229,14 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         .Select(attribute => attribute.AttributeClass is { TypeKind: not TypeKind.Error } type ? type.Name : WrittenName(attribute))
         .Select(name => name.EndsWith("Attribute", StringComparison.Ordinal) && name.Length > 9 ? name[..^9] : name)
         .Where(name => name != "" && !Inert.Contains(name)).Distinct().ToList();
+
+    /// <summary>Adds to an item of an earlier build the attributes only this one compiles: `#if !DEBUG` above one line.</summary>
+    private static void Mark(Item item, ISymbol symbol)
+    {
+        var decorators = Decorators(symbol);
+        lock (item)
+            if (decorators.Except(item.Decorators).ToList() is { Count: > 0 } more) item.Decorators = [.. item.Decorators, .. more];
+    }
 
     private static string WrittenName(AttributeData attribute) =>
         attribute.ApplicationSyntaxReference?.GetSyntax() is AttributeSyntax syntax ? syntax.Name.ToString().Split('.')[^1] : "";
