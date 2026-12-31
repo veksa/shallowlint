@@ -106,6 +106,7 @@ func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 		}
 	}
 	for _, s := range kept {
+		handed := handedOut(s.text)
 		for _, decl := range s.file.Decls {
 			switch d := decl.(type) {
 			case *ast.GenDecl:
@@ -115,7 +116,7 @@ func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 					}
 				}
 			case *ast.FuncDecl:
-				e.declareFunc(s, d, typeKeys)
+				e.declareFunc(s, d, typeKeys, handed)
 			}
 		}
 	}
@@ -467,14 +468,14 @@ func (e *emitter) declareValues(s *source, spec *ast.ValueSpec, constant bool) {
 	}
 }
 
-func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys map[string]string) {
+func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys, handed map[string]string) {
 	name := d.Name.Name
 	if name == "_" || (d.Recv == nil && name == "init") {
 		return
 	}
 	if d.Recv == nil || len(d.Recv.List) == 0 {
 		e.add(s, d.Name, model.Item{Kind: "function", Exported: token.IsExported(name)})
-		if directive := handedOut(s.text)[name]; directive != "" {
+		if directive := handed[name]; directive != "" {
 			e.out.items[len(e.out.items)-1].Decorators = []string{directive}
 		}
 		return
