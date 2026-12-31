@@ -482,20 +482,33 @@ func (p *Project) requiredModule(call *ast.Node) *ast.Symbol {
 	return nil
 }
 
-func (p *Project) keyOf(symbol *ast.Symbol) (key DeclKey) {
-	if symbol == nil {
-		return ""
+// keyOf is the declaration a symbol leads to through its aliases. An import of a type and a value the file declares
+// under the same name (`import type {Step}`, `const Step`) are one symbol to the checker, an alias and a value at once:
+// a use as a type means the type, any other the value.
+func (p *Project) keyOf(symbol *ast.Symbol, asType bool) (key DeclKey) {
+	meaning := ast.SymbolFlagsValue
+	if asType {
+		meaning = ast.SymbolFlagsType
 	}
 	target := symbol
-	if target.Flags&ast.SymbolFlagsAlias != 0 {
-		target = p.aliased(target)
-		if target == nil {
+	for target != nil && target.Flags&ast.SymbolFlagsAlias != 0 && target.Flags&meaning == 0 {
+		next := p.aliased(target)
+		if next == target {
 			return ""
 		}
+		target = next
+	}
+	if target == nil {
+		return ""
 	}
 	declaration := target.ValueDeclaration
 	if declaration == nil && len(target.Declarations) > 0 {
 		declaration = target.Declarations[0]
+		if own := slices.IndexFunc(target.Declarations, func(one *ast.Node) bool {
+			return !ast.IsAliasSymbolDeclaration(one)
+		}); own > 0 {
+			declaration = target.Declarations[own]
+		}
 	}
 	if declaration == nil {
 		return ""
@@ -546,7 +559,7 @@ func (p *Project) safeKey(node *ast.Node) (key DeclKey) {
 			key = ""
 		}
 	}()
-	return p.keyOf(p.symbolAt(node))
+	return p.keyOf(p.symbolAt(node), ast.IsPartOfTypeNode(node))
 }
 
 func (p *Project) moduleResolver() *module.Resolver {

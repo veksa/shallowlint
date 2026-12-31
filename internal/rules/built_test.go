@@ -288,3 +288,19 @@ func TestAnExportReadUnderAnotherNameIsUsed(t *testing.T) {
 		t.Errorf("got %v, want %v", keys, want)
 	}
 }
+
+// TestAValueAndAnImportedTypeOfOneName: `import type {Card}` and `const Card` are two things with one name. A use as a
+// value keeps what the value uses, a use as a type keeps the type, and neither keeps the other.
+func TestAValueAndAnImportedTypeOfOneName(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "dead-export/shared-name") {
+		got = append(got, finding.Key+": "+finding.Message)
+	}
+	want := []string{
+		"dead-export:src/parts.ts#plain: plain is used only by dead code: Label",
+		"dead-export:src/types.ts#Badge: Badge is exported but never used",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
+	}
+}

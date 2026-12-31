@@ -39,7 +39,7 @@ func (p *Project) Reached(file string) (reached Reached) {
 	seen := map[DeclKey]bool{}
 	named := map[string]bool{}
 	add := func(symbol *ast.Symbol) {
-		if key := p.keyOf(symbol); key != "" && !seen[key] {
+		if key := p.keyOf(symbol, false); key != "" && !seen[key] {
 			seen[key] = true
 			reached.Implemented = append(reached.Implemented, key)
 		}
@@ -49,7 +49,7 @@ func (p *Project) Reached(file string) (reached Reached) {
 		defer func() { _ = recover() }() // What fails here must not lose the class members the file reaches.
 		var exports []DeclKey
 		find(func(export *ast.Symbol) {
-			if key := p.keyOf(export); key != "" && !slices.Contains(exports, key) {
+			if key := p.keyOf(export, false); key != "" && !slices.Contains(exports, key) {
 				exports = append(exports, key)
 			}
 		})
@@ -168,7 +168,7 @@ func (p *Project) matched(expression *ast.Node, actual *checker.Type, add func(*
 	// `cache: Store | null` takes a `RedisStore | null`: the class meets the interface either way.
 	actual = p.checker.GetNonNullableType(actual)
 	class := actual.Symbol()
-	if class == nil || class.Flags&ast.SymbolFlagsClass == 0 || p.keyOf(class) == "" {
+	if class == nil || class.Flags&ast.SymbolFlagsClass == 0 || p.keyOf(class, false) == "" {
 		return
 	}
 	expected := p.checker.GetContextualType(expression, checker.ContextFlagsNone)
@@ -222,7 +222,7 @@ func (p *Project) Messages(file string) (keys []DeclKey) {
 			case ast.KindVariableStatement:
 				for _, declarator := range statement.AsVariableStatement().DeclarationList.AsVariableDeclarationList().Declarations.Nodes {
 					if p.isMessage(declarator) {
-						if key := p.keyOf(declarator.Symbol()); key != "" {
+						if key := p.keyOf(declarator.Symbol(), false); key != "" {
 							keys = append(keys, key)
 						}
 					}
