@@ -425,7 +425,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		result = build.Cached{Model: model.Empty(version, workspace.Root, slices.Clone(workspace.Diagnostics))}
 	}
 	extended := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
-	addTests(result.Model, config.GlobMatcher(cfg.Tests))
+	result.Model.AddTests(config.GlobMatcher(cfg.Tests))
 	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)
 	found := clones.Scan(workspace.Files.Root, result.Model, extended.Unread...)
 	result.Model.Bodies, result.Model.Twins, result.Model.Strings, result.Model.Envs = found.Bodies, found.Twins,
@@ -437,22 +437,6 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		result.FromCache = !extended.Fresh
 	}
 	return loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures}
-}
-
-// addTests adds the files the config names as tests to the ones their language tells.
-func addTests(m *model.Model, named func(string) bool) {
-	known := map[string]bool{}
-	for _, file := range m.Tests {
-		known[file] = true
-	}
-	for i := range m.Modules {
-		for _, file := range m.Modules[i].Files {
-			if !known[file] && named(file) {
-				known[file] = true
-				m.Tests = append(m.Tests, file)
-			}
-		}
-	}
 }
 
 func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache bool) frontend.Options {

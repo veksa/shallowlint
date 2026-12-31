@@ -354,6 +354,22 @@ func (m *Model) Merge(part Model, compare func(a, b Module) int) {
 	m.Diagnostics = append(m.Diagnostics, part.Diagnostics...)
 }
 
+// AddTests notes the files named as tests, beside the ones their language tells.
+func (m *Model) AddTests(named func(file string) bool) {
+	known := map[string]bool{}
+	for _, file := range m.Tests {
+		known[file] = true
+	}
+	for _, module := range m.Modules {
+		for _, file := range module.Files {
+			if !known[file] && named(file) {
+				known[file] = true
+				m.Tests = append(m.Tests, file)
+			}
+		}
+	}
+}
+
 // Note adds a diagnostic.
 func (m *Model) Note(diagnostic string) {
 	m.Diagnostics = append(m.Diagnostics, diagnostic)
@@ -375,6 +391,29 @@ func (m *Model) ReferenceList() []*Reference {
 		list[i] = &m.References[i]
 	}
 	return list
+}
+
+// Share gives once each string the item has in common with many others, to put one copy in the place of them all.
+func (i *Item) Share(once func(*string)) {
+	once(&i.Module)
+	once(&i.File)
+}
+
+// everyPlatform is the platforms of a reference that belongs to no single one, shared by all of them.
+var everyPlatform = []Platform{""}
+
+// Share is Item.Share for a reference, with the list of its platforms.
+func (r *Reference) Share(once func(*string)) {
+	once((*string)(&r.Target))
+	if r.From != nil {
+		once((*string)(r.From))
+	}
+	once(&r.Module)
+	once(&r.File)
+	once(&r.Access)
+	if len(r.Platforms) == 1 && r.Platforms[0] == "" {
+		r.Platforms = everyPlatform
+	}
 }
 
 // Pair is one entry of an Ordered object.

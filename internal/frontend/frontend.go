@@ -431,21 +431,9 @@ func decode(dec *json.Decoder) (*Output, error) {
 		}
 		switch token {
 		case "items":
-			err = records(dec, &output.Items, func(item *model.Item) {
-				strs.intern(&item.Module)
-				strs.intern(&item.File)
-			})
+			err = records(dec, &output.Items, func(item *model.Item) { item.Share(strs.intern) })
 		case "references":
-			err = records(dec, &output.References, func(reference *model.Reference) {
-				strs.intern((*string)(&reference.Target))
-				strs.intern((*string)(reference.From))
-				strs.intern(&reference.Module)
-				strs.intern(&reference.File)
-				strs.intern(&reference.Access)
-				if len(reference.Platforms) == 1 && reference.Platforms[0] == "" {
-					reference.Platforms = everyPlatform
-				}
-			})
+			err = records(dec, &output.References, func(reference *model.Reference) { reference.Share(strs.intern) })
 		case "protocol":
 			err = dec.Decode(&output.Protocol)
 		default:
@@ -462,9 +450,6 @@ func decode(dec *json.Decoder) (*Output, error) {
 	}
 	return &output, expect(dec, json.Delim('}'))
 }
-
-// everyPlatform is the platforms of a record that belongs to no single one, shared by all of them.
-var everyPlatform = []model.Platform{""}
 
 // records decodes a list one record at a time.
 func records[T any](dec *json.Decoder, into *[]T, each func(*T)) error {
@@ -498,9 +483,6 @@ func expect(dec *json.Decoder, delim json.Delim) error {
 type interner map[string]string
 
 func (in interner) intern(s *string) {
-	if s == nil {
-		return
-	}
 	if kept, ok := in[*s]; ok {
 		*s = kept
 		return
