@@ -21,7 +21,7 @@ for target in "${targets[@]}"; do
   name="shallowlint-$goos-$goarch"
   if [ "$goos" = windows ]; then name="$name.exe"; fi
   echo "building $name"
-  CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags='-s -w' -o "$out/$name" ./cmd/shallowlint
+  CGO_ENABLED=0 GOOS="$goos" GOARCH="$goarch" go build -trimpath -ldflags='-s -w -X main.channel=release' -o "$out/$name" ./cmd/shallowlint
 done
 
 cd "$out"

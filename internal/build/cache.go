@@ -46,8 +46,9 @@ func readState(file string) *State {
 	return &state
 }
 
-// Load builds the model, reusing and then storing the last build's state when cache is on.
-func Load(workspace *discover.Workspace, version string, cache bool) Cached {
+// Load builds the model, reusing and then storing the last build's state when cache is on. edition tells apart programs of
+// one version: "" for a released one.
+func Load(workspace *discover.Workspace, version, edition string, cache bool) Cached {
 	dir := ""
 	if cache {
 		dir = CacheDir(workspace.Root)
@@ -56,9 +57,12 @@ func Load(workspace *discover.Workspace, version string, cache bool) Cached {
 	file := ""
 	if dir != "" {
 		file = filepath.Join(dir, stateFile)
-		previous = readState(file)
+		if previous = readState(file); previous != nil && previous.Edition != edition {
+			previous = nil
+		}
 	}
 	result := Build(workspace, version, previous)
+	result.State.Edition = edition
 	if dir != "" && (result.Resolved > 0 || !sameFiles(previous, result.State)) {
 		writeState(dir, file, result.State)
 	}

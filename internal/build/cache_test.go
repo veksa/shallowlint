@@ -74,7 +74,7 @@ func writeFile(t *testing.T, file, text string) {
 
 func TestCacheServesAnUnchangedRepositoryAndRebuildsAfterAnEdit(t *testing.T) {
 	root := copyFixture(t, "basic")
-	load := func() build.Cached { return build.Load(discoverAt(t, root), version, true) }
+	load := func() build.Cached { return build.Load(discoverAt(t, root), version, "", true) }
 
 	first := load()
 	if first.FromCache {
@@ -97,7 +97,7 @@ func TestCacheServesAnUnchangedRepositoryAndRebuildsAfterAnEdit(t *testing.T) {
 		t.Error("the new export is missing")
 	}
 
-	if build.Load(discoverAt(t, root), version, false).FromCache {
+	if build.Load(discoverAt(t, root), version, "", false).FromCache {
 		t.Error("a load with the cache off came from the cache")
 	}
 }
@@ -108,7 +108,7 @@ func TestCacheAsksOnlyAboutWhatAnEditCanReachAndBuildsWhatAFreshBuildWould(t *te
 	step := func(edit func()) int {
 		t.Helper()
 		edit()
-		cached := build.Load(discoverAt(t, root), version, true)
+		cached := build.Load(discoverAt(t, root), version, "", true)
 		fresh := build.Build(discoverAt(t, root), version, nil).Model
 		if got, want := canon(t, cached.Model), canon(t, fresh); !reflect.DeepEqual(got, want) {
 			t.Errorf("the cached model differs from a fresh build:\n got %v\nwant %v", got, want)
@@ -155,13 +155,13 @@ func TestCacheFindsAReadOffAnyOfANameAMemberGetsLater(t *testing.T) {
 	root := copyFixture(t, "basic")
 	writeFile(t, filepath.Join(root, "src/catcher.ts"),
 		"export function report(error: unknown): string {\n  return (error as any).toError();\n}\n")
-	if first := build.Load(discoverAt(t, root), version, true); len(first.Model.UnresolvedNames) != 0 {
+	if first := build.Load(discoverAt(t, root), version, "", true); len(first.Model.UnresolvedNames) != 0 {
 		t.Fatalf("no member is named toError yet, but the model has %v", first.Model.UnresolvedNames)
 	}
 	// A member of that name added in another file, which catcher.ts does not import: catcher.ts itself is unchanged.
 	writeFile(t, filepath.Join(root, "src/failure.ts"),
 		"export class Failure {\n  toError(): string {\n    return 'failure';\n  }\n}\n")
-	cached := build.Load(discoverAt(t, root), version, true)
+	cached := build.Load(discoverAt(t, root), version, "", true)
 	fresh := build.Build(discoverAt(t, root), version, nil).Model
 	if want := []string{"src/catcher.ts: toError"}; !slices.Equal(fresh.UnresolvedNames, want) {
 		t.Fatalf("a fresh build has %v, want %v", fresh.UnresolvedNames, want)
@@ -186,5 +186,18 @@ func TestFactsOfAnotherSchemaAreReadAgain(t *testing.T) {
 	again := build.Build(workspace, version, &stale)
 	if len(again.Model.Items) != len(first.Model.Items) {
 		t.Errorf("items: %d, want %d", len(again.Model.Items), len(first.Model.Items))
+	}
+}
+
+func TestAnotherEditionOfOneVersionStartsAfresh(t *testing.T) {
+	root := copyFixture(t, "basic")
+	load := func(edition string) bool { return build.Load(discoverAt(t, root), version, edition, true).FromCache }
+	for _, step := range []struct {
+		edition string
+		cached  bool
+	}{{"", false}, {"", true}, {"+source", false}, {"+source", true}, {"", false}} {
+		if got := load(step.edition); got != step.cached {
+			t.Errorf("edition %q: from cache %v, want %v", step.edition, got, step.cached)
+		}
 	}
 }

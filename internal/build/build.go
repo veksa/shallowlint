@@ -134,6 +134,8 @@ const stateSchema = 9
 // State is what a build hands the next one.
 type State struct {
 	Version string
+	// Edition is the build of shallowlint that wrote the state, "" for a released one.
+	Edition string
 	// Schema is the stateSchema the state was written with: a file's facts are reused only under the same schema and
 	// version, as the passes are.
 	Schema int

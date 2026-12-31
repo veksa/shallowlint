@@ -360,7 +360,7 @@ func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*
 	}
 	result, err := ratchet.Run(findings, ratchet.Options{
 		Root: root, WorkspaceRoot: workspace.Root, File: options.file, Base: options.base, Action: options.action,
-		Settings: cfg, Version: version,
+		Settings: cfg, Version: version + edition(),
 		AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyse(false, folder) },
 	})
 	if errors.As(err, &unread) {
@@ -395,7 +395,7 @@ type loaded struct {
 func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loaded {
 	var result build.Cached
 	if len(workspace.Projects) > 0 {
-		result = build.Load(workspace, version, cache)
+		result = build.Load(workspace, version, edition(), cache)
 	} else {
 		result = build.Cached{Model: model.Empty(version, workspace.Root, slices.Clone(workspace.Diagnostics))}
 	}
