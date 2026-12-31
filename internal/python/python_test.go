@@ -365,7 +365,7 @@ func TestTheModelIsTheSameOnEveryRun(t *testing.T) {
 	}
 }
 
-func TestGeneratedFilesAreListedNotRead(t *testing.T) {
+func TestGeneratedFilesAreListedAndNotInTheModel(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
 		"demo/api_pb2.py":  "X = 1\n",
@@ -401,6 +401,26 @@ func TestGeneratedFilesAreListedNotRead(t *testing.T) {
 	}
 	if len(r.Items) != 1 || r.Items[0].Name != "W" || r.Projects[0].Files != 1 {
 		t.Errorf("items %+v, projects %+v", r.Items, r.Projects)
+	}
+}
+
+// A program runs the generated files, as Alembic runs its revisions: what they use of the code is in use.
+func TestWhatAGeneratedFileUsesStaysInTheModel(t *testing.T) {
+	r := build(t, map[string]string{
+		"app/__init__.py":              "",
+		"app/columns.py":               "class Money:\n    def unit(self): ...\n\n\ndef spare(): ...\n",
+		"app/setup.py":                 "print('ready')\n",
+		"alembic/versions/1_orders.py": "import app.setup\nfrom app.columns import Money\nfrom alembic import op\n\nLIMIT = 3\n\n\ndef upgrade():\n    op.add(Money().unit(), LIMIT)\n",
+		"alembic/versions/2_test.py":   "import pytest\nfrom app.columns import spare\n\nspare()\n",
+	})
+	want := []model.LeftOutUse{
+		{Target: itemNamed(t, r, "Money").Key}, {Target: itemNamed(t, r, "Money.unit").Key}, {Import: "app/setup"}, {Import: "app/columns"},
+	}
+	if !reflect.DeepEqual(r.LeftOutUses, want) {
+		t.Errorf("uses %+v, want %+v", r.LeftOutUses, want)
+	}
+	if len(r.References) != 0 || len(r.Items) != 3 || len(r.Imports) != 0 {
+		t.Errorf("references %+v, items %+v, imports %+v", r.References, r.Items, r.Imports)
 	}
 }
 

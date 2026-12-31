@@ -50,6 +50,8 @@ type Result struct {
 	Unparsed []model.Unparsed
 	// Generated are the files left out as generated, with the reason, by path.
 	Generated []model.Pair
+	// LeftOutUses are what those files use.
+	LeftOutUses []model.LeftOutUse
 	// Tests are the test files: those the projects name, and those that import pytest or unittest.
 	Tests []string
 	// Scripts are the files that do something when they are run (file.works), tests and `__init__.py` left out.
@@ -179,16 +181,17 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 		}
 	}
 	b.read(generated)
-	// Generated files are listed, not read, as TypeScript's are.
 	counts := map[*Project]int{}
 	kept := b.files[:0]
+	var generatedFiles []*file
 	for _, f := range b.files {
-		if f.generated != "" {
-			b.result.Generated = append(b.result.Generated, model.Pair{Key: f.path, Value: f.generated})
-			continue
-		}
 		if !f.test && testImport.MatchString(f.src) {
 			f.test = true
+		}
+		if f.generated != "" {
+			b.result.Generated = append(b.result.Generated, model.Pair{Key: f.path, Value: f.generated})
+			generatedFiles = append(generatedFiles, f)
+			continue
 		}
 		if f.test {
 			b.result.Tests = append(b.result.Tests, f.path)
@@ -241,7 +244,43 @@ func Build(root string, projects []Project, generated func(string) string) *Resu
 	b.settleStatic()
 	b.emitLoads()
 	b.collectItems()
+	b.leaveOut(generatedFiles)
 	return b.result
+}
+
+// leaveOut reads what the generated files use. They are no code of the repository, so nothing of them is in the model
+// and an import of one leads nowhere; but a program runs them, as Alembic runs its revisions, so what they use is in
+// use. A test keeps nothing in use, whoever wrote it.
+func (b *builder) leaveOut(files []*file) {
+	files = slices.DeleteFunc(files, func(f *file) bool { return f.test })
+	classes, references, imports := len(b.classes), len(b.result.References), len(b.result.Imports)
+	for _, f := range files {
+		b.declare(f)
+	}
+	for _, c := range b.classes[classes:] {
+		b.finish(c)
+	}
+	for _, f := range files {
+		b.walkFile(f)
+	}
+	noted := map[model.LeftOutUse]bool{}
+	note := func(use model.LeftOutUse) {
+		if !noted[use] {
+			noted[use] = true
+			b.result.LeftOutUses = append(b.result.LeftOutUses, use)
+		}
+	}
+	for _, reference := range b.result.References[references:] {
+		if file, _, _ := strings.Cut(reference.Target, ".py:"); b.byPath[file+".py"] != nil {
+			note(model.LeftOutUse{Target: reference.Target})
+		}
+	}
+	for _, edge := range b.result.Imports[imports:] {
+		if b.modules[edge.To] {
+			note(model.LeftOutUse{Import: edge.To})
+		}
+	}
+	b.result.References, b.result.Imports = b.result.References[:references], b.result.Imports[:imports]
 }
 
 // read loads and parses the files in parallel; one that cannot be read is noted and taken for an empty one.
@@ -260,13 +299,11 @@ func (b *builder) read(generated func(string) string) {
 					f.tree = &parser.Module{}
 					continue
 				}
-				if f.generated = generatedReason(f.path, data, generated); f.generated != "" {
-					continue
-				}
+				f.generated = generatedReason(f.path, data, generated)
 				f.src = string(data)
 				f.index()
 				f.tree, err = parser.Parse(f.src)
-				if err != nil {
+				if err != nil && f.generated == "" {
 					first := err.(*parser.Error)
 					line, column := f.position(first.Offset)
 					lock.Lock()

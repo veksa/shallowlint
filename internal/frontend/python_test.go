@@ -75,6 +75,9 @@ func pythonGolden(t *testing.T, root string) string {
 	if len(output.Generated) > 0 {
 		out.WriteString(",\"generated\":" + line(output.Generated))
 	}
+	if len(output.LeftOutUses) > 0 {
+		out.WriteString(",\"leftOutUses\":" + line(output.LeftOutUses))
+	}
 	if len(output.Scripts) > 0 {
 		out.WriteString(",\"scripts\":" + line(output.Scripts))
 	}

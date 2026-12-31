@@ -14,7 +14,7 @@ func readPython(options Options, projects []Project) (*Output, error) {
 	output := &Output{
 		Protocol: Protocol, Frontend: "python", Backend: "shallowlint", Modules: result.Modules, Items: result.Items,
 		References: result.References, Imports: result.Imports, Diagnostics: result.Diagnostics, Unparsed: result.Unparsed,
-		Generated: result.Generated, Tests: result.Tests, Scripts: result.Scripts,
+		Generated: result.Generated, LeftOutUses: result.LeftOutUses, Tests: result.Tests, Scripts: result.Scripts,
 	}
 	for _, project := range result.Projects {
 		output.Projects = append(output.Projects, struct {
