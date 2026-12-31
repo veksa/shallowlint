@@ -8,6 +8,8 @@ import (
 	"demo/calc"
 	"demo/money"
 	"demo/page"
+	"demo/queue"
+	"demo/store"
 )
 
 func main() {
@@ -18,4 +20,6 @@ func main() {
 	}
 	fmt.Println(sum, err, money.Text(0.2), calc.Serve())
 	page.New(page.Row{}).Write(os.Stdout)
+	jobs := queue.New(func(a, b int) bool { return a < b }, 2, 1)
+	fmt.Println(jobs.Len(), store.Has[store.User](&store.Users{}, "a"))
 }

@@ -31,13 +31,14 @@ A member is not reported when something other than a direct call may reach it:
 
 - **It overrides or implements** a member of a type its class extends, implements or conforms to — inside the
   repository or outside it (`render` of a React component, a Kotlin `override`, a Go method an interface in the
-  repository has, named or written in place, or one in a package it imports or the standard library). A Go
-  interface is known only when its package is on disk: with no module cache (`go mod download` not run), a method
-  that meets an interface of a third-party package — a generated gRPC server interface, a router's handler — looks
-  uncalled. Download the modules before checking, or keep such a finding in the baseline. A C# member that names its
-  interface (`event Action IDoor.Opened`) can be called through the interface alone, so it is left alone also when the
-  interface comes from a package. A C# method with a parameter of a type nothing resolves (a package's, Unity's `Rect`)
-  meets the interface's method of the same name and number of parameters.
+  repository has, named or written in place, or one in a package it imports or the standard library). A generic Go type
+  or interface is matched for any value of its type parameters. A Go interface is known only when its package is on
+  disk: with no module cache (`go mod download` not run), a method that meets an interface of a third-party package — a
+  generated gRPC server interface, a router's handler — looks uncalled. Download the modules before checking, or keep
+  such a finding in the baseline. A C# member that names its interface (`event Action IDoor.Opened`) can be called
+  through the interface alone, so it is left alone also when the interface comes from a package. A C# method with a
+  parameter of a type nothing resolves (a package's, Unity's `Rect`) meets the interface's method of the same name and
+  number of parameters.
 - **TypeScript checks types by shape**: a class whose instance goes where another type is expected — an argument, an
   initializer, a returned value, a property or an array element, an assigned value, an `as` — meets that type without
   naming it, and the members the type has are called through it. So does one inside what goes there (a list, a map, a

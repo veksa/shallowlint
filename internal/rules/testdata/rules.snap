@@ -1708,6 +1708,18 @@ warning[dead-member]: 4 members of Page are never called: Draft, Subtitle, Autho
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:page/page.go#Page
 
-shallowlint: 0 errors, 3 warnings
+warning[dead-member]: 2 members of Queue are never called: Peek, Close
+  --> queue/queue.go:32:20
+   = help: delete them
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:queue/queue.go#Queue
+
+warning[dead-member]: Users.Find is never called
+  --> store/store.go:12:17
+   = help: delete it
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:store/store.go#Users
+
+shallowlint: 0 errors, 5 warnings
 "
 `;
