@@ -1,11 +1,10 @@
 # A version tag (`npm run release 0.2.0` makes and pushes it) publishes everything from one commit:
 #   npm     shallowlint — the launcher — and @veksa/shallowlint-<platform>-<arch>, one binary each, which the
 #           launcher lists as optional dependencies; @veksa/shallowlint-kotlin, the Kotlin frontend's jar;
-#           @veksa/shallowlint-swift-darwin-<arch>, the Swift frontend's binaries (built on macOS), and
-#           @veksa/shallowlint-swift, which lists them as optional dependencies;
-#           @veksa/shallowlint-rust-<platform>-<arch>, the Rust frontend's binaries (each built on its own runner), and
-#           @veksa/shallowlint-rust, which lists them as optional dependencies; the same for the C# frontend
-#           (@veksa/shallowlint-csharp-<platform>-<arch>, NativeAOT binaries, and @veksa/shallowlint-csharp)
+#           @veksa/shallowlint-swift-darwin-<arch>, the Swift frontend's binaries, and @veksa/shallowlint-swift,
+#           which lists them as optional dependencies; the same for the Rust frontend and the C# one
+#           (@veksa/shallowlint-rust-<platform>-<arch> and @veksa/shallowlint-rust, @veksa/shallowlint-csharp-…).
+#           The ones for macOS are built and tested by the checks, on the only macOS machine a release needs.
 #   GitHub  a release with the six binaries and their SHA256SUMS
 # npm gets the versions staged, not published: a maintainer approves them with 2FA (`npm run approve`), and only then
 # can they be installed. Needs the NPM_TOKEN secret: a granular token with "Read and write (stage only)" on @veksa and on
@@ -73,7 +72,7 @@ jobs:
 
   swift:
     needs: checks
-    runs-on: macos-latest
+    runs-on: ubuntu-latest
     permissions:
       contents: read
       id-token: write
@@ -84,13 +83,18 @@ jobs:
           node-version: 22
           package-manager-cache: false
           registry-url: https://registry.npmjs.org
-      - name: The tag matches package.json and the Swift frontend
-        run: |
-          test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
-          grep -q "frontendVersion = \"$GITHUB_REF_NAME\"" swift/Sources/ShallowlintSwift/Version.swift
-      - run: swift build -c release --arch arm64 --arch x86_64
-        working-directory: swift
+      - name: The tag matches package.json
+        run: test "$(node -p 'require("./package.json").version')" = "$GITHUB_REF_NAME"
+      - uses: actions/download-artifact@v5
+        with:
+          name: shallowlint-swift-darwin
+          path: dist/swift
       - run: node scripts/npm-packages.mjs swift
+      # Every platform must be there: the meta package lists them all.
+      - run: |
+          for platform in darwin-arm64 darwin-x64; do
+            test -d "dist/npm/swift-$platform"
+          done
       - run: npm install --global npm@11
       # The binaries first: the meta package is useless until they are there.
       - name: Stage the packages
@@ -109,8 +113,6 @@ jobs:
     strategy:
       matrix:
         include:
-          - {platform: darwin-arm64, os: macos-latest, target: aarch64-apple-darwin}
-          - {platform: darwin-x64, os: macos-latest, target: x86_64-apple-darwin}
           # Static musl binaries: they run on any Linux, whatever its glibc.
           - {platform: linux-arm64, os: ubuntu-24.04-arm, target: aarch64-unknown-linux-musl}
           - {platform: linux-x64, os: ubuntu-latest, target: x86_64-unknown-linux-musl}
@@ -182,8 +184,6 @@ jobs:
       matrix:
         include:
           # NativeAOT builds for its own OS only: a runner per OS, and per architecture on Linux.
-          - {platform: darwin-arm64, os: macos-latest, rid: osx-arm64}
-          - {platform: darwin-x64, os: macos-latest, rid: osx-x64}
           # The oldest glibc the binaries need is the runner's: 2.35 on Ubuntu 22.04.
           - {platform: linux-arm64, os: ubuntu-22.04-arm, rid: linux-arm64}
           - {platform: linux-x64, os: ubuntu-22.04, rid: linux-x64}

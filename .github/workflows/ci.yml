@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         # The minimum in go.mod, and the latest release.
         go: ['1.26', stable]
     defaults:
@@ -40,15 +40,8 @@ jobs:
       - run: go build -o dist/ ./cmd/shallowlint
       - run: dist/shallowlint model test/fixtures/native --no-cache
       - run: dist/shallowlint check test/fixtures/monorepo --no-cache
-      # Go through the CLI: the model, and a fixture that must fire.
-      - name: The CLI reads Go
-        run: |
-          dist/shallowlint model test/fixtures/go/model --no-cache | tee model.txt
-          grep -q 'go.mod' model.txt
-          if dist/shallowlint check test/fixtures/go/field-leak/fires --no-cache; then exit 1; fi
-          dist/shallowlint check test/fixtures/go/field-leak/clean --no-cache
-      # shallowlint on its own code: Go and Python here, the other languages where their frontends are built.
-      - run: dist/shallowlint --no-cache --format github
+      # shallowlint on its own code too: Go and Python here, the other languages where their frontends are built.
+      - run: scripts/check-language.sh go
 
   npm:
     name: npm packages
@@ -105,26 +98,17 @@ jobs:
       - run: ./gradlew --no-daemon test shadowJar
         working-directory: kotlin
       - run: go build -o dist/ ./cmd/shallowlint
-      # Kotlin through the CLI, as a user gets it: the model, and a fixture that must fire.
-      - name: The CLI runs the jar
-        env:
-          SHALLOWLINT_KOTLIN_JAR: ${{ github.workspace }}/kotlin/build/libs/shallowlint-kotlin.jar
-        run: |
-          dist/shallowlint model test/fixtures/kotlin/model --no-cache | tee model.txt
-          grep -q 'app/build.gradle.kts' model.txt
-          if dist/shallowlint check test/fixtures/kotlin/field-leak/fires --no-cache; then exit 1; fi
-          dist/shallowlint check test/fixtures/kotlin/field-leak/clean --no-cache
-          dist/shallowlint --no-cache --format github
-      - run: node scripts/npm-packages.mjs kotlin
-      - run: npm pack --dry-run ./dist/npm/kotlin
+      - run: scripts/check-language.sh kotlin
       - uses: actions/upload-artifact@v5
         with:
           name: shallowlint-kotlin
           path: kotlin/build/libs/shallowlint-kotlin.jar
           retention-days: 7
 
-  swift:
-    name: swift frontend
+  # All that needs macOS, on one machine: GitHub has few of them, and drops a job that waited too long for one. A
+  # release takes the frontends' binaries for macOS from here.
+  macos:
+    name: macos
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v7
@@ -138,36 +122,65 @@ jobs:
         with:
           node-version: 22
           package-manager-cache: false
-      - run: swift --version
-      # The golden models under test/fixtures/swift, then a universal release binary.
-      - run: swift test
-        working-directory: swift
-      - run: swift build -c release --arch arm64 --arch x86_64
-        working-directory: swift
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: go vet ./...
+      - run: go test ./...
       - run: go build -o dist/ ./cmd/shallowlint
-      # Swift through the CLI, as a user gets it: the model, and a fixture that must fire.
-      - name: The CLI runs the binary
+      - run: dist/shallowlint model test/fixtures/native --no-cache
+      - run: dist/shallowlint check test/fixtures/monorepo --no-cache
+      - run: scripts/check-language.sh go
+      # Each frontend: its golden models under test/fixtures, then a release binary per architecture, put where the
+      # packages are made from.
+      - run: dotnet run --project tests -c Release
+        working-directory: csharp
+      - name: The C# binaries
         run: |
-          SHALLOWLINT_SWIFT="$(cd swift && swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/shallowlint-swift"
-          export SHALLOWLINT_SWIFT
-          dist/shallowlint model test/fixtures/swift/model --no-cache | tee model.txt
-          grep -q 'kit/Package.swift' model.txt
-          if dist/shallowlint check test/fixtures/swift/field-leak/fires --no-cache; then exit 1; fi
-          dist/shallowlint check test/fixtures/swift/field-leak/clean --no-cache
-          dist/shallowlint --no-cache --format github
-      - run: node scripts/npm-packages.mjs swift
-      # What shallowlint finds once npm has installed the meta package and its arm64 binary.
-      - name: The installed binary is found
+          for arch in arm64 x64; do
+            dotnet publish -c Release -r "osx-$arch" -o "out/darwin-$arch"
+            mkdir -p "../dist/csharp/darwin-$arch"
+            cp "out/darwin-$arch/shallowlint-csharp" "../dist/csharp/darwin-$arch/"
+          done
+        working-directory: csharp
+      - run: cargo test --locked
+        working-directory: rust
+      - name: The Rust binaries
         run: |
-          mkdir -p node_modules/@veksa
-          cp -r dist/npm/swift node_modules/@veksa/shallowlint-swift
-          cp -r dist/npm/swift-darwin-arm64 node_modules/@veksa/shallowlint-swift-darwin-arm64
-          dist/shallowlint model test/fixtures/swift/model --no-cache | grep -q 'kit/Package.swift'
-          rm -r node_modules
-      - run: |
-          npm pack --dry-run ./dist/npm/swift
-          npm pack --dry-run ./dist/npm/swift-darwin-arm64
-          npm pack --dry-run ./dist/npm/swift-darwin-x64
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release --locked --target aarch64-apple-darwin --target x86_64-apple-darwin
+          mkdir -p ../dist/rust/darwin-{arm64,x64}
+          cp target/aarch64-apple-darwin/release/shallowlint-rust ../dist/rust/darwin-arm64/
+          cp target/x86_64-apple-darwin/release/shallowlint-rust ../dist/rust/darwin-x64/
+        working-directory: rust
+      - run: swift --version && swift test
+        working-directory: swift
+      - name: The Swift binaries
+        run: |
+          swift build -c release --arch arm64 --arch x86_64
+          universal="$(swift build -c release --arch arm64 --arch x86_64 --show-bin-path)/shallowlint-swift"
+          mkdir -p ../dist/swift/darwin-{arm64,x64}
+          lipo "$universal" -thin arm64 -output ../dist/swift/darwin-arm64/shallowlint-swift
+          lipo "$universal" -thin x86_64 -output ../dist/swift/darwin-x64/shallowlint-swift
+        working-directory: swift
+      - run: scripts/check-language.sh swift
+      - run: scripts/check-language.sh rust
+      - run: scripts/check-language.sh csharp
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-swift-darwin
+          path: dist/swift/
+          retention-days: 7
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-rust-darwin
+          path: dist/rust/
+          retention-days: 7
+      - uses: actions/upload-artifact@v5
+        with:
+          name: shallowlint-csharp-darwin
+          path: dist/csharp/
+          retention-days: 7
 
   rust:
     name: rust frontend (${{ matrix.os }})
@@ -175,7 +188,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        include:
+          - {os: ubuntu-latest, platform: linux-x64}
+          - {os: windows-latest, platform: win32-x64, exe: .exe}
     defaults:
       run:
         shell: bash
@@ -201,31 +216,10 @@ jobs:
       - run: cargo build --release --locked
         working-directory: rust
       - run: go build -o dist/ ./cmd/shallowlint
-      # Rust through the CLI, as a user gets it: the model, and a fixture that must fire.
-      - name: The CLI runs the binary
-        run: |
-          SHALLOWLINT_RUST="$PWD/rust/target/release/shallowlint-rust$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
-          export SHALLOWLINT_RUST
-          dist/shallowlint model test/fixtures/rust/model --no-cache | tee model.txt
-          grep -q 'crates/core/Cargo.toml' model.txt
-          if dist/shallowlint check test/fixtures/rust/field-leak/fires --no-cache; then exit 1; fi
-          dist/shallowlint check test/fixtures/rust/field-leak/clean --no-cache
-          dist/shallowlint --no-cache --format github
-      # What shallowlint finds once npm has installed the meta package and this platform's binary.
-      - name: The installed binary is found
-        run: |
-          platform="$(node -p 'process.platform + "-" + process.arch')"
-          exe="$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
-          mkdir -p "dist/rust/$platform"
-          cp "rust/target/release/shallowlint-rust$exe" "dist/rust/$platform/"
-          node scripts/npm-packages.mjs rust
-          mkdir -p node_modules/@veksa
-          cp -r dist/npm/rust node_modules/@veksa/shallowlint-rust
-          cp -r "dist/npm/rust-$platform" "node_modules/@veksa/shallowlint-rust-$platform"
-          dist/shallowlint model test/fixtures/rust/model --no-cache | grep -q 'crates/core/Cargo.toml'
-          rm -r node_modules
-          npm pack --dry-run ./dist/npm/rust
-          npm pack --dry-run "./dist/npm/rust-$platform"
+      - run: |
+          mkdir -p dist/rust/${{ matrix.platform }}
+          cp rust/target/release/shallowlint-rust${{ matrix.exe }} dist/rust/${{ matrix.platform }}/
+      - run: scripts/check-language.sh rust
 
   csharp:
     name: csharp frontend (${{ matrix.os }})
@@ -233,7 +227,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        include:
+          - {os: ubuntu-22.04, platform: linux-x64}
+          - {os: windows-latest, platform: win32-x64, exe: .exe}
     defaults:
       run:
         shell: bash
@@ -263,31 +259,10 @@ jobs:
       - run: dotnet publish -c Release --use-current-runtime -o out
         working-directory: csharp
       - run: go build -o dist/ ./cmd/shallowlint
-      # C# through the CLI, as a user gets it: the model, and a fixture that must fire.
-      - name: The CLI runs the binary
-        run: |
-          SHALLOWLINT_CSHARP="$PWD/csharp/out/shallowlint-csharp$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
-          export SHALLOWLINT_CSHARP
-          dist/shallowlint model test/fixtures/csharp/model --no-cache | tee model.txt
-          grep -q 'ProjectSettings/ProjectVersion.txt' model.txt
-          if dist/shallowlint check test/fixtures/csharp/field-leak/fires --no-cache; then exit 1; fi
-          dist/shallowlint check test/fixtures/csharp/field-leak/clean --no-cache
-          dist/shallowlint --no-cache --format github
-      # What shallowlint finds once npm has installed the meta package and this platform's binary.
-      - name: The installed binary is found
-        run: |
-          platform="$(node -p 'process.platform + "-" + process.arch')"
-          exe="$([[ "$RUNNER_OS" == Windows ]] && echo .exe || true)"
-          mkdir -p "dist/csharp/$platform"
-          cp "csharp/out/shallowlint-csharp$exe" "dist/csharp/$platform/"
-          node scripts/npm-packages.mjs csharp
-          mkdir -p node_modules/@veksa
-          cp -r dist/npm/csharp node_modules/@veksa/shallowlint-csharp
-          cp -r "dist/npm/csharp-$platform" "node_modules/@veksa/shallowlint-csharp-$platform"
-          dist/shallowlint model test/fixtures/csharp/model --no-cache | grep -q 'ProjectSettings/ProjectVersion.txt'
-          rm -r node_modules
-          npm pack --dry-run ./dist/npm/csharp
-          npm pack --dry-run "./dist/npm/csharp-$platform"
+      - run: |
+          mkdir -p dist/csharp/${{ matrix.platform }}
+          cp csharp/out/shallowlint-csharp${{ matrix.exe }} dist/csharp/${{ matrix.platform }}/
+      - run: scripts/check-language.sh csharp
 
   action:
     name: action

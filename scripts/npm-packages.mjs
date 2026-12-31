@@ -6,22 +6,12 @@
 // `node scripts/npm-packages.mjs kotlin` writes dist/npm/kotlin/, the package @veksa/shallowlint-kotlin, from the jar
 // `./gradlew shadowJar` built in kotlin/build/libs/. It is not a dependency: a repository with Kotlin installs it.
 //
-// `node scripts/npm-packages.mjs swift` (on macOS) writes the Swift frontend's packages from the universal binary
-// `swift build -c release --arch arm64 --arch x86_64` built in swift/: dist/npm/swift-darwin-<arch>/
-// (@veksa/shallowlint-swift-darwin-<arch>, its slice for one architecture) and dist/npm/swift/
-// (@veksa/shallowlint-swift, which lists them as optional dependencies). Like Kotlin's it is not a dependency of
-// shallowlint: only a repository with Swift installs it and pays for its ~18 MB.
-//
-// `node scripts/npm-packages.mjs rust` writes the Rust frontend's packages from the binaries the release workflow's
-// rust jobs built into dist/rust/<platform>-<arch>/: dist/npm/rust-<platform>-<arch>/
-// (@veksa/shallowlint-rust-<platform>-<arch>) and dist/npm/rust/ (@veksa/shallowlint-rust, which lists them as
-// optional dependencies). A platform without a built binary is left out, so CI can package the one it built. Like
-// Swift's it is opt-in: only a repository with Rust installs it.
-//
-// `node scripts/npm-packages.mjs csharp` does the same for the C# frontend, a NativeAOT binary per platform built
-// into dist/csharp/<platform>-<arch>/: @veksa/shallowlint-csharp-<platform>-<arch> and @veksa/shallowlint-csharp.
+// `node scripts/npm-packages.mjs rust` writes the Rust frontend's packages from the binaries built into
+// dist/rust/<platform>-<arch>/: dist/npm/rust-<platform>-<arch>/ (@veksa/shallowlint-rust-<platform>-<arch>) and
+// dist/npm/rust/ (@veksa/shallowlint-rust, which lists them as optional dependencies). A platform without a built
+// binary is left out, so CI can package the one it built. Like Kotlin's it is not a dependency of shallowlint: only a
+// repository with Rust installs it and pays for its size. `swift` and `csharp` do the same for these languages.
 
-import {execFileSync} from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -42,27 +32,37 @@ export const platforms = {
   'win32-x64': 'windows-amd64',
 };
 
-// The platforms the Rust and C# frontends are built for (npm platform-arch), the targets the release workflow builds.
-export const rustPlatforms = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'];
-export const csharpPlatforms = rustPlatforms;
+// The frontends that are a binary per platform: the platforms they are built for (npm platform-arch), and where each
+// has its own version, which must be package.json's.
+const nativePlatforms = ['darwin-arm64', 'darwin-x64', 'linux-arm64', 'linux-x64', 'win32-x64'];
+const natives = {
+  swift: {
+    language: 'Swift',
+    platforms: ['darwin-arm64', 'darwin-x64'],
+    versionFile: 'swift/Sources/ShallowlintSwift/Version.swift',
+    version: /frontendVersion = "([^"]*)"/,
+  },
+  rust: {
+    language: 'Rust',
+    platforms: nativePlatforms,
+    versionFile: 'rust/Cargo.toml',
+    version: /^version = "([^"]*)"/m,
+  },
+  csharp: {
+    language: 'C#',
+    platforms: nativePlatforms,
+    versionFile: 'csharp/shallowlint-csharp.csproj',
+    version: /<Version>([^<]*)<\/Version>/,
+  },
+};
 
 const wanted = process.argv.slice(2);
 if (wanted.length === 1 && wanted[0] === 'kotlin') {
   kotlin();
   process.exit(0);
 }
-if (wanted.length === 1 && wanted[0] === 'swift') {
-  swift();
-  process.exit(0);
-}
-if (wanted.length === 1 && wanted[0] === 'rust') {
-  const cargo = fs.readFileSync(path.join(root, 'rust', 'Cargo.toml'), 'utf8');
-  native('rust', 'Rust', rustPlatforms, /^version = "([^"]*)"/m.exec(cargo)?.[1], 'rust/Cargo.toml');
-  process.exit(0);
-}
-if (wanted.length === 1 && wanted[0] === 'csharp') {
-  const project = fs.readFileSync(path.join(root, 'csharp', 'shallowlint-csharp.csproj'), 'utf8');
-  native('csharp', 'C#', csharpPlatforms, /<Version>([^<]*)<\/Version>/.exec(project)?.[1], 'csharp/shallowlint-csharp.csproj');
+if (wanted.length === 1 && Object.hasOwn(natives, wanted[0])) {
+  native(wanted[0], natives[wanted[0]]);
   process.exit(0);
 }
 for (const name of wanted) {
@@ -133,8 +133,8 @@ function kotlin() {
   console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
 }
 
-// The Swift frontend's packages: a binary per macOS architecture, and the package a repository installs.
-function swift() {
+// A native frontend's packages: a binary per platform, and the package a repository installs.
+function native(id, {language, platforms: builtFor, versionFile, version}) {
   const common = {
     version: pkg.version,
     license: pkg.license,
@@ -143,73 +143,11 @@ function swift() {
     repository: pkg.repository,
     keywords: pkg.keywords,
   };
-  const meta = '@veksa/shallowlint-swift';
-  const optionalDependencies = {};
-  // Both architectures build into one folder; the universal binary there is split into a slice per package.
-  const build = ['build', '-c', 'release', '--arch', 'arm64', '--arch', 'x86_64'];
-  const swiftDir = path.join(root, 'swift');
-  const binPath = execFileSync('swift', [...build, '--show-bin-path'], {cwd: swiftDir, encoding: 'utf8'}).trim();
-  const universal = path.join(binPath, 'shallowlint-swift');
-  if (!fs.existsSync(universal)) throw new Error(`no ${universal}: run swift ${build.join(' ')} in swift/ first`);
-  for (const [cpu, arch] of [['arm64', 'arm64'], ['x64', 'x86_64']]) {
-    const name = `${meta}-darwin-${cpu}`;
-    const dir = path.join(root, 'dist', 'npm', `swift-darwin-${cpu}`);
-    fs.rmSync(dir, {recursive: true, force: true});
-    fs.mkdirSync(path.join(dir, 'bin'), {recursive: true});
-    const target = path.join(dir, 'bin', 'shallowlint-swift');
-    execFileSync('lipo', [universal, '-thin', arch, '-output', target]);
-    fs.chmodSync(target, 0o755);
-    fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE'));
-    const manifest = {
-      name,
-      ...common,
-      description: `The darwin-${cpu} binary of the Swift frontend of ${about}.`,
-      os: ['darwin'],
-      cpu: [cpu],
-      files: ['bin'],
-      preferUnplugged: true,
-    };
-    fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-    fs.writeFileSync(
-      path.join(dir, 'README.md'),
-      `# ${name}\n\nThe darwin-${cpu} binary of the Swift frontend of [shallowlint](https://github.com/veksa/shallowlint). Install \`${meta}\` instead.\n`,
-    );
-    optionalDependencies[name] = pkg.version;
-    console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
-  }
-  const dir = path.join(root, 'dist', 'npm', 'swift');
-  fs.rmSync(dir, {recursive: true, force: true});
-  fs.mkdirSync(dir, {recursive: true});
-  fs.copyFileSync(path.join(root, 'LICENSE'), path.join(dir, 'LICENSE'));
-  fs.copyFileSync(path.join(root, 'npm', 'swift', 'README.md'), path.join(dir, 'README.md'));
-  const manifest = {
-    name: meta,
-    ...common,
-    description: `The Swift frontend of ${about}: installs the macOS binary of this machine's architecture.`,
-    files: [],
-    optionalDependencies,
-    peerDependencies: {shallowlint: pkg.version},
-  };
-  fs.writeFileSync(path.join(dir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  console.log(`${meta}@${pkg.version} → ${path.relative(root, dir)}`);
-}
-
-
-// A native frontend's packages (Rust's, C#'s): a binary per platform, and the package a repository installs. Its
-// own version, read from its build file, must be package.json's.
-function native(id, language, nativePlatforms, ownVersion, versionFile) {
-  const common = {
-    version: pkg.version,
-    license: pkg.license,
-    author: pkg.author,
-    homepage: pkg.homepage,
-    repository: pkg.repository,
-    keywords: pkg.keywords,
-  };
-  if (ownVersion !== pkg.version) throw new Error(`${versionFile} is at ${ownVersion}, package.json at ${pkg.version}`);
+  const own = version.exec(fs.readFileSync(path.join(root, versionFile), 'utf8'))?.[1];
+  if (own !== pkg.version) throw new Error(`${versionFile} is at ${own}, package.json at ${pkg.version}`);
   const meta = `@veksa/shallowlint-${id}`;
   const optionalDependencies = {};
-  for (const platform of nativePlatforms) {
+  for (const platform of builtFor) {
     const [os, cpu] = platform.split('-');
     const exe = os === 'win32' ? '.exe' : '';
     const built = path.join(root, 'dist', id, platform, `shallowlint-${id}${exe}`);
@@ -242,7 +180,7 @@ function native(id, language, nativePlatforms, ownVersion, versionFile) {
     console.log(`${name}@${pkg.version} → ${path.relative(root, dir)}`);
   }
   // The meta package lists every platform, built here or not: the release builds them all.
-  for (const platform of nativePlatforms) optionalDependencies[`${meta}-${platform}`] = pkg.version;
+  for (const platform of builtFor) optionalDependencies[`${meta}-${platform}`] = pkg.version;
   const dir = path.join(root, 'dist', 'npm', id);
   fs.rmSync(dir, {recursive: true, force: true});
   fs.mkdirSync(dir, {recursive: true});
