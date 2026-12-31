@@ -296,7 +296,7 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         {
             if (@interface.TypeKind == TypeKind.Error) continue;
             foreach (var member in @interface.GetMembers())
-                if (type.FindImplementationForInterfaceMember(member) is { } implementation && KeyOf(implementation) is { } key) implementing.TryAdd(key, 0);
+                if ((type.FindImplementationForInterfaceMember(member) ?? Namesake(type, member)) is { } implementation && KeyOf(implementation) is { } key) implementing.TryAdd(key, 0);
         }
         // An interface the code names and nothing resolves (a library's) may be met by any public method.
         var unknown = type.DeclaringSyntaxReferences.Select(part => part.GetSyntax()).OfType<BaseTypeDeclarationSyntax>()
@@ -308,6 +308,25 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         foreach (var member in type.GetMembers().Where(member => member.DeclaredAccessibility == Accessibility.Public && member is IMethodSymbol or IPropertySymbol or IEventSymbol))
             if (KeyOf(member) is { } key) implementing.TryAdd(key, 0);
     }
+
+    /// <summary>
+    /// The method that meets an interface's one where the compiler finds none: a type nothing resolves (a package's, or
+    /// `Rect` of Unity) is never the same type to it in two assemblies. Told by the name and the number of parameters, and
+    /// among overloads by the names of their types.
+    /// </summary>
+    private static IMethodSymbol? Namesake(INamedTypeSymbol type, ISymbol member)
+    {
+        if (member is not IMethodSymbol { IsAbstract: true, MethodKind: MethodKind.Ordinary } wanted) return null;
+        for (var @class = type; @class is { TypeKind: not TypeKind.Interface }; @class = @class.BaseType)
+        {
+            var namesakes = @class.GetMembers(wanted.Name).OfType<IMethodSymbol>()
+                .Where(own => own.DeclaredAccessibility == Accessibility.Public && own.Parameters.Length == wanted.Parameters.Length).ToList();
+            if (namesakes.Count > 0) return namesakes.Find(own => TypeNames(own).SequenceEqual(TypeNames(wanted))) ?? namesakes[0];
+        }
+        return null;
+    }
+
+    private static IEnumerable<string> TypeNames(IMethodSymbol method) => method.Parameters.Select(parameter => parameter.Type.Name);
 
     [GeneratedRegex("^I[A-Z]")]
     private static partial Regex InterfaceName();

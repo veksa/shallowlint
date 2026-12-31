@@ -34,7 +34,8 @@ A member is not reported when something other than a direct call may reach it:
   that meets an interface of a third-party package — a generated gRPC server interface, a router's handler — looks
   uncalled. Download the modules before checking, or keep such a finding in the baseline. A C# member that names its
   interface (`event Action IDoor.Opened`) can be called through the interface alone, so it is left alone also when the
-  interface comes from a package.
+  interface comes from a package. A C# method with a parameter of a type nothing resolves (a package's, Unity's `Rect`)
+  meets the interface's method of the same name and number of parameters.
 - **TypeScript checks types by shape**: a class whose instance goes where another type is expected — an argument, an
   initializer, a returned value, a property or an array element, an assigned value — meets that type without naming
   it, and the members the type has are called through it. A constructor handed where `Type<T>` is expected meets what

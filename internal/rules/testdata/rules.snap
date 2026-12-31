@@ -1597,13 +1597,19 @@ shallowlint: 0 errors, 2 warnings
 `;
 
 exports[`csharp dead-member > fires where it should, with a stable message 1`] = `
-"warning[dead-member]: 3 members of Phone are never called: Dropped, Weight, Shake
+"warning[dead-member]: 2 members of Counter are never called: Send, Send
+  --> src/Counter.cs:13:17
+   = help: delete them
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:src/Counter.cs#Counter
+
+warning[dead-member]: 3 members of Phone are never called: Dropped, Weight, Shake
   --> src/Phone.cs:30:27
    = help: delete them
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:src/Phone.cs#Phone
 
-shallowlint: 0 errors, 1 warning
+shallowlint: 0 errors, 2 warnings
 "
 `;
 
