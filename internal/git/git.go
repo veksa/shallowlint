@@ -27,14 +27,15 @@ var inherited = []string{"GIT_DIR", "GIT_COMMON_DIR", "GIT_WORK_TREE", "GIT_IMPL
 	"GIT_OBJECT_DIRECTORY", "GIT_ALTERNATE_OBJECT_DIRECTORIES"}
 
 // Run returns what git prints. The hooks of the repository stay out of it: what shallowlint does in git is not the
-// person's work.
+// person's work. Nor does it fetch the large files that Git LFS keeps elsewhere: no code is among them.
 func (c Call) Run(args ...string) ([]byte, error) {
 	command := exec.Command("git", append([]string{"-c", "core.hooksPath=/dev/null"}, args...)...)
 	command.Dir = c.Folder
 	command.Env = append(slices.DeleteFunc(os.Environ(), func(variable string) bool {
 		name, _, _ := strings.Cut(variable, "=")
 		return slices.Contains(inherited, name)
-	}), c.Env...)
+	}), "GIT_LFS_SKIP_SMUDGE=1")
+	command.Env = append(command.Env, c.Env...)
 	command.Stdin = bytes.NewReader(c.Input)
 	var stdout, stderr bytes.Buffer
 	command.Stdout = &stdout
