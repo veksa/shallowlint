@@ -6,7 +6,7 @@
     {
       "config": "ProjectSettings/ProjectVersion.txt",
       "dir": "",
-      "files": 16
+      "files": 17
     },
     {
       "config": "DotNet/Tests/Game.Tests.csproj",
@@ -40,6 +40,14 @@
       "parent": "Assets/Editor",
       "files": [
         "Assets/Editor/Crate.cs"
+      ],
+      "project": "ProjectSettings/ProjectVersion.txt"
+    },
+    {
+      "id": "Assets/Editor/DemoImporter",
+      "parent": "Assets/Editor",
+      "files": [
+        "Assets/Editor/DemoImporter.cs"
       ],
       "project": "ProjectSettings/ProjectVersion.txt"
     },
@@ -260,6 +268,89 @@
       "exported": true,
       "visibility": "public",
       "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "Assets/Editor/DemoImporter.cs:116",
+      "name": "DemoImporter",
+      "kind": "class",
+      "module": "Assets/Editor/DemoImporter",
+      "file": "Assets/Editor/DemoImporter.cs",
+      "line": 6,
+      "column": 25,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [
+        "ScriptedImporter"
+      ],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": "ScriptedImporter",
+      "supertypes": [
+        "ScriptedImporter"
+      ]
+    },
+    {
+      "key": "Assets/Editor/DemoImporter.cs:183",
+      "name": "OnImportAsset",
+      "kind": "method",
+      "module": "Assets/Editor/DemoImporter",
+      "file": "Assets/Editor/DemoImporter.cs",
+      "line": 8,
+      "column": 30,
+      "parent": "Assets/Editor/DemoImporter.cs:116",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null,
+      "implements": true
+    },
+    {
+      "key": "Assets/Editor/DemoImporter.cs:330",
+      "name": "GatherDependenciesFromSourceFile",
+      "kind": "method",
+      "module": "Assets/Editor/DemoImporter",
+      "file": "Assets/Editor/DemoImporter.cs",
+      "line": 11,
+      "column": 25,
+      "parent": "Assets/Editor/DemoImporter.cs:116",
+      "exported": false,
+      "visibility": "private",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null,
+      "implements": true
+    },
+    {
+      "key": "Assets/Editor/DemoImporter.cs:466",
+      "name": "GatherNames",
+      "kind": "method",
+      "module": "Assets/Editor/DemoImporter",
+      "file": "Assets/Editor/DemoImporter.cs",
+      "line": 14,
+      "column": 25,
+      "parent": "Assets/Editor/DemoImporter.cs:116",
+      "exported": false,
+      "visibility": "private",
+      "static": true,
       "readonly": false,
       "decorators": [],
       "forwardsTo": null,
@@ -1616,6 +1707,15 @@
       "specifier": "Assets/Scripts/Greeting",
       "file": "DotNet/Tests/GreetingTests.cs",
       "line": 8
+    },
+    {
+      "from": "Assets/Editor/DemoImporter",
+      "to": "package:UnityEditor.AssetImporters",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "UnityEditor.AssetImporters",
+      "file": "Assets/Editor/DemoImporter.cs",
+      "line": 0
     },
     {
       "from": "Assets/Editor/Exporter",

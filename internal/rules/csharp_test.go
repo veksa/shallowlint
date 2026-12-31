@@ -8,14 +8,14 @@ import (
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
-// TestCSharpMethodsABuildStartsAreAlive: a config, a comment and a shell variable name the methods of a class no code
-// calls; the one they do not name is reported.
-func TestCSharpMethodsABuildStartsAreAlive(t *testing.T) {
+// TestCSharpMethodsUnityCallsByNameAreAlive: a config, a comment and a shell variable name the methods a build starts,
+// and the editor asks an importer for its dependencies; the one method beside them that nothing calls is reported.
+func TestCSharpMethodsUnityCallsByNameAreAlive(t *testing.T) {
 	var got []string
 	for _, finding := range caseFindings(t, frontend.CSharp, "dead-export", "fires", rules.DeadMember) {
 		got = append(got, finding.Message)
 	}
-	if want := []string{"Shipping.Nobody is never called"}; !slices.Equal(got, want) {
+	if want := []string{"DemoImporter.GatherNames is never called", "Shipping.Nobody is never called"}; !slices.Equal(got, want) {
 		t.Errorf("findings %q, want %q", got, want)
 	}
 }

@@ -360,6 +360,7 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         "OnPreprocessCameraDescription", "OnPreprocessLightDescription", "OnPreprocessMaterialDescription", "OnPostprocessCubemap",
         "OnPostprocessTexture3D", "OnPostprocessTexture2DArray", "GetPostprocessOrder", "GetVersion", "OnStateEnter", "OnStateUpdate",
         "OnStateExit", "OnStateMove", "OnStateIK", "OnStateMachineEnter", "OnStateMachineExit", "OnBeforeSerialize", "OnAfterDeserialize",
+        "GatherDependenciesFromSourceFile",
     ];
 
     // ------------------------------------------------------------------ keys
