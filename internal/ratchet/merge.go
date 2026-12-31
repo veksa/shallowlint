@@ -38,7 +38,8 @@ var recordLine = regexp.MustCompile(`^(\s*)("(?:[^"\\]|\\.)*"): (-?[0-9][0-9.eE+
 // and give a key twice when both changed its metric. The higher one stands then: what was fixed on one branch may still
 // be there on the other. Any other text comes back as it is.
 func mended(data []byte) []byte {
-	head, findings, ok := strings.Cut(string(data), "\"findings\": {\n")
+	// On Windows git may check the file out with a carriage return on every line.
+	head, findings, ok := strings.Cut(strings.ReplaceAll(string(data), "\r\n", "\n"), "\"findings\": {\n")
 	if !ok {
 		return data
 	}

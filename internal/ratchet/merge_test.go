@@ -67,6 +67,19 @@ func TestMendedLeavesWhatWasNotMergedAlone(t *testing.T) {
 	}
 }
 
+// Git on Windows may end every line of the file it merges with a carriage return.
+func TestAMergedBaselineIsReadWithCarriageReturnsToo(t *testing.T) {
+	file := filepath.Join(t.TempDir(), BaselineFile)
+	text := "{\n  \"shallowlint\": 1,\n  \"findings\": {\n    \"a\": 1\n    \"b\": 2,\n  }\n}\n"
+	if err := os.WriteFile(file, []byte(strings.ReplaceAll(text, "\n", "\r\n")), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	merged, err := ReadBaseline(file)
+	if err != nil || !reflect.DeepEqual(merged.metrics, map[string]float64{"a": 1, "b": 2}) {
+		t.Errorf("%v, %v", merged, err)
+	}
+}
+
 func TestABaselineWithConflictsSaysHowToMergeIt(t *testing.T) {
 	file := filepath.Join(t.TempDir(), BaselineFile)
 	text := "{\n  \"shallowlint\": 1,\n  \"findings\": {\n<<<<<<< HEAD\n    \"a\": 1\n=======\n    \"b\": 1\n>>>>>>> side\n  }\n}\n"
