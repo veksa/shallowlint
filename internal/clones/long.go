@@ -70,7 +70,8 @@ func (m measure) own(from, to, self int) length {
 	for i := from; i < to; i++ {
 		if inner, ok := m.inner[i]; ok && i != self {
 			found.lines += max(0, inner.endLine-inner.line-1)
-			i += len(inner.tokens) - 1
+			// An empty body starts at its closing brace.
+			i += max(0, len(inner.tokens)-1)
 			continue
 		}
 		if open, end := m.switchAt(i, to); end > 0 {
