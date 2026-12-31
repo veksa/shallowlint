@@ -132,6 +132,37 @@ func TestImportsResolveFromDiskAlone(t *testing.T) {
 	}
 }
 
+// Two modules of one repository may have the same path, as copies and exercises do: each imports its own packages.
+func TestModulesOfOnePathImportTheirOwnPackages(t *testing.T) {
+	root := t.TempDir()
+	write(t, root, map[string]string{
+		"one/go.mod":         "module app\n\ngo 1.22\n",
+		"one/main.go":        "package main\n\nimport \"app/store\"\n\nfunc main() { store.Open() }\n",
+		"one/store/store.go": "package store\n\nfunc Open() {}\n",
+		"two/go.mod":         "module app\n\ngo 1.22\n",
+		"two/main.go":        "package main\n\nimport (\n\t\"app/mail\"\n\t\"app/store\"\n)\n\nfunc main() { store.Open(); mail.Send() }\n",
+		"two/mail/mail.go":   "package mail\n\nfunc Send() {}\n",
+		"two/store/store.go": "package store\n\nfunc Open() {}\n",
+	})
+	result, err := Read(Input{Root: root, Toolchain: FindToolchain(), Projects: []Project{
+		{Dir: "one", Files: []string{"one/main.go", "one/store/store.go"}},
+		{Dir: "two", Files: []string{"two/main.go", "two/mail/mail.go", "two/store/store.go"}},
+	}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, edge := range result.Imports {
+		got = append(got, edge.From+" -> "+edge.To)
+	}
+	if want := []string{"one -> one/store", "two -> two/mail", "two -> two/store"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("imports %q, want %q", got, want)
+	}
+	if len(result.UnresolvedImports) > 0 {
+		t.Errorf("unresolved %q", result.UnresolvedImports)
+	}
+}
+
 func TestToolchainIsFoundWithoutRunningGo(t *testing.T) {
 	home := t.TempDir()
 	write(t, home, map[string]string{"env": "GOMODCACHE=" + filepath.Join(home, "cache") + "\n", "cache/x": ""})

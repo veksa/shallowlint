@@ -190,6 +190,10 @@ func (l *loader) resolve(importPath string, from *pkg) (string, kind) {
 	apart := l.apart && from.kind == fromModule
 	for _, mod := range l.modules {
 		if within(importPath, mod.Path) && !apart {
+			// Copies and exercises share a path (`module app`): a package imports from its own module.
+			if s := from.scope; s != nil && s.mod != nil && s.mod.Path == mod.Path {
+				mod = s.mod
+			}
 			dir := filepath.Join(mod.Dir, filepath.FromSlash(strings.TrimPrefix(strings.TrimPrefix(importPath, mod.Path), "/")))
 			if l.isDir(dir) {
 				return dir, l.kindOf(dir)
