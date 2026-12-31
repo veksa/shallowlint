@@ -130,6 +130,8 @@ jobs:
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
+      # A connection of these machines hangs now and then, and Go gives up on the first one.
+      - run: for attempt in 1 2 3 4; do go mod download && exit 0; sleep 20; done; exit 1
       - run: go vet ./...
       - run: go test ./...
       - run: go build -o dist/ ./cmd/shallowlint
