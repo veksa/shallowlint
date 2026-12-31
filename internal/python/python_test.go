@@ -479,7 +479,7 @@ func TestAStringThatNamesAModulesObjectUsesIt(t *testing.T) {
 func TestAnImportMayNameAnotherProjectOfTheRepository(t *testing.T) {
 	r := buildProjects(t, map[string]string{
 		"api/api/__init__.py":         "",
-		"api/api/run.py":              "import acme.core.text\nfrom kit import tidy\nfrom common import text\nfrom shared import near\nimport docker\nfrom kit.missing import x\nimport json\n",
+		"api/api/run.py":              "import acme.core.text\nfrom kit import tidy\nfrom common import text\nfrom shared import near\nimport docker\nfrom kit.missing import x\nimport json\nfrom api.version import V\n",
 		"api/shared.py":               "near = 1\n",
 		"kit/src/kit/__init__.py":     "def tidy(): ...\n",
 		"kit/shared.py":               "near = 2\n",
@@ -488,6 +488,8 @@ func TestAnImportMayNameAnotherProjectOfTheRepository(t *testing.T) {
 		"one/common/__init__.py":      "text = 1\n",
 		"two/common/__init__.py":      "text = 2\n",
 		"two/docker/build.py":         "",
+		"two/api/__init__.py":         "",
+		"two/api/version.py":          "V = 1\n",
 		"three/src/acme/http/text.py": "",
 	}, "api", "kit", "core", "one", "two", "three")
 	var got []string

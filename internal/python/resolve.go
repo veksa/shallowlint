@@ -146,8 +146,9 @@ func (b *builder) absolute(f *file, dotted string) []*mod {
 			}
 		}
 	}
-	// A folder with no __init__.py may be another project's own, named as the package it holds: `kit/src/kit`.
-	if (len(best) < len(segments) || best[len(best)-1].file == nil) && !stdlib[segments[0]] {
+	// Python looks no further than the first package of the name. A folder with no __init__.py is none, and may be the
+	// other project's own, named as the package it holds: `kit/src/kit`.
+	if (best == nil || best[0].file == nil) && (len(best) < len(segments) || best[len(best)-1].file == nil) && !stdlib[segments[0]] {
 		if mods := b.installed(segments); mods != nil {
 			return mods
 		}
