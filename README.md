@@ -59,11 +59,11 @@ error[field-leak]: RunQueue.items is changed and read by src/sched/policy, outsi
 
 ## Built for real projects
 
-- **Six languages, one report.** TypeScript and JavaScript, Go and Python are built in; Kotlin, Swift and Rust come
-  with an opt-in frontend package (see [Languages](#languages)). The rules are the same for all of them, and each
+- **Seven languages, one report.** TypeScript and JavaScript, Go and Python are built in; Kotlin, Swift, Rust and C#
+  come with an opt-in frontend package (see [Languages](#languages)). The rules are the same for all of them, and each
   rule's docs say how it reads each language.
 - **Monorepos.** It finds every project under the folder — a `tsconfig.json`, a Gradle project, a Swift package or
-  Xcode project, a Cargo package, a Go module, a Python project — and checks each separately: the server, the web app
+  Xcode project, a Cargo package, a .NET or Unity project, a Go module, a Python project — and checks each separately: the server, the web app
   and the mobile app in one repository are separate projects.
 - **Node and NestJS servers, React and React Native clients.** Every TypeScript reference goes through the type
   checker, so path aliases, `index.ts` barrels, `.tsx` and platform files (`.ios.ts`, `.android.ts`, `.native.ts`)
@@ -218,7 +218,7 @@ jobs:
 Its inputs are `path` (default `.`), `base`, `format` (default `github`), `output` (a file for the report, e.g.
 SARIF to upload). Its `actions/setup-go` step puts Go on the `PATH` for the rest of the job.
 
-The action builds only the main binary: TypeScript, Go and Python need nothing more. Kotlin, Swift and Rust are read
+The action builds only the main binary: TypeScript, Go and Python need nothing more. Kotlin, Swift, Rust and C# are read
 when their frontend packages are in the repository's `devDependencies` (so `npm ci` installs them into
 `node_modules`) or when the `SHALLOWLINT_*` variables point at them; Kotlin needs Java 17+ on the runner, and Swift a
 macOS runner. Without them those languages are skipped with a warning.

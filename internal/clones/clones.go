@@ -1,5 +1,5 @@
 // Package clones finds function bodies that are copies of each other, and modules that are near copies. It reads the
-// model's source files itself, with one small lexer for the six languages: a body is cut into tokens, its names are
+// model's source files itself, with one small lexer for all the languages: a body is cut into tokens, its names are
 // renamed in order of first use, its literals made one token each, and the result hashed. Names after a dot stay as
 // written: two bodies that call the same members on differently named things are copies; two that only share a shape
 // are not. Same-named functions of modules that share several names are compared token by token, and the string
