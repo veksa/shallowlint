@@ -704,7 +704,8 @@ func (w *walker) importFrom(n *parser.ImportFrom, c ctx) {
 		}
 		reexport := c.s.kind == sModule && (w.f.init || alias.AsName == alias.Name || w.f.all[bound])
 		sym := w.b.lookupMember(source, alias.Name)
-		if sym.mod != nil && (source.file == nil || source.file.top[alias.Name] == nil) {
+		// A package that imports its own submodule (`from . import views` in its __init__.py) binds the name itself.
+		if sym.mod != nil && (source.file == nil || source.file == w.f || source.file.top[alias.Name] == nil) {
 			sub := specifier + "." + alias.Name
 			if strings.HasSuffix(specifier, ".") {
 				sub = specifier + alias.Name

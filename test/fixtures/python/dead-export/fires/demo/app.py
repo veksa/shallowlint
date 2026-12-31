@@ -1,3 +1,4 @@
+import demo.hooks
 from demo import plugins
 from demo.greet import Greeter, polite_greeter
 

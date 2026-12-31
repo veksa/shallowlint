@@ -454,7 +454,14 @@ error[module-cycle]: 2 modules import each other: demo/gamma, demo/hub
    = help: cut demo/gamma -> demo/hub: 1 reference
    = key: module-cycle:demo/gamma+demo/hub
 
-shallowlint: 2 errors, 0 warnings
+error[module-cycle]: 2 modules import each other: demo/site, demo/site/pages
+  --> demo/site/pages.py:1:1
+   = note: demo/site -> demo/site/pages at demo/site/__init__.py:6 uses HOME
+   = note: demo/site/pages -> demo/site at demo/site/pages.py:1 uses title
+   = help: cut demo/site/pages -> demo/site: 2 references
+   = key: module-cycle:demo/site+demo/site/pages
+
+shallowlint: 3 errors, 0 warnings
 "
 `;
 
@@ -1019,6 +1026,12 @@ warning[dead-export]: whisper is used only by tests
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:demo/greet.py#whisper
 
+warning[dead-export]: linger is exported but never used
+  --> demo/hooks/parting.py:11:5
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:demo/hooks/parting.py#linger
+
 warning[dead-export]: nothing in demo/legacy.py is used: its 2 exports are dead (old_greet, old_farewell)
   --> demo/legacy.py:2:5
    = help: delete the file
@@ -1050,7 +1063,7 @@ warning[dead-export]: title is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:kit/src/demo_kit/text.py#title
 
-shallowlint: 0 errors, 9 warnings
+shallowlint: 0 errors, 10 warnings
 "
 `;
 

@@ -59,7 +59,8 @@ so it is lazy, as is a module-level import whose names are used only inside func
 **warning** — the usual way Python code breaks a cycle, which still leaves the modules depending on each other.
 Imports under `if TYPE_CHECKING:` are type edges and do not count. `import a.b.c` gives an edge to the deepest module
 of the repository it names, and one to each package on the way whose `__init__.py` holds code (`a`, `a.b`): Python runs
-them first. An empty `__init__.py`, or one with only a docstring, gives none.
+them first. An empty `__init__.py`, or one with only a docstring, gives none. `from . import views` in a package's own
+`__init__.py` gives one to the submodule, so a `views.py` that imports the package back closes a cycle.
 
 ## Why
 
