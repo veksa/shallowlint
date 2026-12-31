@@ -201,7 +201,9 @@ impl<'w> Walker<'w> {
         if def.kind == Kind::Mod {
             return;
         }
-        self.out.pairs.push(Pair { file: self.file, at, target, kind });
+        if self.w.emits(self.module, self.file) {
+            self.out.pairs.push(Pair { file: self.file, at, target, kind });
+        }
         if self.emit && def.key.is_some() {
             self.out.refs.push(RefRec {
                 target,
@@ -220,11 +222,12 @@ impl<'w> Walker<'w> {
 
     // ---- items ----
 
-    /// Walks the items of a module, recording the references of those the model holds.
+    /// Walks the items of a module, recording their references: the model holds those of its own items, and what a
+    /// generated file uses is in use.
     pub fn walk_module(&mut self, module: ModId) {
         let items = self.w.module(module).items.clone();
         for (file, item) in items {
-            if !self.w.emits(module, file) {
+            if !self.w.owns(module, file) {
                 continue;
             }
             self.module = module;

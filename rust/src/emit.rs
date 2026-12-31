@@ -106,7 +106,7 @@ pub fn model(w: &World, out: &Out) -> String {
     let mut edges = Edges::new();
     let references = references(w, out, &mut edges);
     package_uses(w, &mut edges);
-    let lists = [
+    let mut lists = vec![
         ("projects", projects(w, &files)),
         ("modules", modules(w, &files)),
         ("items", items(w)),
@@ -114,6 +114,10 @@ pub fn model(w: &World, out: &Out) -> String {
         ("imports", imports(edges)),
         ("diagnostics", diagnostics(w)),
     ];
+    let left_out = left_out_uses(w, out);
+    if !left_out.is_empty() {
+        lists.push(("leftOutUses", left_out));
+    }
     for (i, (name, lines)) in lists.into_iter().enumerate() {
         s.push_str(if i == 0 { ",\"" } else { "],\"" });
         s.push_str(name);
@@ -313,7 +317,7 @@ fn note_edge(edges: &mut Edges, from: String, to: String, kind: &'static str, fi
 fn references(w: &World, out: &Out, edges: &mut Edges) -> Vec<String> {
     let mut refs: Vec<(String, usize, String, String)> = vec![];
     let mut seen: BTreeSet<(String, usize, String, &'static str)> = BTreeSet::new();
-    for r in &out.refs {
+    for r in out.refs.iter().filter(|r| !w.file(r.file).generated) {
         let target = w.def(r.target);
         let Some(target_key) = &target.key else { continue };
         let from_key = r.from.and_then(|f| w.def(f).key.clone());
@@ -354,6 +358,19 @@ fn references(w: &World, out: &Out, edges: &mut Edges) -> Vec<String> {
     }
     refs.sort();
     refs.into_iter().map(|r| r.3).collect()
+}
+
+/// What the generated files use of the model's items. They are no code of the repository, but a program runs them, so
+/// that is in use; a test keeps nothing in use, whoever wrote it.
+fn left_out_uses(w: &World, out: &Out) -> Vec<String> {
+    let generated = out.refs.iter().filter(|r| w.file(r.file).generated && !r.test);
+    let targets: BTreeSet<&String> = generated.filter_map(|r| w.def(r.target).key.as_ref()).collect();
+    let line = |target: &String| {
+        let mut r = String::new();
+        Record::new(&mut r).str("target", target).end();
+        r
+    };
+    targets.into_iter().map(line).collect()
 }
 
 /// The edges that `use` of other packages makes.

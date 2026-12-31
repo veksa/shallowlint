@@ -793,7 +793,16 @@ impl World {
         false
     }
 
+    /// Whether a module's items from a file are the owning crate's walk of it.
+    pub fn owns(&self, module: ModId, file: FileId) -> bool {
+        self.file_owner[file] == Some(self.mods[module].krate)
+    }
+
     /// Whether a module's items from a file are the model's: the owning crate's walk, not generated code.
+    pub fn emits(&self, module: ModId, file: FileId) -> bool {
+        self.owns(module, file) && !self.files[file].generated
+    }
+
     /// Test-only code left out of a crate's own code: `#[cfg(test)]` items, outside a test crate.
     pub fn cfg_test(&self, file: FileId, attrs: &[Attribute]) -> bool {
         !self.in_test_crate(file) && is_cfg_test(attrs)
@@ -806,10 +815,6 @@ impl World {
 
     fn in_test_crate(&self, file: FileId) -> bool {
         self.file_owner.get(file).copied().flatten().is_some_and(|k| self.crates[k].test)
-    }
-
-    pub fn emits(&self, module: ModId, file: FileId) -> bool {
-        self.file_owner[file] == Some(self.mods[module].krate) && !self.files[file].generated
     }
 
     fn key_of(&self, file: FileId, at: usize, emit: bool) -> Option<String> {
