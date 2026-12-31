@@ -29,13 +29,13 @@ func scriptOptions() map[string]any {
 // files they import by a relative path that no project has either. Each package's files make one project, named by its
 // package.json and read with scriptOptions; what they import from a project's files stays that project's and only
 // counts as used.
-func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(string) bool, loose *looseFiles,
-	projects []*Project, packages map[string]*PackageInfo, generated map[string]string, host *configHost) []*Project {
+func scriptProjects(sources *sourceFiles, loose *looseFiles, homeless []string, host *configHost) []*Project {
 	if len(homeless) == 0 {
 		return nil
 	}
+	root := sources.repository.Root
 	taken := map[string]bool{}
-	for _, project := range projects {
+	for _, project := range loose.projects {
 		for _, file := range project.Files {
 			taken[file] = true
 		}
@@ -48,14 +48,14 @@ func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(s
 	for len(queue) > 0 {
 		file := queue[0]
 		queue = queue[1:]
-		text, err := os.ReadFile(filepath.Join(repository.Root, filepath.FromSlash(file)))
+		text, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
 		if err != nil {
 			continue
 		}
 		for _, imported := range syntax.ReadFacts(file, string(text)).Imports {
 			target := resolveRelative(file, imported.Specifier, loose.known)
 			if _, seen := group[target]; target == "" || seen || taken[target] || declaration.MatchString(target) ||
-				!orphan(target) {
+				!sources.orphan(target, loose) {
 				continue
 			}
 			group[target] = group[file]
@@ -66,8 +66,7 @@ func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(s
 	for file := range group {
 		files = append(files, file)
 	}
-	for file := range MarkedGenerated(repository, files) {
-		generated[file] = "linguist-generated"
+	for file := range sources.dropMarked(files) {
 		delete(group, file)
 	}
 	byDir := map[string][]string{}
@@ -84,12 +83,12 @@ func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(s
 		owned := byDir[dir]
 		slices.SortFunc(owned, textorder.CodeUnits)
 		config := path.Join(dir, "package.json")
-		configPath := filepath.Join(repository.Root, filepath.FromSlash(config))
+		configPath := filepath.Join(root, filepath.FromSlash(config))
 		var programFiles []string
 		for _, file := range owned {
-			programFiles = append(programFiles, filepath.Join(repository.Root, filepath.FromSlash(file)))
+			programFiles = append(programFiles, filepath.Join(root, filepath.FromSlash(file)))
 		}
-		base := filepath.Join(repository.Root, filepath.FromSlash(dir))
+		base := filepath.Join(root, filepath.FromSlash(dir))
 		parsed := tsoptions.ParseJsonConfigFileContent(map[string]any{"compilerOptions": scriptOptions(), "files": []any{}},
 			host, base, nil, configPath, nil, nil).WithFileNames(programFiles)
 		var diagnostics []string
@@ -105,7 +104,7 @@ func scriptProjects(repository RepositoryFiles, homeless []string, orphan func(s
 			Parsed:       parsed,
 			programFiles: programFiles,
 			Files:        owned,
-			Package:      packages[dir],
+			Package:      loose.packages[dir],
 			Presets:      []string{},
 			Platforms:    []Platform{""},
 			Diagnostics:  diagnostics,
