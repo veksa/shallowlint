@@ -597,6 +597,9 @@ func (w *walker) file(f *ast.File) {
 func (w *walker) visit(n ast.Node) bool {
 	if n == nil {
 		top := w.stack[len(w.stack)-1]
+		if body, ok := top.(*ast.BlockStmt); ok && w.isBody(body) {
+			w.depth--
+		}
 		w.stack = w.stack[:len(w.stack)-1]
 		switch top.(type) {
 		case *ast.FuncDecl, *ast.TypeSpec, *ast.ValueSpec, *ast.Field:
@@ -605,9 +608,6 @@ func (w *walker) visit(n ast.Node) bool {
 		switch top.(type) {
 		case *ast.FuncDecl, *ast.FuncLit:
 			w.params = w.params[:len(w.params)-1]
-		}
-		if body, ok := top.(*ast.BlockStmt); ok && w.isBody(body) {
-			w.depth--
 		}
 		return true
 	}
@@ -671,16 +671,13 @@ func (w *walker) keyOr(name *ast.Ident) string {
 	return ""
 }
 
-// isBody: the block is a function's body, whose code runs when the function is called, not at load time.
+// isBody: the block, the last node of the stack, is a function's body, whose code runs when the function is called,
+// not at load time.
 func (w *walker) isBody(block *ast.BlockStmt) bool {
 	if len(w.stack) < 2 {
 		return false
 	}
-	parent := w.stack[len(w.stack)-2]
-	if parent == block && len(w.stack) >= 3 {
-		parent = w.stack[len(w.stack)-3]
-	}
-	switch fn := parent.(type) {
+	switch fn := w.stack[len(w.stack)-2].(type) {
 	case *ast.FuncDecl:
 		return fn.Body == block
 	case *ast.FuncLit:

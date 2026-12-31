@@ -41,6 +41,15 @@ func Relaxed(from *engine.Limits, given engine.Limits) []engine.Limits {
 	return []engine.Limits{called, copied, given}
 }
 
+// Presets are built in function literals of the package, after a function of the file.
+var Presets = map[string]func() *engine.Limits{
+	"fast": func() *engine.Limits {
+		limits := &engine.Limits{}
+		limits.Max = 64
+		return limits
+	},
+}
+
 // Named fills in the value it returns.
 func Named() (limits engine.Limits) {
 	limits.Max = 4

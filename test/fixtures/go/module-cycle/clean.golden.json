@@ -16,7 +16,7 @@
 {"target":"orders/orders.go:115","from":"orders/orders.go:147","module":"orders","file":"orders/orders.go","line":8,"column":14,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"billing/billing.go:22","from":"orders/orders.go:147","module":"orders","file":"orders/orders.go","line":8,"column":42,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"orders/orders.go:129","from":"orders/orders.go:147","module":"orders","file":"orders/orders.go","line":8,"column":51,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":true,"platforms":null},
-{"target":"orders/orders.go:115","from":"orders/orders.go:207","module":"orders","file":"orders/orders.go","line":10,"column":15,"access":"type","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"orders/orders.go:115","from":"orders/orders.go:207","module":"orders","file":"orders/orders.go","line":10,"column":15,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"billing/billing.go:22","from":"orders/orders.go:207","module":"orders","file":"orders/orders.go","line":10,"column":43,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"orders/orders.go:129","from":"orders/orders.go:207","module":"orders","file":"orders/orders.go","line":10,"column":53,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null}
 ],"imports":[

@@ -35,7 +35,7 @@
 {"target":"state/state.go:334","from":"b/b.go:37","module":"b","file":"b/b.go","line":6,"column":94,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"state/state.go:215","from":"state/state.go:164","module":"state","file":"state/state.go","line":6,"column":15,"access":"call","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"state/state.go:116","from":"state/state.go:250","module":"state","file":"state/state.go","line":12,"column":15,"access":"write","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
-{"target":"state/state.go:304","from":"state/state.go:334","module":"state","file":"state/state.go","line":17,"column":14,"access":"type","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"state/state.go:304","from":"state/state.go:334","module":"state","file":"state/state.go","line":17,"column":14,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"state/state.go:334","from":"state/state.go:421","module":"state","file":"state/state.go","line":21,"column":10,"access":"mutate","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"state/state.go:316","from":"state/state.go:421","module":"state","file":"state/state.go","line":22,"column":6,"access":"write","inFunction":true,"inDecorator":false,"onLocal":true,"jsx":false,"handedOver":false,"platforms":null}
 ],"imports":[

@@ -343,3 +343,46 @@ func changes(r *Row, dest []any) {
 		}
 	}
 }
+
+// inFunctions lists, by the name of what they refer to, whether the references of a file run when a function is called.
+func inFunctions(t *testing.T, text string) map[string][]bool {
+	t.Helper()
+	root := t.TempDir()
+	write(t, root, map[string]string{"go.mod": "module example.com/app\n\ngo 1.22\n", "app.go": text})
+	result, err := Read(Input{Root: root, Projects: []Project{{Dir: "", Files: []string{"app.go"}}}, Toolchain: FindToolchain()})
+	if err != nil {
+		t.Fatal(err)
+	}
+	names := map[string]string{}
+	for _, item := range result.Items {
+		names[item.Key] = item.Name
+	}
+	found := map[string][]bool{}
+	for _, reference := range result.References {
+		found[names[reference.Target]] = append(found[names[reference.Target]], reference.InFunction)
+	}
+	return found
+}
+
+// Package-level code runs at load time wherever it stands in the file: a function above it does not make it run later.
+func TestCodeBelowAFunctionStillRunsAtLoadTime(t *testing.T) {
+	got := inFunctions(t, `package app
+
+var before = make1()
+
+func make1() int { return func() int { return inner }() }
+
+func after() { func() { _ = inner }() }
+
+var inner = 1
+var below = make2()
+var later = func() int { return make3() }
+
+func make2() int { return 2 }
+func make3() int { return 3 }
+`)
+	want := map[string][]bool{"make1": {false}, "inner": {true, true}, "make2": {false}, "make3": {true}}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("in functions %v, want %v", got, want)
+	}
+}
