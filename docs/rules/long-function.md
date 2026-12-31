@@ -20,9 +20,9 @@ One finding for each function; two of the same name in a file are one.
 
 ## Per language
 
-The scan reads the source files with the lexer `duplicate-code` uses, so it works for every language with or without
-its frontend; what a function body is stands in that rule's page. Lambdas of Kotlin, closures of Swift and Rust are a
-part of the function they are in.
+The scan reads the source files with the lexer `duplicate-code` uses; what a function body is stands in that rule's
+page. A language whose frontend is not installed is skipped. Lambdas of Kotlin, closures of Swift and Rust are a part of
+the function they are in.
 
 ## Why
 

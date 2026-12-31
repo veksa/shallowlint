@@ -91,7 +91,7 @@ func TestAMissingRustFrontendNamesTheMetaPackage(t *testing.T) {
 	if len(notes) != 1 || !strings.Contains(notes[0], "rust: skipped 1 Cargo package: install @veksa/shallowlint-rust or set SHALLOWLINT_RUST") {
 		t.Errorf("notes: %q", notes)
 	}
-	// The copy scan reads the sources of a skipped project itself: not its tests, not generated files.
+	// The sources of a skipped project: not its tests, not generated files.
 	if !reflect.DeepEqual(unread, []string{"src/lib.rs"}) {
 		t.Errorf("unread: %q", unread)
 	}

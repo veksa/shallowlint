@@ -672,8 +672,7 @@ func Extend(m *model.Model, options Options) Extended {
 	return extended
 }
 
-// unreadFiles are the source files of projects a frontend could not read, generated ones left out: the copy scan
-// reads them itself.
+// unreadFiles are the source files of projects a frontend could not read, generated ones left out.
 func unreadFiles(projects []Project, generated func(string) string) []string {
 	var files []string
 	for _, project := range projects {

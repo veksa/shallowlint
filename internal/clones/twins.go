@@ -83,8 +83,8 @@ func shapeOf(tokens []token) []uint32 {
 
 // twins pairs the modules of one language that declare at least minShared distinctive names in common, and compares
 // the bodies of every name they share. A distinctive name is not a generic one and is declared by few modules: at
-// most 8, or one in a hundred.
-func twins(functions []function) []model.Twin {
+// most 8, or one in a hundred. elsewhere are the declarations of a name in files that are not compared.
+func twins(functions []function, elsewhere map[string]int) []model.Twin {
 	type key struct{ unit, name string }
 	byUnit := map[key][]*function{}
 	language := map[string]string{}
@@ -117,7 +117,7 @@ func twins(functions []function) []model.Twin {
 				}
 				p := pair{a, b}
 				sharedNames[p] = append(sharedNames[p], name)
-				if len(units) <= maxUnits && !genericNames[name] {
+				if len(units)+elsewhere[name] <= maxUnits && !genericNames[name] {
 					distinctive[p]++
 				}
 			}

@@ -32,9 +32,9 @@ A function body is copied into another file, or written again in the same one.
 
 ## Per language
 
-The scan reads the source files itself, with one lexer for the seven languages, so it needs no frontend's model and
-works where a frontend is not installed: the sources of a project whose frontend could not run are read by their
-path, its tests and generated files left out. What a function body is:
+The scan reads the source files itself, with one lexer for the seven languages. A language whose frontend is not
+installed is skipped here as in every rule: only the frontend can tell which of its files are tests. What a function
+body is:
 
 - **TypeScript and JavaScript**: the braces of a `function`, a method, a getter or setter, a constructor, and an arrow
   function with a block body. An arrow with an expression body has no braces and is not a body. Template literals and

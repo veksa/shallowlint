@@ -41,11 +41,11 @@ names kept in two modules is one thing to fix, however long it is.
 
 ## Per language
 
-The scan reads the source files with the lexer `duplicate-code` uses, so it works for every language with or
-without its frontend. A constant is told by how it is written, not resolved: a value assembled from parts
-(`` `${prefix}:ready` ``, `"$name:ready"`, `"\(name):ready"`), an f-string, bytes, a character, or a multi-line
-string is not read. Which constant the code uses most is counted from the model's references, so it needs the
-language's frontend; without it the first constant by file is the owner.
+The scan reads the source files with the lexer `duplicate-code` uses. A constant is told by how it is written, not
+resolved: a value assembled from parts (`` `${prefix}:ready` ``, `"$name:ready"`, `"\(name):ready"`), an f-string,
+bytes, a character, or a multi-line string is not read. Which constant the code uses most is counted from the model's
+references. A language whose frontend is not installed is skipped, and a value one of its constants declares is not
+reported in the other languages either: that constant may be the owner.
 
 ## Why
 

@@ -31,11 +31,10 @@ One finding for each family of modules that copy each other, listing the modules
 
 ## Per language
 
-The scan reads the source files itself, with the lexer `duplicate-code` uses, so it works for every language with or
-without its frontend; what a function body is, per language, is the same as there. A module is what the model calls
-one: a TypeScript, Python, Kotlin, Swift, Rust or C# file, a Go package. A file of a language whose frontend could not run
-is a module of its own. Methods count by their name alone: two classes of one module with a method of one name are
-compared by the more alike pair.
+The scan reads the source files itself, with the lexer `duplicate-code` uses; what a function body is, per language, is
+the same as there, and a language whose frontend is not installed is skipped. A module is what the model calls one: a
+TypeScript, Python, Kotlin, Swift, Rust or C# file, a Go package. Methods count by their name alone: two classes of one
+module with a method of one name are compared by the more alike pair.
 
 ## Why
 

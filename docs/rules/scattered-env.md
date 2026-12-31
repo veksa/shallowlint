@@ -33,8 +33,8 @@ One finding for each variable and package root, listing the places that read or 
 
 ## Per language
 
-The scan reads the source files with the lexer `duplicate-code` uses, so it works for every language with or without
-its frontend. A key or a default built at run time (`process.env[name]`, `os.Getenv(prefix + "_URL")`) is not read. Go
+The scan reads the source files with the lexer `duplicate-code` uses; a language whose frontend is not installed is
+skipped. A key or a default built at run time (`process.env[name]`, `os.Getenv(prefix + "_URL")`) is not read. Go
 has no default operator: its defaults sit in an `if` after the read and are not compared, only `==` and `!=`
 comparisons are shown. A Kotlin or Swift read through a wrapper of the project's own is a call like any other and is
 not seen.

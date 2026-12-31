@@ -27,8 +27,12 @@ const Floor = 60
 // maxFile is the size in bytes of the largest file that is read: a bigger one is data or a bundle.
 const maxFile = 1 << 20
 
-// Scan reads the source files of the model under root, tests of other languages left out, and the unread files —
-// those of a language whose frontend could not run.
+// Scan reads the source files of the model under root, tests of other languages left out.
+//
+// unread are the files of the languages whose frontend is not installed. Only the frontend can tell which of them are
+// tests and what their modules are called, so nothing is said about them, nor about what the others have in common with
+// them: a check that lacks a frontend finds less than one that has it, and nothing else, so that a baseline holds for
+// both.
 func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 	tests := map[string]bool{}
 	for _, file := range m.Tests {
@@ -44,21 +48,14 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 			}
 		}
 	}
-	for _, file := range unread {
-		files = append(files, file)
-		if _, ok := units[file]; !ok {
-			units[file] = file
-		}
-	}
 	slices.Sort(files)
 	files = slices.Compact(files)
-	found := read(root, files)
 	var bodies []model.Body
 	var long []model.LongFunction
 	var functions []function
 	var uses []model.StringUse
 	var envs []model.EnvRead
-	for i, result := range found {
+	for i, result := range read(root, files) {
 		bodies = append(bodies, result.bodies...)
 		long = append(long, result.long...)
 		for _, f := range result.functions {
@@ -75,7 +72,39 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 				Write: read.write})
 		}
 	}
-	return model.Scanned{Bodies: shared(bodies), Long: long, Twins: twins(functions), Strings: twinStrings(uses), Envs: envs}
+	others := unknown(root, slices.DeleteFunc(slices.Clone(unread), func(file string) bool { return units[file] != "" }))
+	bodies = slices.DeleteFunc(bodies, func(body model.Body) bool { return others.bodies[body.Hash] })
+	uses = slices.DeleteFunc(uses, func(use model.StringUse) bool { return others.constants[use.Value] })
+	return model.Scanned{Bodies: shared(bodies), Long: long, Twins: twins(functions, others.names), Strings: twinStrings(uses), Envs: envs}
+}
+
+// unknownCode is what files no frontend read have: the bodies by their hashes, the values their constants declare, and
+// how many of the files declare a function of a name.
+type unknownCode struct {
+	bodies, constants map[string]bool
+	names             map[string]int
+}
+
+func unknown(root string, files []string) unknownCode {
+	code := unknownCode{bodies: map[string]bool{}, constants: map[string]bool{}, names: map[string]int{}}
+	for _, result := range read(root, files) {
+		for _, body := range result.bodies {
+			code.bodies[body.Hash] = true
+		}
+		for _, use := range result.strings {
+			if use.name != "" {
+				code.constants[use.value] = true
+			}
+		}
+		names := map[string]bool{}
+		for _, f := range result.functions {
+			names[f.name] = true
+		}
+		for name := range names {
+			code.names[name]++
+		}
+	}
+	return code
 }
 
 // twinStrings keeps the literals of the values a constant declares that more than one file writes, in file order.

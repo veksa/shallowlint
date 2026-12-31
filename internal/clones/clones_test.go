@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -144,21 +146,64 @@ func TestScanKeepsOnlyBodiesAnotherFileShares(t *testing.T) {
 	}
 }
 
-// A file of a language whose frontend did not run is in no module: the scan reads it when it is handed in.
-func TestScanReadsTheUnreadFilesItIsGiven(t *testing.T) {
+// Where the frontend of a language is missing, a check finds what it would find with it, less all that language takes part
+// in: a baseline written in one place holds in the other.
+func TestScanSaysNothingOfWhatUnreadFilesTakePartIn(t *testing.T) {
 	root := t.TempDir()
-	body := strings.Repeat("    total = total + item.price * item.count - discount(item, total)\n", 4)
-	src := "fn sum(items: &[Item]) -> i64 {\n    let mut total = 0;\n" + body + "    total\n}\n"
-	for _, name := range []string{"a.rs", "b.rs"} {
-		if err := os.WriteFile(filepath.Join(root, name), []byte(src), 0o644); err != nil {
+	write := func(name, text string) {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if bodies := Scan(root, &model.Model{}).Bodies; len(bodies) != 0 {
-		t.Fatalf("no module, nothing handed in: got %+v", bodies)
+	function := func(name, row string) string {
+		return "function " + name + "(items) {\n  let total = 0\n" + strings.Repeat("  total = total + "+row+"\n", 4) + "  return total\n}\n"
 	}
-	if bodies := Scan(root, &model.Model{}, "a.rs", "b.rs").Bodies; len(bodies) != 2 {
-		t.Fatalf("got %+v", bodies)
+	sum := func(name string) string {
+		return function(name, "item.price * item.count - discount(item, total)")
+	}
+	weigh := func(name string) string {
+		return function(name, "box.weight / box.count + margin(box, total)")
+	}
+	shared := func(suffix string) string {
+		var b strings.Builder
+		for _, name := range []string{"fitRow", "splitRows", "packRows", "trimRows"} {
+			b.WriteString(function(name, "row."+name+" * row."+suffix+" - discount(row, total)"))
+		}
+		return b.String()
+	}
+	write("a.ts", "export const READY = 'queue:ready'\nexport const DONE = 'queue:done'\n"+sum("sumA")+weigh("weighA")+shared("left"))
+	write("b.ts", "on('queue:ready', start)\non('queue:done', stop)\n"+sum("sumB")+weigh("weighB")+shared("right"))
+	m := &model.Model{Modules: []model.Module{{ID: "a", Files: []string{"a.ts"}}, {ID: "b", Files: []string{"b.ts"}}}}
+	names := func(scanned model.Scanned) (bodies, values []string) {
+		for _, body := range scanned.Bodies {
+			bodies = append(bodies, body.Name)
+		}
+		for _, use := range scanned.Strings {
+			values = append(values, use.File+" "+use.Value)
+		}
+		return bodies, values
+	}
+
+	all := Scan(root, m)
+	bodies, values := names(all)
+	if !slices.Equal(bodies, []string{"sumA", "weighA", "sumB", "weighB"}) || len(values) != 4 || len(all.Twins) != 4 {
+		t.Fatalf("every language read: %q, %q, %+v", bodies, values, all.Twins)
+	}
+
+	// One declares a value and one uses the other; one has a body the read files share, and each has the names they share.
+	write("Names.swift", "enum Names {\n  static let ready = \"queue:ready\"\n}\nfunc stop() { emit(\"queue:done\") }\n")
+	write("load.rs", "fn load() -> String { std::env::var(\"QUEUE_URL\").unwrap_or(\"queue:local\".into()) }\n")
+	unread := []string{"Names.swift", "load.rs"}
+	for i := range 8 {
+		name := "copy" + strconv.Itoa(i) + ".js"
+		write(name, weigh("weigh")+shared("left"))
+		unread = append(unread, name)
+	}
+	less := Scan(root, m, unread...)
+	bodies, values = names(less)
+	if !slices.Equal(bodies, []string{"sumA", "sumB"}) || !slices.Equal(values, []string{"a.ts queue:done", "b.ts queue:done"}) ||
+		len(less.Twins)+len(less.Envs)+len(less.Long) != 0 {
+		t.Errorf("with files that were not read: %q, %q, %+v, %+v, %+v", bodies, values, less.Twins, less.Envs, less.Long)
 	}
 }
 
