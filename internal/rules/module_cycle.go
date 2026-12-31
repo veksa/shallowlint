@@ -27,8 +27,44 @@ func (l *link) weight() int { return max(1, l.references.len()) }
 
 // moduleCycle is `module-cycle`: modules that import each other at load time. Type imports are erased and do not
 // count; a cycle closed only by lazy imports — dynamic `import()` or names used only inside functions — is a warning,
-// except in Go, whose compiler rejects any cycle. The second result is the modules of every cycle at load time.
-func moduleCycle(c *context) ([]Finding, [][]string) {
+// except in Go, whose compiler rejects any cycle.
+func moduleCycle(c *context) []Finding { return c.importCycles().findings }
+
+// importCycles are the cycles of a model: what module-cycle says of them, and the number of the cycle at load time each
+// module is in.
+type importCycles struct {
+	findings []Finding
+	of       map[string]int
+}
+
+// importCycles works the cycles out once.
+func (c *context) importCycles() *importCycles {
+	if c.cycles == nil {
+		findings, loops := findCycles(c)
+		of := map[string]int{}
+		for index, modules := range loops {
+			for _, module := range modules {
+				of[module] = index
+			}
+		}
+		c.cycles = &importCycles{findings, of}
+	}
+	return c.cycles
+}
+
+// cyclic tells whether two modules sit in one import cycle: the finding about it already covers them.
+func (c *context) cyclic(a, b string) bool {
+	of := c.importCycles().of
+	one, ok := of[a]
+	if !ok {
+		return false
+	}
+	other, ok := of[b]
+	return ok && one == other
+}
+
+// findCycles gives the findings, and the modules of every cycle at load time.
+func findCycles(c *context) ([]Finding, [][]string) {
 	m, facts := c.model, c.facts
 	reexports := graph.NewEdges()
 	for i := range m.Imports {

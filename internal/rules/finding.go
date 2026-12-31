@@ -1,34 +1,9 @@
-// Package rules runs the rules over a model: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state,
-// layers, dead-export, dead-member, duplicate-code, cloned-module, twin-constant, scattered-env, dead-handler,
-// write-only-state, unused-option and undeclared-dependency.
+// Package rules runs the rules of the catalogue over a model.
 package rules
 
 import (
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/model"
-)
-
-// RuleID names a rule.
-type RuleID string
-
-const (
-	ModuleCycle   RuleID = "module-cycle"
-	Tangle        RuleID = "tangle"
-	FieldLeak     RuleID = "field-leak"
-	ShallowModule RuleID = "shallow-module"
-	// SharedMutableState and Layers come after the four first rules: their order is the order findings are listed.
-	SharedMutableState   RuleID = "shared-mutable-state"
-	Layers               RuleID = "layers"
-	DeadExport           RuleID = "dead-export"
-	DuplicateCode        RuleID = "duplicate-code"
-	DeadMember           RuleID = "dead-member"
-	ClonedModule         RuleID = "cloned-module"
-	TwinConstant         RuleID = "twin-constant"
-	ScatteredEnv         RuleID = "scattered-env"
-	DeadHandler          RuleID = "dead-handler"
-	WriteOnlyState       RuleID = "write-only-state"
-	UnusedOption         RuleID = "unused-option"
-	UndeclaredDependency RuleID = "undeclared-dependency"
 )
 
 // Note is a line under a finding: a `note` or a `help`.
@@ -57,8 +32,8 @@ type context struct {
 	model  *model.Model
 	facts  *facts
 	config config.Config
-	// cyclic: two modules sit in one import cycle, so the cycle finding already covers them.
-	cyclic func(a, b string) bool
+	// cycles are the import cycles, worked out once.
+	cycles *importCycles
 	// liveness is what dead-export and dead-member find alive, worked out once.
 	liveness *liveness
 }
