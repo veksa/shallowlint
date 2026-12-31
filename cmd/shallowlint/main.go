@@ -434,9 +434,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 	extended := frontend.Extend(result.Model, frontendOptions(workspace, cfg, cache))
 	result.Model.AddTests(config.GlobMatcher(cfg.Tests))
 	result.Model.Entries = entries.Scan(workspace.Files.Root, workspace.Files.Files, result.Model.Projects)
-	found := clones.Scan(workspace.Files.Root, result.Model, extended.Unread...)
-	result.Model.Bodies, result.Model.Twins, result.Model.Strings, result.Model.Envs = found.Bodies, found.Twins,
-		found.Strings, found.Envs
+	result.Model.Scanned = clones.Scan(workspace.Files.Root, result.Model, extended.Unread...)
 	result.Model.PackageRoots = workspace.PackageRoots
 	result.Model.Manifests = workspace.Manifests
 	result.Model.Docs = docs.Scan(docs.Repository{Root: workspace.Files.Root, Files: workspace.Files.Files, Skip: config.GlobMatcher(cfg.Exclude)})

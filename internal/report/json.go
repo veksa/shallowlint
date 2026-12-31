@@ -29,9 +29,12 @@ func WriteJSON(w io.Writer, m *model.Model) error {
 		return err
 	}
 	written := 0
-	for i := 0; i < kind.NumField(); i++ {
-		name, options, _ := strings.Cut(kind.Field(i).Tag.Get("json"), ",")
-		field := value.Field(i)
+	for _, part := range reflect.VisibleFields(kind) {
+		if part.Anonymous {
+			continue
+		}
+		name, options, _ := strings.Cut(part.Tag.Get("json"), ",")
+		field := value.FieldByIndex(part.Index)
 		empty := (field.Kind() == reflect.Slice && field.Len() == 0) || (field.Kind() == reflect.Pointer && field.IsNil())
 		if options == "omitempty" && empty {
 			continue

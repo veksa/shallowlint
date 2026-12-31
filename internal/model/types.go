@@ -199,18 +199,7 @@ type Model struct {
 	Diagnostics []string `json:"diagnostics"`
 	// Entries is what reaches the code from outside it, read from file names and manifests; nil when not read.
 	Entries *Entries `json:"entries,omitempty"`
-	// Bodies are the function bodies whose fingerprint a body in another file shares, read from the source files by
-	// the clone scan; nil when not read.
-	Bodies []Body `json:"bodies,omitempty"`
-	// Twins are the same-named functions of two modules that share several names, with how alike their bodies are,
-	// read by the clone scan; nil when not read.
-	Twins []Twin `json:"twins,omitempty"`
-	// Strings are the string literals whose value a constant declares and another file writes too, read by the clone
-	// scan; nil when not read.
-	Strings []StringUse `json:"strings,omitempty"`
-	// Envs are the reads and writes of environment variables with a literal key, read by the clone scan; nil when
-	// not read.
-	Envs []EnvRead `json:"envs,omitempty"`
+	Scanned
 	// PackageRoots are the repository's package.json folders and the ones each depends on; nil when not read.
 	PackageRoots []PackageRoot `json:"packageRoots,omitempty"`
 	// Manifests names more packages the code may import; nil when not read.
@@ -417,6 +406,18 @@ func (r *Reference) Share(once func(*string)) {
 	if len(r.Platforms) == 1 && r.Platforms[0] == "" {
 		r.Platforms = everyPlatform
 	}
+}
+
+// Scanned is what the clone scan reads from the source files; each list is nil when it was not read.
+type Scanned struct {
+	// Bodies are the function bodies whose fingerprint a body in another file shares.
+	Bodies []Body `json:"bodies,omitempty"`
+	// Twins are the same-named functions of two modules that share several names, with how alike their bodies are.
+	Twins []Twin `json:"twins,omitempty"`
+	// Strings are the string literals whose value a constant declares and another file writes too.
+	Strings []StringUse `json:"strings,omitempty"`
+	// Envs are the reads and writes of environment variables with a literal key.
+	Envs []EnvRead `json:"envs,omitempty"`
 }
 
 // Doc is a Markdown document of the repository.
