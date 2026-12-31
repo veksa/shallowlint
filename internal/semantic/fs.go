@@ -11,13 +11,13 @@ import (
 )
 
 // overlay is the disk as the programs see it. It serves the texts the build has read, and links the repository's own
-// packages into the root node_modules where nothing links them: an import of a workspace package that is not installed
-// then resolves into the package's folder, after every real node_modules failed — as the reference's fallback does.
+// packages into the node_modules they belong in where nothing links them: an import of a workspace package that is not
+// installed then resolves into the package's folder, as the reference's fallback does.
 // The linked package.json loses its exports map: the reference resolves the folder as a path, by types and main.
 type overlay struct {
 	vfs.FS
 	root string
-	// links: the root node_modules path of each unlinked package → its folder.
+	// links: the node_modules path of each unlinked package → its folder.
 	links map[string]string
 	// scopes: virtual folders on the way to a link (node_modules, node_modules/@scope).
 	scopes map[string]bool
@@ -32,7 +32,7 @@ func newOverlay(base vfs.FS, root string, packages []discover.PackageFolder, tex
 		o.texts[root+"/"+file] = text
 	}
 	for _, pkg := range packages {
-		link := root + "/node_modules/" + pkg.Name
+		link := strings.TrimSuffix(root+"/"+pkg.In, "/") + "/node_modules/" + pkg.Name
 		if base.FileExists(link) || base.DirectoryExists(link) {
 			continue
 		}
@@ -53,18 +53,20 @@ func newOverlay(base vfs.FS, root string, packages []discover.PackageFolder, tex
 
 // target maps a path under a link to the package's folder.
 func (o *overlay) target(p string) (string, bool) {
-	if len(o.links) == 0 || !strings.HasPrefix(p, o.root+"/node_modules/") {
+	if len(o.links) == 0 {
 		return p, false
 	}
-	for link, dir := range o.links {
-		if p == link {
-			return dir, true
+	for from := 0; ; {
+		at := strings.Index(p[from:], "/node_modules/")
+		if at < 0 {
+			return p, false
 		}
-		if strings.HasPrefix(p, link) && p[len(link)] == '/' {
-			return dir + p[len(link):], true
+		from += at + len("/node_modules/")
+		end := from + len(discover.PackageName(p[from:]))
+		if dir, ok := o.links[p[:end]]; ok {
+			return dir + p[end:], true
 		}
 	}
-	return p, false
 }
 
 func (o *overlay) FileExists(p string) bool {

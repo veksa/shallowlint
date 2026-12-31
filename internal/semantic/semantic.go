@@ -81,20 +81,6 @@ func isAsset(specifier string) bool {
 	return !scriptExtension.MatchString(specifier[dot+1:])
 }
 
-func packageName(specifier string) string {
-	if strings.HasPrefix(specifier, ".") || strings.HasPrefix(specifier, "/") || strings.HasPrefix(specifier, "#") {
-		return ""
-	}
-	parts := strings.SplitN(specifier, "/", 3)
-	if parts[0] == "" {
-		return ""
-	}
-	if strings.HasPrefix(parts[0], "@") && len(parts) > 1 && parts[1] != "" {
-		return parts[0] + "/" + parts[1]
-	}
-	return parts[0]
-}
-
 // Workspace is one model build: what the programs of a repository share — parsed files, the disk.
 type Workspace struct {
 	root     string
@@ -672,7 +658,7 @@ func (p *Project) ResolveImports(file string, imports []Import) []ModuleTarget {
 			}
 			resolved = p.resolveModule(fact.Specifier, sourceFile.FileName(), mode)
 		}
-		name := packageName(fact.Specifier)
+		name := discover.PackageName(fact.Specifier)
 		switch {
 		case resolved != "":
 			if inRepository := p.repositoryFile(resolved); inRepository != "" && !declarationPattern.MatchString(inRepository) {

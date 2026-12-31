@@ -1,6 +1,7 @@
 package discover
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"os"
@@ -63,8 +64,8 @@ type Project struct {
 // Options returns the project's compiler options.
 func (p *Project) Options() *core.CompilerOptions { return p.Parsed.CompilerOptions() }
 
-// PackageFolder is one of the repository's own packages.
-type PackageFolder struct{ Name, Dir string }
+// PackageFolder is one of the repository's own packages. In is the folder whose node_modules links it.
+type PackageFolder struct{ Name, Dir, In string }
 
 // Workspace is what discovery found.
 type Workspace struct {
@@ -72,7 +73,7 @@ type Workspace struct {
 	Projects []*Project
 	// Generated maps source files skipped as generated to the reason.
 	Generated map[string]string
-	// Packages are the repository's own packages, sorted by name.
+	// Packages are the repository's own packages, sorted by name and the folder that links them.
 	Packages []PackageFolder
 	// Listing is a hash of which files the repository has.
 	Listing     string
@@ -247,31 +248,34 @@ func itoa(n int) string {
 	return string(digits)
 }
 
+// packageFolders are the packages an import can name. The root's node_modules links one, for the files of the whole
+// repository. Several of one name are each linked where their own workspace has its packages, as the package manager
+// does it for projects installed one by one.
 func packageFolders(packages map[string]*PackageInfo, order []string) []PackageFolder {
-	folders := map[string]string{}
-	claimed := map[string]bool{}
-	var names []string
+	named := map[string][]string{}
 	for _, dir := range order {
-		info := packages[dir]
-		if info.Name == nil || info.Dir == "" {
+		if info := packages[dir]; info.Name != nil && dir != "" {
+			named[*info.Name] = append(named[*info.Name], dir)
+		}
+	}
+	workspaceOf := workspaces(packages)
+	var result []PackageFolder
+	for name, dirs := range named {
+		if len(dirs) == 1 {
+			result = append(result, PackageFolder{Name: name, Dir: dirs[0]})
 			continue
 		}
-		name := *info.Name
-		if claimed[name] {
-			delete(folders, name)
-		} else {
-			folders[name] = info.Dir
-			names = append(names, name)
-		}
-		claimed[name] = true
-	}
-	var result []PackageFolder
-	for _, name := range names {
-		if dir, ok := folders[name]; ok {
-			result = append(result, PackageFolder{Name: name, Dir: dir})
+		for _, dir := range dirs {
+			in := workspaceOf[dir]
+			alone := !slices.ContainsFunc(dirs, func(other string) bool { return other != dir && workspaceOf[other] == in })
+			if in != dir && alone {
+				result = append(result, PackageFolder{Name: name, Dir: dir, In: in})
+			}
 		}
 	}
-	slices.SortFunc(result, func(a, b PackageFolder) int { return textorder.CodeUnits(a.Name, b.Name) })
+	slices.SortFunc(result, func(a, b PackageFolder) int {
+		return cmp.Or(textorder.CodeUnits(a.Name, b.Name), textorder.CodeUnits(a.In, b.In))
+	})
 	return result
 }
 

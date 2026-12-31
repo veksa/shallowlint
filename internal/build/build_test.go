@@ -2,6 +2,7 @@ package build_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -244,6 +245,52 @@ func TestMonorepoOwnPackagesWithoutLinkedNodeModules(t *testing.T) {
 	})
 	equal(t, "zero", references(m, "zero"), []string{"packages/app/src/main.ts:4 read"})
 	equal(t, "amount", references(m, "amount"), []string{"packages/app/src/main.ts:4 read", "packages/app/src/main.ts:4 read"})
+}
+
+// Two projects of a repository that are installed each on its own may both have a package of one name, and neither may be
+// installed: a fresh checkout, a worktree.
+func TestPackagesOfOneNameInProjectsInstalledApart(t *testing.T) {
+	root := t.TempDir()
+	const config = `{"compilerOptions": {"module": "esnext", "moduleResolution": "bundler", "strict": true}}`
+	for name, text := range map[string]string{
+		"package.json":                 `{"private": true}`,
+		"site/package.json":            `{"workspaces": ["app", "parts/*"]}`,
+		"site/tsconfig.json":           config,
+		"site/app/package.json":        `{"name": "@demo/app", "dependencies": {"@demo/core": "*", "@demo/twice": "*"}}`,
+		"site/app/main.ts":             "import { add } from '@demo/core';\nimport { one } from '@demo/twice';\n\nadd(one);\n",
+		"site/parts/core/package.json": `{"name": "@demo/core", "main": "add.ts"}`,
+		"site/parts/core/add.ts":       "export const add = (n: number) => n + 1;\nexport const spare = 1;\n",
+		"site/parts/one/package.json":  `{"name": "@demo/twice", "main": "one.ts"}`,
+		"site/parts/one/one.ts":        "export const one = 1;\n",
+		"site/parts/two/package.json":  `{"name": "@demo/twice", "main": "one.ts"}`,
+		"site/parts/two/one.ts":        "export const one = 2;\n",
+		"phone/package.json":           `{"workspaces": ["app", "core"]}`,
+		"phone/tsconfig.json":          config,
+		"phone/app/package.json":       `{"name": "@demo/app", "dependencies": {"@demo/core": "*"}}`,
+		"phone/app/main.ts":            "import { spare } from '@demo/core';\n\nconsole.log(spare);\n",
+		"phone/core/package.json":      `{"name": "@demo/core", "main": "add.ts"}`,
+		"phone/core/add.ts":            "export const add = (n: number) => n + 1;\nexport const spare = 1;\n",
+	} {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		writeFile(t, filepath.Join(root, name), text)
+	}
+	workspace := discoverAt(t, root)
+	equal(t, "packages", workspace.Packages, []discover.PackageFolder{
+		{Name: "@demo/app", Dir: "phone/app", In: "phone"},
+		{Name: "@demo/app", Dir: "site/app", In: "site"},
+		{Name: "@demo/core", Dir: "phone/core", In: "phone"},
+		{Name: "@demo/core", Dir: "site/parts/core", In: "site"},
+	})
+	m := build.Build(workspace, version, nil).Model
+	equal(t, "imports", imports(m), []string{
+		"phone/app/main -> phone/core/add value",
+		"site/app/main -> package:@demo/twice value",
+		"site/app/main -> site/parts/core/add value",
+	})
+	equal(t, "add", references(m, "add"), []string{"site/app/main.ts:4 call"})
+	equal(t, "spare", references(m, "spare"), []string{"phone/app/main.ts:3 read"})
 }
 
 func TestConfigThatTakesInTheWholeRepository(t *testing.T) {

@@ -57,6 +57,21 @@ func matchSegments(glob, folder []string) bool {
 	return err == nil && matched && matchSegments(glob[1:], folder[1:])
 }
 
+// PackageName is the package an import names: `@acme/core` of `@acme/core/money`; "" for a path.
+func PackageName(specifier string) string {
+	if strings.HasPrefix(specifier, ".") || strings.HasPrefix(specifier, "/") || strings.HasPrefix(specifier, "#") {
+		return ""
+	}
+	parts := strings.SplitN(specifier, "/", 3)
+	if parts[0] == "" {
+		return ""
+	}
+	if strings.HasPrefix(parts[0], "@") && len(parts) > 1 && parts[1] != "" {
+		return parts[0] + "/" + parts[1]
+	}
+	return parts[0]
+}
+
 // PackageRoots are the repository's package.json folders, each with the folders of the repository's own packages it
 // depends on, and those of them that nothing in it uses, by its files and by what the code imports.
 func (w *Workspace) PackageRoots(imports []model.ImportEdge) []model.PackageRoot {
@@ -75,31 +90,8 @@ func (w *Workspace) PackageRoots(imports []model.ImportEdge) []model.PackageRoot
 // under. A dependency is resolved the way its package manager installs it: by a folder spec, or by name among the
 // packages of the same workspace. Two independent projects that each have a package of one name do not share it.
 func ownDependencies(packages map[string]*PackageInfo) map[string]map[string]string {
-	dirs := make([]string, 0, len(packages))
-	for dir := range packages {
-		dirs = append(dirs, dir)
-	}
-	slices.SortFunc(dirs, textorder.CodeUnits)
-	// The workspace a package is installed in: the nearest folder at or above it whose workspaces list it, or its own.
-	workspaceOf := map[string]string{}
-	for _, dir := range dirs {
-		workspaceOf[dir] = dir
-		for at := dir; ; at = parentDir(at) {
-			if info := packages[at]; info != nil && len(info.Workspaces) > 0 && at != dir {
-				inner := strings.TrimPrefix(dir, at+"/")
-				if at == "" {
-					inner = dir
-				}
-				if slices.ContainsFunc(info.Workspaces, func(glob string) bool { return matchFolder(glob, inner) }) {
-					workspaceOf[dir] = at
-					break
-				}
-			}
-			if at == "" {
-				break
-			}
-		}
-	}
+	dirs := slices.SortedFunc(maps.Keys(packages), textorder.CodeUnits)
+	workspaceOf := workspaces(packages)
 	byName := map[[2]string][]string{}
 	for _, dir := range dirs {
 		if name := packages[dir].Name; name != nil {
@@ -129,6 +121,28 @@ func ownDependencies(packages map[string]*PackageInfo) map[string]map[string]str
 		}
 	}
 	return own
+}
+
+// workspaces are the folders the packages are installed from, by the packages' folders: the nearest one above whose
+// workspaces list the package, or the package itself.
+func workspaces(packages map[string]*PackageInfo) map[string]string {
+	workspaceOf := map[string]string{}
+	for dir := range packages {
+		workspaceOf[dir] = dir
+		for at := dir; at != ""; {
+			at = parentDir(at)
+			info := packages[at]
+			if info == nil {
+				continue
+			}
+			inner := strings.TrimPrefix(strings.TrimPrefix(dir, at), "/")
+			if slices.ContainsFunc(info.Workspaces, func(glob string) bool { return matchFolder(glob, inner) }) {
+				workspaceOf[dir] = at
+				break
+			}
+		}
+	}
+	return workspaceOf
 }
 
 // manifests reads what names packages besides the repository's own package.json files.
