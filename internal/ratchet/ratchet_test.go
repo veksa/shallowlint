@@ -2,6 +2,7 @@ package ratchet
 
 import (
 	"errors"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -9,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/veksa/shallowlint/internal/rules"
 )
@@ -198,9 +200,31 @@ func TestBaseComparesWithARevisionAndLeavesNoWorktree(t *testing.T) {
 		t.Errorf("worktrees %v", lines)
 	}
 
-	// The second run reads the cache.
+	// The second run remembers the first, and so does one on another commit of the same files.
 	if _, err := Run([]rules.Finding{finding("field-leak:a", 3)}, options); err != nil || len(folders) != 1 {
-		t.Errorf("cache: %v, %d runs", err, len(folders))
+		t.Errorf("remembered: %v, %d runs", err, len(folders))
+	}
+	gitIn(t, repo, "commit", "--quiet", "--allow-empty", "-m", "again")
+	if _, err := Run(nil, options); err != nil || len(folders) != 1 {
+		t.Errorf("the same files: %v, %d runs", err, len(folders))
+	}
+	// Types come from the installed packages: findings of a run without them say nothing about one with them.
+	write("package.json", "{}")
+	if err := os.MkdirAll(filepath.Join(package_, "node_modules", "@vendor", "tool"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Run(nil, options); err != nil || len(folders) != 2 {
+		t.Errorf("a package installed: %v, %d runs", err, len(folders))
+	}
+	write("node_modules/.package-lock.json", "{}")
+	if _, err := Run(nil, options); err != nil || len(folders) != 3 {
+		t.Errorf("another version installed: %v, %d runs", err, len(folders))
+	}
+	t.Setenv("SHALLOWLINT_RUST", "/opt/frontend")
+	for range 2 {
+		if _, err := Run(nil, options); err != nil || len(folders) != 4 {
+			t.Errorf("a frontend installed: %v, %d runs", err, len(folders))
+		}
 	}
 
 	missing := "no-such-rev"
@@ -238,6 +262,7 @@ func TestBaseLinksThePackagesOfTheRepositoryToTheirCodeAtThatRevision(t *testing
 		}
 	}
 	write(".gitignore", "node_modules\n")
+	write("web/package.json", "{}")
 	write("web/packages/core/index.ts", "old")
 	write("web/packages/plain/index.ts", "old")
 	gitIn(t, repo, "init", "--quiet")
@@ -289,6 +314,36 @@ func TestBaseLinksThePackagesOfTheRepositoryToTheirCodeAtThatRevision(t *testing
 	for _, name := range []string{"web/node_modules/installed/index.js", "web/packages/core/index.ts", "web/node_modules/@scope/core/index.ts"} {
 		if _, err := os.Stat(filepath.Join(repo, name)); err != nil {
 			t.Errorf("the checkout lost %s", name)
+		}
+	}
+}
+
+func TestAStoreForgetsWhatWasNotAskedForLongest(t *testing.T) {
+	store := t.TempDir()
+	name := func(i int) string { return fmt.Sprintf("%040x-%016x.json", i, i) }
+	old := time.Now().Add(-time.Hour)
+	for i := range maxRemembered {
+		file := filepath.Join(store, name(i))
+		if err := os.WriteFile(file, []byte("[]"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(file, old, old.Add(time.Duration(i)*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(store, "other.json"), []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// The oldest was asked for again: the next oldest goes.
+	if _, ok := (memory{filepath.Join(store, name(0))}).recall(); !ok {
+		t.Fatal("not remembered")
+	}
+	if err := (memory{filepath.Join(store, name(maxRemembered))}).keep([]rules.Finding{finding("a", 1)}); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]bool{name(0): true, name(1): false, name(2): true, name(maxRemembered): true, "other.json": true} {
+		if got := exists(filepath.Join(store, file)); got != want {
+			t.Errorf("%s: kept %v", file, got)
 		}
 	}
 }
