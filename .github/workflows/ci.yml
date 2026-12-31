@@ -84,6 +84,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+          # Maven Central turns GitHub's machines down when they ask for too much (429).
+          cache: gradle
+          cache-dependency-path: |
+            kotlin/*.gradle.kts
+            kotlin/gradle/wrapper/gradle-wrapper.properties
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
