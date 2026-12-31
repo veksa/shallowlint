@@ -19,7 +19,9 @@ A global that code changes while the program runs is shared by more than one mod
 ## Per language
 
 - **TypeScript**: `export let` and module-level objects and arrays changed in place, `static` class fields.
-  A `const` binding counts once something changes it in place.
+  A `const` binding counts once something changes it in place. A method named like a change (`set`, `add`, `delete`) is
+  one when it is the language's or the platform's own, as on a `Map`; on a class of a package or of the repository
+  (`queue.add('job')` of a job queue) it is a call to its interface.
 - **Kotlin**: top-level `var`, `object` and companion `var`, and `val` collections or atomics changed through a
   mutating call. `x++` and `x += 1` are writes. Calls into `kotlin.text`, like `Regex.replace`, change nothing.
 - **Swift**: top-level `var` and `static var`, written or changed in place (`append`, `+=`).

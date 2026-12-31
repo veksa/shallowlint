@@ -423,3 +423,24 @@ func TestAFieldReadThroughATypeWithNoNameIsRead(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestAMethodNamedLikeAChangeCountsByItsType: `set` and `add` change a collection of the language or the platform; of a
+// class of a package or of the repository they are operations.
+func TestAMethodNamedLikeAChangeCountsByItsType(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "shared-mutable-state/by-type") {
+		if finding.Rule == rules.SharedMutableState {
+			got = append(got, finding.Key)
+		}
+	}
+	want := []string{
+		"shared-mutable-state:src/shared.ts#either",
+		"shared-mutable-state:src/shared.ts#headers",
+		"shared-mutable-state:src/shared.ts#labels",
+		"shared-mutable-state:src/shared.ts#seen",
+		"shared-mutable-state:src/shared.ts#sizes",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

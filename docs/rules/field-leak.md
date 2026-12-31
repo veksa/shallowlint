@@ -12,8 +12,8 @@ fixing it is one change in one place — an operation on the type that the modul
   - A data shape (an interface or type without methods, or a class without methods, private members or constructor
     logic beyond `super(...)` and `this.x = value`, such as an error class) belongs to its folder: writes from files
     in the same folder are fine, so a reducer next to its state type is not a leak.
-  - A call like `store.delete(key)` to a method the repository itself declares is a use of the store's interface, not a
-    mutation of `store`.
+  - A call like `store.delete(key)` to a method the repository itself declares, or in TypeScript a package does, is a use
+    of the store's interface, not a mutation of `store`.
   - Filling in an interface, a type or a data shape through a variable the function itself declares
     (`const idea = {} as Idea; idea.trending = true`, a loop variable over its own array) is building the value. A
     write through a parameter or a field (`state.count = 0`, `host.ports.push = push`) still counts — except the draft

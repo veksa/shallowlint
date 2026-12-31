@@ -556,6 +556,53 @@ func (p *Project) Resolve(file string, positions []int) [][]DeclKey {
 	return result
 }
 
+// BuiltIn tells, for each position of a method's name, whether the method is one of the language's or the platform's
+// own: `set` of a Map, `push` of an array.
+func (p *Project) BuiltIn(file string, positions []int) []bool {
+	table := p.table(file)
+	result := make([]bool, len(positions))
+	for i, position := range positions {
+		if node := table[position]; node != nil {
+			result[i] = p.isBuiltIn(node)
+		}
+	}
+	return result
+}
+
+func (p *Project) isBuiltIn(name *ast.Node) (builtIn bool) {
+	defer func() { _ = recover() }()
+	symbol := p.symbolAt(name)
+	if symbol == nil {
+		return false
+	}
+	// On a union, the method of each of its types.
+	for _, method := range p.checker.GetRootSymbols(symbol) {
+		for _, declaration := range method.Declarations {
+			if p.inRepository(declaration) {
+				return false
+			}
+			builtIn = builtIn || declaredForEveryone(declaration)
+		}
+	}
+	return builtIn
+}
+
+// declaredForEveryone: a declaration no file has to import — one of the compiler's lib files, or what a package
+// declares for every program (React Native's `Headers`).
+func declaredForEveryone(declaration *ast.Node) bool {
+	for node := declaration; node != nil; node = node.Parent {
+		switch {
+		case ast.IsSourceFile(node):
+			return !ast.IsExternalModule(node.AsSourceFile())
+		case ast.IsModuleDeclaration(node) && ast.IsGlobalScopeAugmentation(node):
+			return true
+		case ast.IsModuleDeclaration(node) && ast.IsStringLiteral(node.Name()):
+			return false // `declare module 'queue'`
+		}
+	}
+	return false
+}
+
 func (p *Project) safeKeys(node *ast.Node) (keys []DeclKey) {
 	defer func() { _ = recover() }()
 	symbol, asType := p.symbolAt(node), ast.IsPartOfTypeNode(node)

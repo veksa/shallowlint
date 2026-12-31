@@ -116,9 +116,9 @@ type Pass struct {
 	Taken semantic.Taken
 	// Messages are the message factories the file declares.
 	Messages []string
-	// Owned are the references a mutating method is called on (`gauge` in `gauge.set(1)`) whose method the repository
-	// declares, wherever it does: in a class, a type, or an object a function returns.
-	Owned []int
+	// Calls are the references a method with the name of a change is called on (`queue` in `queue.add('job')`) that is no
+	// built-in's: the repository or a package declares it, or nothing says what it is.
+	Calls []int
 }
 
 // FileRecord is a file as the next build can reuse it.
@@ -133,7 +133,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 16
+const stateSchema = 17
 
 // State is what a build hands the next one.
 type State struct {
@@ -541,10 +541,10 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 							calledAt = append(calledAt, reference.Via)
 						}
 					}
-					var owned []int
-					for at, methods := range semanticProject.Resolve(file, calledAt) {
-						if len(methods) > 0 {
-							owned = append(owned, called[at])
+					var calls []int
+					for at, builtIn := range semanticProject.BuiltIn(file, calledAt) {
+						if !builtIn {
+							calls = append(calls, called[at])
 						}
 					}
 					targets := []Target{}
@@ -579,7 +579,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						Untyped:      reached.Untyped,
 						Taken:        reached.Taken,
 						Messages:     messages,
-						Owned:        owned,
+						Calls:        calls,
 					})
 				}
 				semanticProject.Close()
@@ -647,10 +647,10 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						resolvedAt[at] = target.Key
 					}
 					id := at + ">" + target.Key
-					// store.delete(key) on something of the repository's own is a call to its interface, not a mutation
-					// of store.
+					// queue.add(job) on a class of the repository or a package is a call to its interface, not a mutation of
+					// queue.
 					access := reference.Access
-					if slices.Contains(pass.Owned, target.Index) {
+					if slices.Contains(pass.Calls, target.Index) {
 						access = syntax.AccessRead
 					}
 					if existing, ok := references[id]; ok {
