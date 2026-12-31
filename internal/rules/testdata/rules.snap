@@ -1728,6 +1728,12 @@ warning[dead-member]: spare.Query is never called
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:driver/driver.go#spare
 
+warning[dead-member]: Code.Key is never called
+  --> index/index.go:41:15
+   = help: delete it
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:index/index.go#Code
+
 warning[dead-member]: Sum.MarshalJSONTo is never called
   --> money/money.go:8:14
    = help: delete it
@@ -1746,12 +1752,24 @@ warning[dead-member]: 2 members of Queue are never called: Peek, Close
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:queue/queue.go#Queue
 
+warning[dead-member]: Sink.Drain is never called
+  --> sink/sink.go:9:16
+   = help: delete it
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:sink/sink.go#Sink
+
+warning[dead-member]: Writer.FlushError is never called
+  --> sink/sink.go:26:17
+   = help: delete it
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:sink/sink.go#Writer
+
 warning[dead-member]: Users.Find is never called
   --> store/store.go:12:17
    = help: delete it
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:store/store.go#Users
 
-shallowlint: 0 errors, 6 warnings
+shallowlint: 0 errors, 9 warnings
 "
 `;

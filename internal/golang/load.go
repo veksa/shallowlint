@@ -103,6 +103,10 @@ type loader struct {
 	// named are the repository's named types, by item key, as the package's own build (not its test build) checked
 	// them: what implements which interface is read off them.
 	named map[string]*types.TypeName
+	// locals are the types the repository's functions declare for themselves.
+	locals []*types.TypeName
+	// inPlace are the methods of interfaces that packages outside the repository write in place, by name.
+	inPlace map[string]map[shape]bool
 
 	stats Stats
 
@@ -533,7 +537,12 @@ func (l *loader) check(p *pkg, chain []string) {
 		l.byTypes[checked] = p
 	}
 	l.mu.Unlock()
-	if emitted {
+	if !emitted {
+		l.noteInPlace(sources)
+	} else {
+		l.mu.Lock()
+		l.locals = append(l.locals, localTypes(info)...)
+		l.mu.Unlock()
 		for _, s := range sources {
 			if s.rel == "" || !p.emitted[s.rel] {
 				s.generated = "skip"

@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"bytes"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -20,6 +21,9 @@ type contract struct {
 	t    *types.Interface
 	// generic: it has type parameters, so what it asks for depends on where it is used.
 	generic bool
+	// constraint: it bounds a type parameter by more than its methods (`comparable`, `*T`, `~int | ~string`), so no
+	// value is held by it.
+	constraint bool
 }
 
 // contractOf is the interface a type name declares, if it declares one with methods.
@@ -32,13 +36,13 @@ func contractOf(obj types.Object) (contract, bool) {
 		return contract{}, false
 	}
 	t, ok := named.Underlying().(*types.Interface)
-	if !ok || t.NumMethods() == 0 || !t.IsMethodSet() {
+	if !ok || t.NumMethods() == 0 {
 		return contract{}, false
 	}
-	return contract{obj.Name(), t, named.TypeParams().Len() > 0}, true
+	return contract{obj.Name(), t, named.TypeParams().Len() > 0, !t.IsMethodSet()}, true
 }
 
-// meets: a value of the type, or a pointer to one, may be held by the interface. With type parameters on either side
+// meets: the type, or a pointer to it, may stand where the interface is asked for. With type parameters on either side
 // it may for some of their values: when the type has every method of the interface, with the same parameters and
 // results but for the ones that hold a type parameter.
 func (c contract) meets(named *types.Named) bool {
@@ -104,7 +108,7 @@ func hasTypeParam(t types.Type) bool {
 func (l *loader) addImplemented(items []model.Item) {
 	var interfaces []contract
 	for _, key := range slices.Sorted(maps.Keys(l.named)) {
-		if c, ok := contractOf(l.named[key]); ok {
+		if c, ok := contractOf(l.named[key]); ok && !c.constraint {
 			interfaces = append(interfaces, c)
 		}
 	}
@@ -144,6 +148,102 @@ func (l *loader) addImplemented(items []model.Item) {
 	}
 }
 
+// localTypes are the named types a package's functions declare for themselves.
+func localTypes(info *types.Info) []*types.TypeName {
+	var locals []*types.TypeName
+	for _, obj := range info.Defs {
+		if declared, ok := obj.(*types.TypeName); ok && declared.Pkg() != nil && declared.Parent() != declared.Pkg().Scope() {
+			locals = append(locals, declared)
+		}
+	}
+	return locals
+}
+
+// shape is how many parameters and results a method has.
+type shape struct{ params, results int }
+
+func shapeOf(t *ast.FuncType) shape { return shape{t.Params.NumFields(), t.Results.NumFields()} }
+
+// noteInPlace notes the methods of the interfaces that a package outside the repository writes in place, in a
+// function's body or its parameters (`case interface{ FlushError() error }:` in net/http). Such a package is read
+// for its declarations alone, so an interface there has no type: its methods are known by name and shape.
+func (l *loader) noteInPlace(sources []*source) {
+	found := map[string]map[shape]bool{}
+	for _, s := range sources {
+		if !hasInterfaceInPlace(s.text) {
+			continue
+		}
+		eachInPlace(s.file, func(name string, t *ast.FuncType) {
+			if found[name] == nil {
+				found[name] = map[shape]bool{}
+			}
+			found[name][shapeOf(t)] = true
+		})
+	}
+	if len(found) == 0 {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.inPlace == nil {
+		l.inPlace = map[string]map[shape]bool{}
+	}
+	for name, shapes := range found {
+		if l.inPlace[name] == nil {
+			l.inPlace[name] = map[shape]bool{}
+		}
+		maps.Copy(l.inPlace[name], shapes)
+	}
+}
+
+// hasInterfaceInPlace: the text may have an interface with a method somewhere else than in a line that declares one,
+// told without parsing.
+func hasInterfaceInPlace(text []byte) bool {
+	for from := 0; ; {
+		i := bytes.Index(text[from:], []byte("interface"))
+		if i < 0 {
+			return false
+		}
+		at := from + i
+		from = at + len("interface")
+		rest := bytes.TrimLeft(text[from:], " \t")
+		if len(rest) == 0 || rest[0] != '{' {
+			continue
+		}
+		if rest = bytes.TrimLeft(rest[1:], " \t\r\n"); len(rest) == 0 || rest[0] == '}' {
+			continue
+		}
+		if line := text[bytes.LastIndexByte(text[:at], '\n')+1:]; !bytes.HasPrefix(line, []byte("type ")) {
+			return true
+		}
+	}
+}
+
+// eachInPlace calls each for the methods of a file's interfaces that no type declaration names.
+func eachInPlace(file *ast.File, each func(name string, t *ast.FuncType)) {
+	named := map[*ast.InterfaceType]bool{}
+	ast.Inspect(file, func(node ast.Node) bool {
+		switch node := node.(type) {
+		case *ast.TypeSpec:
+			if t, ok := node.Type.(*ast.InterfaceType); ok {
+				named[t] = true
+			}
+		case *ast.InterfaceType:
+			if named[node] {
+				break
+			}
+			for _, field := range node.Methods.List {
+				if t, ok := field.Type.(*ast.FuncType); ok {
+					for _, name := range field.Names {
+						each(name.Name, t)
+					}
+				}
+			}
+		}
+		return true
+	})
+}
+
 // markImplementing marks the methods an interface calls: of an interface of the repository, of a package it imports
 // or of the standard library (`Write` of an `io.Writer`, `ServeHTTP` of an `http.Handler`) — one the method's type,
 // or a pointer to it, implements, and that has a method of the method's name.
@@ -169,31 +269,17 @@ func (l *loader) markImplementing(items []model.Item) {
 			}
 		}
 	}
+	for _, local := range l.locals {
+		if c, ok := contractOf(local); ok {
+			addInterface(c)
+		}
+	}
 	// An interface written in place — `x.(interface{ Images(…) })` — has no name to look up: a method it lists is
 	// taken as called through it by its name alone.
 	inPlace := map[string]bool{}
 	for _, checked := range packages {
 		for _, file := range l.byTypes[checked].sources {
-			named := map[*ast.InterfaceType]bool{}
-			ast.Inspect(file.file, func(node ast.Node) bool {
-				switch node := node.(type) {
-				case *ast.TypeSpec:
-					if t, ok := node.Type.(*ast.InterfaceType); ok {
-						named[t] = true
-					}
-				case *ast.InterfaceType:
-					if !named[node] {
-						for _, field := range node.Methods.List {
-							if _, ok := field.Type.(*ast.FuncType); ok {
-								for _, name := range field.Names {
-									inPlace[name.Name] = true
-								}
-							}
-						}
-					}
-				}
-				return true
-			})
+			eachInPlace(file.file, func(name string, _ *ast.FuncType) { inPlace[name] = true })
 		}
 	}
 	served := slices.ContainsFunc(packages, func(checked *types.Package) bool {
@@ -210,11 +296,12 @@ func (l *loader) markImplementing(items []model.Item) {
 			item.Implements = true
 			continue
 		}
-		if len(byName[item.Name]) == 0 || l.named[*item.Parent] == nil {
+		if len(byName[item.Name]) == 0 && l.inPlace[item.Name] == nil || l.named[*item.Parent] == nil {
 			continue
 		}
 		named, ok := l.named[*item.Parent].Type().(*types.Named)
-		item.Implements = ok && slices.ContainsFunc(byName[item.Name], func(c contract) bool { return c.meets(named) })
+		item.Implements = ok && (l.isCalledInPlace(named, item.Name) ||
+			slices.ContainsFunc(byName[item.Name], func(c contract) bool { return c.meets(named) }))
 	}
 	l.markPromoted(items, byName)
 }
@@ -228,7 +315,7 @@ func (l *loader) markPromoted(items []model.Item, byName map[string][]contract) 
 			index[items[i].Key] = i
 		}
 	}
-	for _, obj := range l.named {
+	for _, obj := range slices.Concat(slices.Collect(maps.Values(l.named)), l.locals) {
 		named, ok := obj.Type().(*types.Named)
 		if !ok || !embeds(named) {
 			continue
@@ -249,6 +336,17 @@ func (l *loader) markPromoted(items []model.Item, byName map[string][]contract) 
 			items[i].Implements = slices.ContainsFunc(byName[method.Name()], func(c contract) bool { return c.meets(named) })
 		}
 	}
+}
+
+// isCalledInPlace: an interface that a package outside the repository writes in place lists a method of the name and
+// the shape of the type's (noteInPlace).
+func (l *loader) isCalledInPlace(named *types.Named, name string) bool {
+	if l.inPlace[name] == nil {
+		return false
+	}
+	found, _, _ := types.LookupFieldOrMethod(named, true, named.Obj().Pkg(), name)
+	method, ok := found.(*types.Func)
+	return ok && l.inPlace[name][shape{method.Signature().Params().Len(), method.Signature().Results().Len()}]
 }
 
 // embeds: a struct with an embedded field.
