@@ -34,7 +34,11 @@ func (w *walker) noteDynamic(n *parser.Call, c ctx) {
 		}
 		return
 	}
-	if !w.importModule(n.Func, c) {
+	if m := w.b.namedModule(n, c.s); m != nil && m.id != "" {
+		w.edge(m.id, "dynamic", false, n.Args[0].(*parser.Str).Value, n.Offset)
+		return
+	}
+	if !w.b.importModule(n.Func, c.s) {
 		return
 	}
 	if pkg := w.loadedPackage(n.Args[0]); pkg != nil {
@@ -43,21 +47,74 @@ func (w *walker) noteDynamic(n *parser.Call, c ctx) {
 }
 
 // importModule: e is importlib.import_module, through the module or imported from it.
-func (w *walker) importModule(e parser.Expr, c ctx) bool {
+func (b *builder) importModule(e parser.Expr, s *scope) bool {
 	switch n := e.(type) {
 	case *parser.Attribute:
 		name, ok := n.Value.(*parser.Name)
 		if !ok || n.Attr != "import_module" {
 			return false
 		}
-		l := w.b.lookup(name.ID, c.s)
+		l := b.lookup(name.ID, s)
 		return l != nil && l.bind != nil && l.bind.kind == bImport && l.bind.mod == nil && l.bind.external == "importlib"
 	case *parser.Name:
-		l := w.b.lookup(n.ID, c.s)
+		l := b.lookup(n.ID, s)
 		return l != nil && l.bind != nil && l.bind.kind == bFrom && l.bind.mod == nil &&
 			l.bind.external == "importlib" && l.bind.name == "import_module"
 	}
 	return false
+}
+
+// namedModule is the module a call loads by a name written out, as an import does: `import_module("app.handlers")`,
+// `import_module(".late", package="app")`. nil for any other call.
+func (b *builder) namedModule(n *parser.Call, s *scope) *mod {
+	if len(n.Args) == 0 || !b.importModule(n.Func, s) {
+		return nil
+	}
+	name, ok := n.Args[0].(*parser.Str)
+	if !ok || !name.Plain {
+		return nil
+	}
+	dotted := strings.TrimLeft(name.Value, ".")
+	if dotted == "" {
+		return nil
+	}
+	want := strings.Count(dotted, ".") + 1
+	var mods []*mod
+	if level := len(name.Value) - len(dotted); level == 0 {
+		mods = b.absolute(s.file, dotted)
+	} else if from := b.anchor(n, s); from != nil {
+		mods = b.relative(from.dir, level, dotted)
+		want++
+	}
+	if len(mods) != want {
+		return nil
+	}
+	return mods[want-1]
+}
+
+// anchor is the package a call of import_module starts a relative name from: its second argument.
+func (b *builder) anchor(n *parser.Call, s *scope) *mod {
+	var from parser.Expr
+	if len(n.Args) > 1 {
+		from = n.Args[1]
+	}
+	for _, keyword := range n.Keywords {
+		if keyword.Arg == "package" {
+			from = keyword.Value
+		}
+	}
+	switch name := from.(type) {
+	case *parser.Str:
+		if mods := b.absolute(s.file, name.Value); name.Plain && len(mods) == strings.Count(name.Value, ".")+1 {
+			return packageOf(mods[len(mods)-1])
+		}
+	case *parser.Name:
+		// The module of a package's __init__.py is the package.
+		if name.ID == "__package__" || name.ID == "__name__" && s.file.init {
+			return b.modAt(s.file.dir)
+		}
+	}
+	return nil
 }
 
 // loadedPackage is the package whose modules a built name loads: a literal or `__name__`/`__package__` start, the

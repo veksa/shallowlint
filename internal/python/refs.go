@@ -661,7 +661,7 @@ func (w *walker) importFrom(n *parser.ImportFrom, c ctx) {
 		if n.Module != "" {
 			want += strings.Count(n.Module, ".") + 1
 		}
-		if mods := w.b.relative(w.f, n.Level, n.Module); len(mods) == want {
+		if mods := w.b.relative(w.f.dir, n.Level, n.Module); len(mods) == want {
 			source = mods[len(mods)-1]
 		}
 	}

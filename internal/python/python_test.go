@@ -476,6 +476,35 @@ func TestAStringThatNamesAModulesObjectUsesIt(t *testing.T) {
 }
 
 // A name none of a project's own folders has is another project's when that one alone has the module; its own win.
+// `import_module("app.late")` is an import put off until it is needed: what the code reads of its value is the module's.
+func TestAModuleLoadedByItsNameIsTheValueOfTheCall(t *testing.T) {
+	r := build(t, map[string]string{
+		"app/__init__.py":  "import importlib\n\nimportlib.import_module('.near', __name__).ready()\n",
+		"app/near.py":      "def ready(): ...\n",
+		"app/late.py":      "def start(): ...\n\n\ndef spare(): ...\n",
+		"app/sub/up.py":    "def climb(): ...\n",
+		"app/sub/here.py":  "from importlib import import_module\n\nimport_module('..late', package='app.sub').start()\nup = import_module('.up', __package__)\nup.climb()\n",
+		"app/heavy.py":     "def solve(): ...\n",
+		"app/main.py":      "import importlib\n\n\ndef run():\n    heavy = importlib.import_module('app.heavy')\n    return heavy.solve()\n",
+		"app/unknown.py":   "import importlib\n\nimportlib.import_module('.late', where()).spare()\nimportlib.import_module('json').loads('1')\nimportlib.import_module('.')\n",
+		"app/somewhere.py": "from other import import_module\n\nimport_module('app.late').spare()\n",
+	})
+	for name, want := range map[string][]string{
+		"ready": {"app/__init__.py:3 call"}, "start": {"app/sub/here.py:3 call"}, "climb": {"app/sub/here.py:5 call"},
+		"solve": {"app/main.py:6 call"}, "spare": nil,
+	} {
+		if got := refs(r, itemNamed(t, r, name)); !slices.Equal(got, want) {
+			t.Errorf("%s: %q, want %q", name, got, want)
+		}
+	}
+	want := []string{"app -> package:importlib value", "app -> app/near dynamic", "app/main -> package:importlib value", "app/main -> app/heavy dynamic",
+		"app/somewhere -> package:other value", "app/sub/here -> package:importlib value", "app/sub/here -> app/late dynamic",
+		"app/sub/here -> app/sub/up dynamic", "app/unknown -> package:importlib value"}
+	if got := edges(r); !reflect.DeepEqual(got, want) {
+		t.Errorf("edges %q\nwant  %q", got, want)
+	}
+}
+
 func TestAnImportMayNameAnotherProjectOfTheRepository(t *testing.T) {
 	r := buildProjects(t, map[string]string{
 		"api/api/__init__.py":         "",

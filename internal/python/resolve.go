@@ -185,9 +185,8 @@ func (b *builder) installed(segments []string) []*mod {
 	return found
 }
 
-// relative resolves `from .x import` of f: level dots from f's package.
-func (b *builder) relative(f *file, level int, dotted string) []*mod {
-	folder := f.dir
+// relative resolves the name after the dots of `from .x import`: level dots from a package's folder.
+func (b *builder) relative(folder string, level int, dotted string) []*mod {
 	for range level - 1 {
 		if folder == "" {
 			return nil

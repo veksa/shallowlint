@@ -850,6 +850,9 @@ func (b *builder) callType(n *parser.Call, s *scope) value {
 		}
 		return nil
 	}
+	if m := b.namedModule(n, s); m != nil {
+		return value{{kind: tModule, mod: m}}
+	}
 	if name, ok := n.Func.(*parser.Name); ok && b.builtin(name.ID, s) {
 		switch name.ID {
 		case "cast":

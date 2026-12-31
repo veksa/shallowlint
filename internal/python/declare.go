@@ -389,7 +389,7 @@ func (b *builder) fromBinding(f *file, n *parser.ImportFrom, alias parser.Alias)
 	bind := &binding{kind: bFrom, name: alias.Name}
 	var mods []*mod
 	if n.Level > 0 {
-		mods = b.relative(f, n.Level, n.Module)
+		mods = b.relative(f.dir, n.Level, n.Module)
 	} else {
 		mods = b.absolute(f, n.Module)
 		if mods == nil {
