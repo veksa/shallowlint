@@ -369,8 +369,9 @@ package, or (Swift, Rust and C#) as `shallowlint-swift`, `shallowlint-rust` or `
 A missing frontend skips its language with one warning. The other languages are checked as if it were there, and what
 the baseline has on the skipped one stays in it: a baseline written on a Mac holds in CI on Linux, where Swift is not
 read. A frontend that is installed and fails (no Java, too little memory) stops the check with exit code 2: without that
-language's findings it would pass. One that speaks another protocol is refused with a message to install the same version
-of both.
+language's findings it would pass. So does one of another version than shallowlint, with a message to install the same
+version of both: its findings would not be those the baseline has. Of several installed, the one of the same version is
+taken.
 
 Tests are read in every language, by its own rules (below), and listed in the model's `tests`: the model knows
 what only tests use, and the rules never count a test as a caller.

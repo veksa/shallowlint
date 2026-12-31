@@ -310,27 +310,50 @@ func skipped(d Descriptor, file string) bool {
 	return false
 }
 
-// Locate finds the artifact: the descriptor's variable, then the package in a node_modules above the repository,
-// then one beside the running shallowlint's own package. "" when it is not installed.
-func Locate(d Descriptor, root string) string {
+// Locate finds the artifact: the descriptor's variable, then the package in a node_modules above the repository, then one
+// beside the running shallowlint's own package, then the command on PATH. A package of another version than this
+// shallowlint's is passed over, for its model would make findings of its own; other names it when it is all there is.
+// Both are "" when nothing is installed.
+func Locate(d Descriptor, root, version string) (artifact, other string) {
 	if value := os.Getenv(d.Env); value != "" {
-		return value
+		return value, ""
 	}
-	artifact := d.Artifact
+	file := d.Artifact
 	if d.Windows && runtime.GOOS == "windows" {
-		artifact += ".exe"
+		file += ".exe"
 	}
-	relative := filepath.Join(filepath.FromSlash(packageName(d)), filepath.FromSlash(artifact))
-	var starts []string
-	starts = append(starts, root)
+	name := packageName(d)
+	for _, modules := range modulesFolders(d, root) {
+		home := filepath.Join(modules, filepath.FromSlash(name))
+		found := filepath.Join(home, filepath.FromSlash(file))
+		if info, err := os.Stat(found); err != nil || info.IsDir() {
+			continue
+		}
+		has := versionOf(home)
+		if has == version || has == "" || version == "" {
+			return found, ""
+		}
+		if other == "" {
+			other = name + " " + has
+		}
+	}
+	if d.Command != "" && other == "" {
+		if found, err := exec.LookPath(d.Command); err == nil {
+			return found, ""
+		}
+	}
+	return "", other
+}
+
+// modulesFolders are the node_modules folders the package may be in, the repository's before those of the running
+// shallowlint.
+func modulesFolders(d Descriptor, root string) []string {
+	starts := []string{root}
 	if d.Meta != "" {
 		// pnpm keeps a package's dependencies beside its real folder, not in the node_modules that links it.
-		for folder := root; ; folder = filepath.Dir(folder) {
+		for _, folder := range upwards(root) {
 			if real, err := filepath.EvalSymlinks(filepath.Join(folder, "node_modules", filepath.FromSlash(d.Meta))); err == nil {
 				starts = append(starts, real)
-			}
-			if filepath.Dir(folder) == folder {
-				break
 			}
 		}
 	}
@@ -340,28 +363,38 @@ func Locate(d Descriptor, root string) string {
 		}
 		starts = append(starts, filepath.Dir(self))
 	}
+	var folders []string
 	for _, start := range starts {
-		for folder := start; ; folder = filepath.Dir(folder) {
-			candidates := []string{filepath.Join(folder, "node_modules", relative)}
+		for _, folder := range upwards(start) {
+			folders = append(folders, filepath.Join(folder, "node_modules"))
 			if filepath.Base(folder) == "node_modules" {
-				candidates = append(candidates, filepath.Join(folder, relative))
-			}
-			for _, candidate := range candidates {
-				if info, err := os.Stat(candidate); err == nil && !info.IsDir() {
-					return candidate
-				}
-			}
-			if filepath.Dir(folder) == folder {
-				break
+				folders = append(folders, folder)
 			}
 		}
 	}
-	if d.Command != "" {
-		if found, err := exec.LookPath(d.Command); err == nil {
-			return found
-		}
+	return folders
+}
+
+// upwards are the folder and all the ones above it.
+func upwards(folder string) []string {
+	folders := []string{folder}
+	for filepath.Dir(folder) != folder {
+		folder = filepath.Dir(folder)
+		folders = append(folders, folder)
 	}
-	return ""
+	return folders
+}
+
+// versionOf is the version of the npm package in a folder, "" when it tells none.
+func versionOf(home string) string {
+	var manifest struct {
+		Version string `json:"version"`
+	}
+	data, err := os.ReadFile(filepath.Join(home, "package.json"))
+	if err != nil || json.Unmarshal(data, &manifest) != nil {
+		return ""
+	}
+	return manifest.Version
 }
 
 // packageName is the descriptor's package for the running system, in Node's names.
@@ -631,6 +664,8 @@ func cacheKey(d Descriptor, artifact, root string, projects []Project, classpath
 // Options are what Extend needs besides the model.
 type Options struct {
 	Root string
+	// Version is the one of this shallowlint: the frontends out of npm packages must have it too. "" takes any.
+	Version string
 	// Files are the repository's files, relative to Root with / separators.
 	Files    []string
 	Excluded func(string) bool
@@ -728,7 +763,14 @@ func extend(d Descriptor, m *model.Model, options Options) Extended {
 		}
 		return read
 	}
-	artifact := Locate(d, options.Root)
+	failed := func(err error) Extended {
+		failure := fmt.Sprintf("%s: could not read %d %s: %v", d.Language, len(projects), plural(len(projects), d.Noun), err)
+		return Extended{Failures: []string{failure}, Unread: sourcesOf(projects, options.Generated)}
+	}
+	artifact, other := Locate(d, options.Root, options.Version)
+	if other != "" {
+		return failed(fmt.Errorf("%s is installed, this is shallowlint %s: install the same version of both", other, options.Version))
+	}
 	if artifact == "" {
 		name := d.Package
 		if d.Meta != "" {
@@ -757,8 +799,7 @@ func extend(d Descriptor, m *model.Model, options Options) Extended {
 		output, err = run(d, artifact, options.Root, projects, classpath, cache)
 		cache.close(err == nil)
 		if err != nil {
-			failure := fmt.Sprintf("%s: could not read %d %s: %v", d.Language, len(projects), plural(len(projects), d.Noun), err)
-			return Extended{Failures: []string{failure}, Unread: sourcesOf(projects, options.Generated)}
+			return failed(err)
 		}
 	}
 	dropExcluded(output, options.excluded())

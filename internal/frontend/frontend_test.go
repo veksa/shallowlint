@@ -129,10 +129,53 @@ func TestTheSwiftBinaryIsFoundBesideItsMetaPackage(t *testing.T) {
 	if err := os.Symlink(filepath.Join(store, "@veksa", "shallowlint-swift"), filepath.Join(root, "node_modules", "@veksa", "shallowlint-swift")); err != nil {
 		t.Fatal(err)
 	}
-	got, _ := filepath.EvalSymlinks(Locate(Swift, root))
+	located, _ := Locate(Swift, root, "1.0.0")
+	got, _ := filepath.EvalSymlinks(located)
 	want, _ := filepath.EvalSymlinks(binary)
 	if got != want {
 		t.Errorf("located %q, want %q", got, want)
+	}
+}
+
+// installRust puts the package of the Rust frontend into a node_modules folder.
+func installRust(t *testing.T, modules, version string) (artifact string) {
+	t.Helper()
+	home := filepath.Join(modules, filepath.FromSlash(packageName(Rust)))
+	artifact = filepath.Join(home, "bin", "shallowlint-rust")
+	if runtime.GOOS == "windows" {
+		artifact += ".exe"
+	}
+	if err := os.MkdirAll(filepath.Dir(artifact), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	for file, text := range map[string]string{filepath.Join(home, "package.json"): `{"version": "` + version + `"}`, artifact: ""} {
+		if err := os.WriteFile(file, []byte(text), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return artifact
+}
+
+func TestAFrontendOfAnotherVersionIsRefused(t *testing.T) {
+	t.Setenv(Rust.Env, "")
+	root := t.TempDir()
+	installRust(t, filepath.Join(root, "node_modules"), "1.1.0")
+	m := &model.Model{Diagnostics: []string{}}
+	extended := Extend(m, Options{Root: root, Version: "1.2.0", Files: []string{"Cargo.toml", "src/lib.rs"}})
+	want := "rust: could not read 1 Cargo package: " + packageName(Rust) + " 1.1.0 is installed, this is shallowlint 1.2.0: install the same version of both"
+	if !reflect.DeepEqual(extended.Failures, []string{want}) || len(extended.Notes) > 0 || !reflect.DeepEqual(extended.Unread, []string{"src/lib.rs"}) {
+		t.Errorf("failures %q, notes %q, unread %q", extended.Failures, extended.Notes, extended.Unread)
+	}
+}
+
+func TestOfSeveralFrontendsTheOneOfTheSameVersionIsTaken(t *testing.T) {
+	t.Setenv(Rust.Env, "")
+	above := t.TempDir()
+	root := filepath.Join(above, "app")
+	installRust(t, filepath.Join(root, "node_modules"), "1.1.0")
+	want := installRust(t, filepath.Join(above, "node_modules"), "1.2.0")
+	if got, other := Locate(Rust, root, "1.2.0"); got != want || other != "" {
+		t.Errorf("located %q, other %q, want %q", got, other, want)
 	}
 }
 

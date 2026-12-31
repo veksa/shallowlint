@@ -489,7 +489,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 }
 
 func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache bool) frontend.Options {
-	options := frontend.Options{Root: workspace.Root, Files: workspace.Files.Files, Excluded: config.GlobMatcher(cfg.Exclude)}
+	options := frontend.Options{Root: workspace.Root, Version: version, Files: workspace.Files.Files, Excluded: config.GlobMatcher(cfg.Exclude)}
 	options.Generated = generatedReason(workspace, cfg)
 	if cache {
 		options.CacheDir = build.CacheDir(workspace.Root)
