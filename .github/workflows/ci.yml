@@ -110,11 +110,11 @@ jobs:
           path: kotlin/build/libs/shallowlint-kotlin.jar
           retention-days: 7
 
-  # All that needs macOS, on one machine: GitHub has few of them, and drops a job that waited too long for one. A
-  # release takes the frontends' binaries for macOS from here.
+  # All that needs macOS, for both architectures, on one Intel machine: GitHub is short of those with Apple silicon, and
+  # drops a job that waited too long. A release takes the frontends' binaries for macOS from here.
   macos:
     name: macos
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v6
@@ -186,6 +186,32 @@ jobs:
           name: shallowlint-csharp-darwin
           path: dist/csharp/
           retention-days: 7
+
+  # What was built for Apple silicon, run on it. A release does not wait for such a machine: the commit before it was
+  # checked on one.
+  apple-silicon:
+    name: apple silicon
+    if: github.ref_type != 'tag'
+    needs: [npm, macos]
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          package-manager-cache: false
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: shallowlint-*
+          path: built
+      - run: |
+          mkdir dist
+          mv built/shallowlint-binaries/shallowlint-darwin-arm64 dist/shallowlint
+          for language in swift rust csharp; do mv "built/shallowlint-$language-darwin" "dist/$language"; done
+          chmod +x dist/shallowlint dist/*/darwin-arm64/*
+      - run: scripts/check-language.sh swift
+      - run: scripts/check-language.sh rust
+      - run: scripts/check-language.sh csharp
 
   rust:
     name: rust frontend (${{ matrix.os }})
