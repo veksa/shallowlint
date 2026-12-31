@@ -81,20 +81,20 @@ func TestFrontendDeadExport(t *testing.T) {
 // TestCSharpMembersTheEngineCallsAreAlive: in the C# dead-export case, Unity calls the scene's script's message and
 // the button's handler, the editor its menu item, a build script its method: dead-member reports none of them.
 func TestCSharpMembersTheEngineCallsAreAlive(t *testing.T) {
-	if findings := caseFindings(t, frontend.CSharp, "clean", rules.DeadMember); len(findings) != 0 {
+	if findings := caseFindings(t, frontend.CSharp, "dead-export", "clean", rules.DeadMember); len(findings) != 0 {
 		t.Errorf("findings: %+v", findings)
 	}
 }
 
 func deadExportOf(t *testing.T, d frontend.Descriptor, side string) []rules.Finding {
 	t.Helper()
-	return caseFindings(t, d, side, rules.DeadExport)
+	return caseFindings(t, d, "dead-export", side, rules.DeadExport)
 }
 
-// caseFindings are a rule's findings on a side of a language's dead-export case, with the entries of its files.
-func caseFindings(t *testing.T, d frontend.Descriptor, side string, rule rules.RuleID) []rules.Finding {
+// caseFindings are a rule's findings on a side of a language's case, with the entries of its files.
+func caseFindings(t *testing.T, d frontend.Descriptor, name, side string, rule rules.RuleID) []rules.Finding {
 	t.Helper()
-	dir := filepath.Join("..", "..", "test", "fixtures", d.Language, "dead-export")
+	dir := filepath.Join("..", "..", "test", "fixtures", d.Language, name)
 	data, err := os.ReadFile(filepath.Join(dir, side+".golden.json"))
 	if err != nil {
 		t.Fatal(err)

@@ -130,7 +130,7 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
             {
                 Readonly = property.SetMethod is null || property.SetMethod.IsInitOnly,
                 Abstract = property.IsAbstract,
-                Implements = property.IsOverride || property.ExplicitInterfaceImplementations.Length > 0,
+                Implements = property.IsOverride || IsExplicit(property),
             },
             IFieldSymbol { AssociatedSymbol: null } field when field.ContainingType.TypeKind == TypeKind.Enum =>
                 NewItem(key, field, "enum-member", parent) with { Static = true, Readonly = true, Constant = true },
@@ -139,12 +139,19 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
                 Readonly = field.IsReadOnly || field.IsConst,
                 Constant = field.IsConst || field.IsStatic && field.IsReadOnly && HasConstantValue(field),
             },
-            IEventSymbol @event => NewItem(key, @event, "accessor", parent) with { Implements = @event.IsOverride },
+            IEventSymbol @event => NewItem(key, @event, "accessor", parent) with { Implements = @event.IsOverride || IsExplicit(@event) },
             _ => null,
         };
         if (item is null || !items.TryAdd(key, item)) return null;
         return member.Name;
     }
+
+    /// <summary>
+    /// `int IDoor.Width`: a property or an event only its interface can call. Read off the syntax: an interface nothing
+    /// resolves (a package's) leaves the symbol with no implementation.
+    /// </summary>
+    private static bool IsExplicit(ISymbol member) => member.DeclaringSyntaxReferences
+        .Any(part => part.GetSyntax() is BasePropertyDeclarationSyntax { ExplicitInterfaceSpecifier: not null });
 
     /// <summary>A proxy of a Java interface: Java calls its methods by their names.</summary>
     private static bool CalledFromJava(INamedTypeSymbol type)
