@@ -1373,6 +1373,13 @@ exports[`csharp dead-export > fires where it should, with a stable message 1`] =
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:Assets/Editor/Crate.cs#Crate
 
+warning[dead-export]: Stamp is exported but never used
+  --> Assets/Editor/Stamp.cs:6:27
+   = note: nothing else in Assets/Editor/Stamp.cs is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:Assets/Editor/Stamp.cs#Stamp
+
 warning[dead-export]: Echo is used only by tests
   --> Assets/Scripts/Echo.cs:4:25
    = note: used by DotNet/Tests/EchoTests.cs
@@ -1393,7 +1400,7 @@ warning[dead-export]: Whisper is used only by tests
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:Assets/Scripts/Whisper.cs#Whisper
 
-shallowlint: 0 errors, 4 warnings
+shallowlint: 0 errors, 5 warnings
 "
 `;
 

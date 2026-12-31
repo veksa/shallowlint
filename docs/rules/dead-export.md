@@ -119,7 +119,7 @@ The walk starts from:
   (`m_MethodName`) and its type, an animation event's function, `[MenuItem]`, `[InitializeOnLoad]`,
   `[RuntimeInitializeOnLoadMethod]`, `[CustomEditor]`, `[PostProcessBuild]` and the other hooks the editor finds by
   attribute, and the subclasses Unity builds by itself (`Editor`, `EditorWindow`, `AssetPostprocessor`,
-  `IPreprocessBuildWithReport` …).
+  `IPreprocessBuildWithReport`, `IPostGenerateGradleAndroidProject` …).
 - **A method a Unity build starts** (C#): a static method that a script, a doc or a config runs with `-executeMethod`,
   also one passed to a shell function, built from a template (`Build.Run${suffix}` keeps `Run…` alive) or held in a
   variable (`Tools.Build.$method` keeps the methods of `Build` whose names the file writes), and one a comment of the

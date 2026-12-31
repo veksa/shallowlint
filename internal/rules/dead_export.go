@@ -84,7 +84,8 @@ var csharpEntryBaseTypes = map[string]bool{
 	"IPreprocessComputeShaders": true, "IActiveBuildTargetChanged": true, "IFilterBuildAssemblies": true,
 	"IPostBuildPlayerScriptDLLs": true, "IPreprocessBuild": true, "IPostprocessBuild": true,
 	"IUnityLinkerProcessor": true, "BuildPlayerProcessor": true, "ScriptedImporter": true, "AssetImporterEditor": true,
-	"ScriptableWizard": true, "SettingsProvider": true,
+	"ScriptableWizard": true, "SettingsProvider": true, "IPostGenerateGradleAndroidProject": true,
+	"AndroidProjectFilesModifier": true,
 	// .NET hosting, ASP.NET, Entity Framework design time.
 	"BackgroundService": true, "IHostedService": true, "ControllerBase": true, "Controller": true, "Hub": true,
 	"IDesignTimeDbContextFactory": true, "Migration": true, "ComponentBase": true, "PageModel": true,

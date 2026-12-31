@@ -6,7 +6,7 @@
     {
       "config": "ProjectSettings/ProjectVersion.txt",
       "dir": "",
-      "files": 10
+      "files": 11
     },
     {
       "config": "DotNet/Tests/Game.Tests.csproj",
@@ -40,6 +40,14 @@
       "parent": "Assets/Editor",
       "files": [
         "Assets/Editor/Exporter.cs"
+      ],
+      "project": "ProjectSettings/ProjectVersion.txt"
+    },
+    {
+      "id": "Assets/Editor/Gradle",
+      "parent": "Assets/Editor",
+      "files": [
+        "Assets/Editor/Gradle.cs"
       ],
       "project": "ProjectSettings/ProjectVersion.txt"
     },
@@ -212,6 +220,111 @@
       "constructorLogic": false,
       "constant": false,
       "extends": null
+    },
+    {
+      "key": "Assets/Editor/Gradle.cs:156",
+      "name": "Signing",
+      "kind": "class",
+      "module": "Assets/Editor/Gradle",
+      "file": "Assets/Editor/Gradle.cs",
+      "line": 6,
+      "column": 27,
+      "parent": null,
+      "exported": true,
+      "visibility": "internal",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": "IPostGenerateGradleAndroidProject",
+      "supertypes": [
+        "IPostGenerateGradleAndroidProject"
+      ],
+      "implements": true
+    },
+    {
+      "key": "Assets/Editor/Gradle.cs:225",
+      "name": "callbackOrder",
+      "kind": "accessor",
+      "module": "Assets/Editor/Gradle",
+      "file": "Assets/Editor/Gradle.cs",
+      "line": 8,
+      "column": 20,
+      "parent": "Assets/Editor/Gradle.cs:156",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": true,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null,
+      "implements": true
+    },
+    {
+      "key": "Assets/Editor/Gradle.cs:266",
+      "name": "OnPostGenerateGradleAndroidProject",
+      "kind": "method",
+      "module": "Assets/Editor/Gradle",
+      "file": "Assets/Editor/Gradle.cs",
+      "line": 10,
+      "column": 21,
+      "parent": "Assets/Editor/Gradle.cs:156",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null,
+      "implements": true
+    },
+    {
+      "key": "Assets/Editor/Gradle.cs:390",
+      "name": "Manifest",
+      "kind": "class",
+      "module": "Assets/Editor/Gradle",
+      "file": "Assets/Editor/Gradle.cs",
+      "line": 14,
+      "column": 27,
+      "parent": null,
+      "exported": true,
+      "visibility": "internal",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": "AndroidProjectFilesModifier",
+      "supertypes": [
+        "AndroidProjectFilesModifier"
+      ]
+    },
+    {
+      "key": "Assets/Editor/Gradle.cs:464",
+      "name": "OnModifyAndroidProjectFiles",
+      "kind": "method",
+      "module": "Assets/Editor/Gradle",
+      "file": "Assets/Editor/Gradle.cs",
+      "line": 16,
+      "column": 30,
+      "parent": "Assets/Editor/Gradle.cs:390",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null,
+      "implements": true
     },
     {
       "key": "Assets/Editor/Packing.cs:40",
@@ -1162,6 +1275,15 @@
       "reexport": false,
       "specifier": "UnityEditor",
       "file": "Assets/Editor/Exporter.cs",
+      "line": 0
+    },
+    {
+      "from": "Assets/Editor/Gradle",
+      "to": "package:UnityEditor.Android",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "UnityEditor.Android",
+      "file": "Assets/Editor/Gradle.cs",
       "line": 0
     },
     {

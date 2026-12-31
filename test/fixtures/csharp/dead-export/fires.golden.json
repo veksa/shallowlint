@@ -6,7 +6,7 @@
     {
       "config": "ProjectSettings/ProjectVersion.txt",
       "dir": "",
-      "files": 15
+      "files": 16
     },
     {
       "config": "DotNet/Tests/Game.Tests.csproj",
@@ -64,6 +64,14 @@
       "parent": "Assets/Editor",
       "files": [
         "Assets/Editor/Shipping.cs"
+      ],
+      "project": "ProjectSettings/ProjectVersion.txt"
+    },
+    {
+      "id": "Assets/Editor/Stamp",
+      "parent": "Assets/Editor",
+      "files": [
+        "Assets/Editor/Stamp.cs"
       ],
       "project": "ProjectSettings/ProjectVersion.txt"
     },
@@ -469,6 +477,49 @@
       "constructorLogic": false,
       "constant": false,
       "extends": null
+    },
+    {
+      "key": "Assets/Editor/Stamp.cs:138",
+      "name": "Stamp",
+      "kind": "class",
+      "module": "Assets/Editor/Stamp",
+      "file": "Assets/Editor/Stamp.cs",
+      "line": 6,
+      "column": 27,
+      "parent": null,
+      "exported": true,
+      "visibility": "internal",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": "IBuildStep",
+      "supertypes": [
+        "IBuildStep"
+      ],
+      "implements": true
+    },
+    {
+      "key": "Assets/Editor/Stamp.cs:183",
+      "name": "Apply",
+      "kind": "method",
+      "module": "Assets/Editor/Stamp",
+      "file": "Assets/Editor/Stamp.cs",
+      "line": 8,
+      "column": 21,
+      "parent": "Assets/Editor/Stamp.cs:138",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null,
+      "implements": true
     },
     {
       "key": "Assets/Scripts/Boot.cs:98",
@@ -1573,6 +1624,15 @@
       "reexport": false,
       "specifier": "UnityEditor",
       "file": "Assets/Editor/Exporter.cs",
+      "line": 0
+    },
+    {
+      "from": "Assets/Editor/Stamp",
+      "to": "package:Vendor.Build",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "Vendor.Build",
+      "file": "Assets/Editor/Stamp.cs",
       "line": 0
     },
     {
