@@ -56,10 +56,12 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   renamed or default export handed on again) keeps the whole module.
 - **Implementations of a live interface are alive**: a class or struct that implements, extends or conforms to a live
   type, in the same language. A Go type implements every repository interface whose methods it has.
-- **A Go file left out of the model keeps alive what it uses**: a generated one, and one its package's build has no
-  place for — another platform's, a custom tag's, a `//go:build ignore` generator. No rule judges it, but the
-  constructor it calls or the type it fills in is used, as long as its package is loaded; what a program of its own
-  uses always is. A method it adds to a type the model has counts as that type's, and a declaration named `_` (the
+- **A generated file keeps alive what it uses**, in every language, though it is left out of the model and no rule judges
+  it: a program runs it. The function a generated client sends its requests with, the pages a generated table of routes
+  takes in, the types an Alembic revision names are used. A generated test keeps nothing alive.
+- **So does a Go file its package's build has no place for**: another platform's, a custom tag's, a `//go:build ignore`
+  generator. The constructor it calls or the type it fills in is used, as long as its package is loaded; what a program
+  of its own uses always is. A method such a file or a generated one adds to a type the model has counts as that type's, and a declaration named `_` (the
   check of the values `stringer` writes) uses nothing. A hand-written method of a generated type is never reported:
   nothing tells who calls it.
 - **A file that does not parse uses what is written in it**: what the parser made out of it counts as in any file, and an
