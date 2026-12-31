@@ -930,7 +930,13 @@ shallowlint: 0 errors, 10 warnings
 `;
 
 exports[`go dead-export > fires where it should, with a stable message 1`] = `
-"warning[dead-export]: Down is exported but never used
+"warning[dead-export]: nothing in box/box.go is used: its 2 exports are dead (Box, Pack)
+  --> box/box.go:4:6
+   = help: delete the file
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:box/box.go
+
+warning[dead-export]: Down is exported but never used
   --> commands/drop/drop.go:8:6
    = note: nothing else in commands/drop/drop.go is used: the file can go
    = help: delete it
@@ -942,6 +948,13 @@ warning[dead-export]: Whisper is used only by tests
    = note: used by greet/greet_test.go
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:greet/greet.go#Whisper
+
+warning[dead-export]: Default is exported but never used
+  --> greet/names.go:4:6
+   = note: nothing else in greet/names.go is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:greet/names.go#Default
 
 warning[dead-export]: Verbose is exported but never used
   --> kit/cmd/gen/flags.go:4:6
@@ -970,7 +983,13 @@ warning[dead-export]: nothing in legacy/legacy.go is used: its 2 exports are dea
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:legacy/legacy.go
 
-shallowlint: 0 errors, 6 warnings
+warning[dead-export]: Off is exported but never used
+  --> level/level.go:9:2
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:level/level.go#Off
+
+shallowlint: 0 errors, 9 warnings
 "
 `;
 

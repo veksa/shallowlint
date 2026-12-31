@@ -219,6 +219,18 @@ func newLiveness(c *context) *liveness {
 		}
 		d.importsFrom[edge.From] = append(d.importsFrom[edge.From], edge)
 	}
+	// Generated code is no item: it runs as its module does, or as the type its method is of.
+	for _, use := range c.model.GeneratedUses {
+		reference := &model.Reference{Target: use.Target, Module: use.Module}
+		switch top := d.f.topOf(use.From); {
+		case use.Import != "":
+			d.importsFrom[use.Module] = append(d.importsFrom[use.Module], model.ImportEdge{From: use.Module, To: use.Import, Kind: "value"})
+		case top != nil:
+			d.out[top.Key] = append(d.out[top.Key], reference)
+		default:
+			d.moduleLevel[use.Module] = append(d.moduleLevel[use.Module], reference)
+		}
+	}
 	return d
 }
 

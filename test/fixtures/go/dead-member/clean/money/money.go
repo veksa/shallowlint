@@ -9,6 +9,9 @@ func (s Sum) MarshalJSONTo(to *jsontext.Encoder) error {
 	return to.WriteToken(jsontext.String(string(s)))
 }
 
+// Size is called by a generated file.
+func (s Sum) Size() int { return len(s) }
+
 func (s *Sum) UnmarshalJSONFrom(from *jsontext.Decoder) error {
 	token, err := from.ReadToken()
 	*s = Sum(token.String())

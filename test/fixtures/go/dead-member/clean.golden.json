@@ -1,5 +1,5 @@
 {"protocol":1,"frontend":"go","backend":"go/types","projects":[
-{"config":"go.mod","dir":"","files":8}
+{"config":"go.mod","dir":"","files":9}
 ],"modules":[
 {"id":"","parent":null,"files":[],"project":"go.mod"},
 {"id":".","parent":"","files":["main.go"],"project":"go.mod"},
@@ -36,7 +36,8 @@
 {"key":"driver/driver.go:409","name":"Show","kind":"function","module":"driver","file":"driver/driver.go","line":19,"column":6,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"money/money.go:137","name":"Sum","kind":"type","module":"money","file":"money/money.go","line":6,"column":6,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"money/money.go:162","name":"MarshalJSONTo","kind":"method","module":"money","file":"money/money.go","line":8,"column":14,"parent":"money/money.go:137","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null,"implements":true},
-{"key":"money/money.go:273","name":"UnmarshalJSONFrom","kind":"method","module":"money","file":"money/money.go","line":12,"column":15,"parent":"money/money.go:137","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null,"implements":true},
+{"key":"money/money.go:311","name":"Size","kind":"method","module":"money","file":"money/money.go","line":13,"column":14,"parent":"money/money.go:137","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"money/money.go:355","name":"UnmarshalJSONFrom","kind":"method","module":"money","file":"money/money.go","line":15,"column":15,"parent":"money/money.go:137","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null,"implements":true},
 {"key":"money/rate.go:128","name":"Rate","kind":"type","module":"money","file":"money/rate.go","line":9,"column":6,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"money/rate.go:156","name":"MarshalJSON","kind":"method","module":"money","file":"money/rate.go","line":11,"column":15,"parent":"money/rate.go:128","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null,"implements":true},
 {"key":"money/rate.go:268","name":"UnmarshalJSON","kind":"method","module":"money","file":"money/rate.go","line":15,"column":16,"parent":"money/rate.go:128","exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null,"implements":true},
@@ -105,8 +106,9 @@
 {"target":"driver/driver.go:41","from":"driver/driver.go:409","module":"driver","file":"driver/driver.go","line":19,"column":39,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"driver/driver.go:56","from":"driver/driver.go:409","module":"driver","file":"driver/driver.go","line":19,"column":50,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"money/money.go:137","from":"money/money.go:162","module":"money","file":"money/money.go","line":8,"column":9,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
-{"target":"money/money.go:137","from":"money/money.go:273","module":"money","file":"money/money.go","line":12,"column":10,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
-{"target":"money/money.go:137","from":"money/money.go:273","module":"money","file":"money/money.go","line":14,"column":7,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"money/money.go:137","from":"money/money.go:311","module":"money","file":"money/money.go","line":13,"column":9,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"money/money.go:137","from":"money/money.go:355","module":"money","file":"money/money.go","line":15,"column":10,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
+{"target":"money/money.go:137","from":"money/money.go:355","module":"money","file":"money/money.go","line":17,"column":7,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"money/rate.go:128","from":"money/rate.go:156","module":"money","file":"money/rate.go","line":11,"column":9,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"money/rate.go:128","from":"money/rate.go:268","module":"money","file":"money/rate.go","line":15,"column":10,"access":"type","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
 {"target":"money/rate.go:128","from":"money/rate.go:268","module":"money","file":"money/rate.go","line":17,"column":7,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":null},
@@ -179,7 +181,10 @@
 {"from":"page","to":"package:io","kind":"value","reexport":false,"specifier":"io","file":"page/page.go","line":7,"platforms":null},
 {"from":"page","to":"package:reflect","kind":"value","reexport":false,"specifier":"reflect","file":"page/page.go","line":8,"platforms":null},
 {"from":"queue","to":"package:container/heap","kind":"value","reexport":false,"specifier":"container/heap","file":"queue/queue.go","line":4,"platforms":null}
-],"generated":{},"unresolvedImports":[],"unresolvedNames":[
+],"generated":{"money/total_gen.go":"generated header"},"generatedUses":[
+{"module":"money","target":"money/money.go:137"},
+{"module":"money","target":"money/money.go:311"}
+],"unresolvedImports":[],"unresolvedNames":[
 "page/page.go: Cell",
 "page/page.go: First",
 "page/page.go: Footer",

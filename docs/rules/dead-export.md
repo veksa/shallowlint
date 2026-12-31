@@ -56,6 +56,10 @@ alive. [`dead-member`](dead-member.md) reports the methods of a live class that 
   renamed or default export handed on again) keeps the whole module.
 - **Implementations of a live interface are alive**: a class or struct that implements, extends or conforms to a live
   type, in the same language. A Go type implements every repository interface whose methods it has.
+- **Generated Go code keeps alive what it uses**: no rule judges a file left out as generated, but the constructor it
+  calls or the type it fills in is used, as long as its package is loaded. A method it adds to a hand-written type
+  counts as that type's, and a declaration named `_` (the check of the values `stringer` writes) uses nothing. A
+  hand-written method of a generated type is never reported: nothing tells who calls it.
 - **Platform variants keep each other alive**: the same name in `media.ts` and `media.native.ts`, `src/debug` and
   `src/release`, `src/main` and `src/test`, `androidMain` and `iosMain`. When one variant is used, they all are, and
   when only tests or dead code use one, the finding says so for all. Overloads in one Kotlin or Swift file are not

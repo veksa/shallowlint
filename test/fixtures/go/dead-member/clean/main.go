@@ -19,7 +19,7 @@ func main() {
 	if err == nil {
 		err = json.Unmarshal(out, &sum)
 	}
-	fmt.Println(sum, err, money.Text(0.2), calc.Serve())
+	fmt.Println(sum, err, money.Text(0.2), calc.Serve(), money.Total(sum))
 	page.New(page.Row{}).Write(os.Stdout)
 	jobs := queue.New(func(a, b int) bool { return a < b }, 2, 1)
 	fmt.Println(jobs.Len(), store.Has[store.User](&store.Users{}, "a"), driver.Show(driver.Open()))

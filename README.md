@@ -461,7 +461,7 @@ library's parser and type checker (`go/parser`, `go/types`).
   `_test` package against that build — and marked as tests.
 - **Left out**: `testdata/`, `vendor/`, folders starting with `_` or `.`, and generated files (a
   `// Code generated … DO NOT EDIT.` header or another generator's comment in the first lines, `*.pb.go`, the default list above, the config's `generated` globs,
-  `linguist-generated`).
+  `linguist-generated`). What a generated file uses still counts as used.
 - **The mapping**: a struct is a class — a data shape when a field has a serialization tag (`json`, `yaml`, `db`, …) or every field is exported;
   an interface is an interface, abstract with its methods; any other named type or alias is a type. Methods belong
   to their receiver's type in whichever file they are. An embedded field is a field named after its type, and the

@@ -51,6 +51,7 @@ type Result struct {
 	References        []model.Reference
 	Imports           []model.ImportEdge
 	Generated         []model.Pair
+	GeneratedUses     []model.GeneratedUse
 	UnresolvedImports []string
 	// UnresolvedNames are names the code calls by their text, as `file: name`: a template's, a reflected method's.
 	UnresolvedNames []string
@@ -221,6 +222,7 @@ func Read(input Input) (*Result, error) {
 		result.References = append(result.References, out.references...)
 		result.Imports = append(result.Imports, out.imports...)
 		result.Generated = append(result.Generated, out.generated...)
+		result.GeneratedUses = append(result.GeneratedUses, out.generatedUses...)
 		result.UnresolvedImports = append(result.UnresolvedImports, out.unresolved...)
 		result.UnresolvedNames = append(result.UnresolvedNames, out.names...)
 	}

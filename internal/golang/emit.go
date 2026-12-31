@@ -23,7 +23,9 @@ type packageModel struct {
 	references []model.Reference
 	imports    []model.ImportEdge
 	generated  []model.Pair
-	unresolved []string
+	// generatedUses are what the package's generated files use.
+	generatedUses []model.GeneratedUse
+	unresolved    []string
 	// names are what the package's templates call by name, as `file: name`.
 	names []string
 	files []string
@@ -131,6 +133,11 @@ func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 			for _, name := range l.namesByText(p, s) {
 				e.out.names = append(e.out.names, s.rel+": "+name)
 			}
+		}
+	}
+	for _, s := range sources {
+		if s.generated != "" && s.generated != "skip" && own {
+			e.generatedUses(s)
 		}
 	}
 	e.out.imports = edges.all()
@@ -475,8 +482,12 @@ func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys map[string]st
 	}
 	parent, ok := typeKeys[receiver.Name]
 	if !ok {
-		// The receiver's type is generated or outside the model: the method stands alone.
-		e.add(s, d.Name, model.Item{Kind: "function", Exported: token.IsExported(name)})
+		// The type is one of the package's, in a file the model has not: a generated one, or in a test build, where
+		// the method stands alone, a file that is no test. Nothing tells who calls a method of a type the model does
+		// not know, so it is no item, and what its body uses is used by the package.
+		if !e.own {
+			e.add(s, d.Name, model.Item{Kind: "function", Exported: token.IsExported(name)})
+		}
 		return
 	}
 	e.add(s, d.Name, model.Item{Kind: "method", Parent: &parent, Exported: token.IsExported(receiver.Name) && token.IsExported(name)})

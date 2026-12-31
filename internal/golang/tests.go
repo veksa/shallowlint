@@ -130,6 +130,7 @@ func (out *packageModel) add(other *packageModel) {
 	out.references = append(out.references, other.references...)
 	out.imports = append(out.imports, other.imports...)
 	out.generated = append(out.generated, other.generated...)
+	out.generatedUses = append(out.generatedUses, other.generatedUses...)
 	out.unresolved = append(out.unresolved, other.unresolved...)
 	out.names = append(out.names, other.names...)
 	out.files = append(out.files, other.files...)

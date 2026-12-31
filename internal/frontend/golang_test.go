@@ -117,6 +117,9 @@ func golden(t *testing.T, output *Output) []byte {
 	b.WriteString(`"generated":`)
 	line(output.Generated)
 	b.WriteString(",")
+	if len(output.GeneratedUses) > 0 {
+		list("generatedUses", output.GeneratedUses, false)
+	}
 	list("unresolvedImports", nonNil(output.UnresolvedImports), false)
 	if len(output.UnresolvedNames) > 0 {
 		list("unresolvedNames", output.UnresolvedNames, false)

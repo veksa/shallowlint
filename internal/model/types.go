@@ -161,6 +161,17 @@ type ImportEdge struct {
 	Platforms []Platform `json:"platforms"`
 }
 
+// GeneratedUse is an item a generated file uses, or a module it imports.
+type GeneratedUse struct {
+	// Module is the file's.
+	Module string `json:"module"`
+	// From is the key of the type a method of the file belongs to, when the type is not generated: the use is that
+	// type's, not the module's.
+	From   string `json:"from,omitempty"`
+	Target string `json:"target,omitempty"`
+	Import string `json:"import,omitempty"`
+}
+
 type ProjectSummary struct {
 	Config    string     `json:"config"`
 	Dir       string     `json:"dir"`
@@ -184,6 +195,9 @@ type Model struct {
 	Imports    []ImportEdge     `json:"imports"`
 	// Generated lists files left out as generated, with the reason, in order.
 	Generated Ordered `json:"generated"`
+	// GeneratedUses are what generated files use of the repository's code. No rule judges a generated file, and its
+	// uses say nothing about the shape of the code; but what one uses is in use while the file's module is loaded.
+	GeneratedUses []GeneratedUse `json:"generatedUses,omitempty"`
 	// Tests are the files of other languages' tests, by their language's rules (a Go `_test.go`, a Kotlin test
 	// source set, a Swift test target, a Python file that imports pytest): read so that the rules can tell code only
 	// tests use, never counted as callers. TypeScript tests are told by their path.
@@ -368,6 +382,7 @@ func (m *Model) Merge(part Model, compare func(a, b Module) int) {
 	m.References = append(m.References, part.References...)
 	m.Imports = append(m.Imports, part.Imports...)
 	m.Generated = append(m.Generated, part.Generated...)
+	m.GeneratedUses = append(m.GeneratedUses, part.GeneratedUses...)
 	m.Tests = append(m.Tests, part.Tests...)
 	m.Scripts = append(m.Scripts, part.Scripts...)
 	m.UnresolvedImports = append(m.UnresolvedImports, part.UnresolvedImports...)
