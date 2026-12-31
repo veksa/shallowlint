@@ -178,6 +178,28 @@ func TestARevisionIsCheckedWithTheClientAGeneratorMade(t *testing.T) {
 	equal(t, "the commit, whatever the files hold", check(folder, "--at", "HEAD"), clean)
 }
 
+func TestARevisionIsCheckedThoughTheConfigLeadsOutOfTheRepository(t *testing.T) {
+	folder := filepath.Join(t.TempDir(), "app")
+	for name, text := range map[string]string{
+		"tsconfig.json":       `{"compilerOptions": {"strict": true}, "include": ["src", "../kit"]}`,
+		"src/main.ts":         "import type { Shape } from '../../kit';\n\nconst area = (shape: Shape) => shape.size;\narea({ size: 1 });\n",
+		"../kit/index.d.ts":   "export interface Shape {\n  size: number;\n}\n",
+		"../kit/globals.d.ts": "declare const stage: string;\n",
+		"node_modules/.keep":  "",
+		".gitignore":          "node_modules\n",
+	} {
+		writeFile(t, filepath.Join(folder, name), text)
+	}
+	git(t, folder, "init", "--quiet")
+	git(t, folder, "add", ".")
+	git(t, folder, "commit", "--quiet", "-m", "start")
+	clean := outcome{0, "shallowlint: clean\n", ""}
+	equal(t, "as it is", check(folder), clean)
+	equal(t, "against HEAD", check(folder, "--base", "HEAD"), clean)
+	writeFile(t, filepath.Join(folder, "src/main.ts"), "export const other = 1;\n")
+	equal(t, "at HEAD", check(folder, "--at", "HEAD"), clean)
+}
+
 func TestSarifBaselineStatesAndGithubAnnotationsForNewFindingsOnly(t *testing.T) {
 	folder := copyLeaks(t)
 	check(folder, "--update-baseline")

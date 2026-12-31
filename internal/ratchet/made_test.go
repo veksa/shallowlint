@@ -22,29 +22,32 @@ func TestARevisionGetsWhatAGeneratorMade(t *testing.T) {
 	write("app/added.ts", "new")
 	write("app/[id]/made.ts", "made")
 	write("app/client/index.d.ts", "made")
-	write("app/client/inner/types.d.ts", "made")
 	write("app/client/engine.node", "made")
-	write("app/client/node_modules/tool/index.js", "installed")
+	write("shared/client/rows.d.ts", "made")
 
 	root := filepath.Join(repo, "app")
-	outside := []string{"[id]/made.ts", "added.ts", "client/index.d.ts", "gone.ts", "shapes.json"}
-	want := map[string]string{"a.ts": "old", "shapes.json": "old", "[id]/made.ts": "made", "client/index.d.ts": "made", "client/inner/types.d.ts": "made"}
+	outside := []string{"../../other/index.d.ts", "../shared/client/rows.d.ts", "[id]/made.ts", "added.ts", "client/index.d.ts", "gone.ts", "shapes.json"}
+	made := []string{"../shared/client/rows.d.ts", "[id]/made.ts", "client/index.d.ts"}
 	read := func(folder string) map[string]string {
 		texts := map[string]string{}
-		if err := filepath.WalkDir(folder, func(file string, entry os.DirEntry, err error) error {
-			if err != nil || entry.IsDir() {
+		if err := filepath.WalkDir(filepath.Dir(folder), func(file string, entry os.DirEntry, err error) error {
+			if err != nil || entry.IsDir() || strings.HasPrefix(entry.Name(), ".git") {
 				return err
 			}
-			data, err := os.ReadFile(file)
-			texts[filepath.ToSlash(relative(folder, file))] = string(data)
 			if entry.Type()&os.ModeSymlink != 0 {
 				t.Errorf("%s is a link", file)
 			}
+			data, err := os.ReadFile(file)
+			texts[filepath.ToSlash(relative(folder, file))] = string(data)
 			return err
 		}); err != nil {
 			t.Fatal(err)
 		}
 		return texts
+	}
+	want := map[string]string{"a.ts": "old", "shapes.json": "old"}
+	for _, file := range made {
+		want[file] = "made"
 	}
 	if err := At(root, "HEAD", outside, func(folder string) error {
 		if got := read(folder); !reflect.DeepEqual(got, want) {
@@ -60,8 +63,7 @@ func TestARevisionGetsWhatAGeneratorMade(t *testing.T) {
 		t.Helper()
 		found, err := FindingsAt(root, "HEAD", outside, nil, "0.0.0", func(folder string) (Found, error) {
 			runs++
-			got := read(folder)
-			if _, ok := got["client/index.d.ts"]; ok != (len(outside) > 0) {
+			if got := read(folder); len(outside) > 0 && !reflect.DeepEqual(got, want) || len(outside) == 0 && len(got) != 2 {
 				t.Errorf("with %v it reads %v", outside, got)
 			}
 			return Found{Outside: []string{"shapes.json"}}, nil
@@ -71,19 +73,18 @@ func TestARevisionGetsWhatAGeneratorMade(t *testing.T) {
 		}
 		return found
 	}
-	// Found before the generator ran, it is found again after; and is remembered then, with what the files are now or not.
-	at(nil)
-	at(nil)
-	if runs != 1 {
-		t.Errorf("%d runs before the generator", runs)
-	}
-	for range 2 {
-		if found := at(outside); runs != 2 || !reflect.DeepEqual(found.Outside, []string{"[id]/made.ts", "client/index.d.ts", "shapes.json"}) {
-			t.Errorf("%d runs, outside %v", runs, found.Outside)
+	// What was found before the generator ran is found again after; that is remembered, whether its files are there or not.
+	for _, step := range []struct {
+		outside []string
+		runs    int
+	}{{nil, 1}, {nil, 1}, {outside, 2}, {outside, 2}, {nil, 2}} {
+		found := at(step.outside)
+		if runs != step.runs {
+			t.Errorf("%d runs, want %d", runs, step.runs)
 		}
-	}
-	if at(nil); runs != 2 {
-		t.Errorf("%d runs", runs)
+		if runs == 2 && !reflect.DeepEqual(found.Outside, append(made[:len(made):len(made)], "shapes.json")) {
+			t.Errorf("outside %v", found.Outside)
+		}
 	}
 	if list := gitIn(t, repo, "worktree", "list"); strings.Count(list, "\n") != 1 {
 		t.Errorf("worktrees:\n%s", list)
