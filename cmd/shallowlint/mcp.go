@@ -34,7 +34,7 @@ func toolList() []jsjson.Value {
 	return []jsjson.Value{
 		object(
 			"name", "shallowlint_check",
-			"description", "Check the structure of a TypeScript repository: module cycles, tangles, leaky fields, shallow modules. "+
+			"description", "Check the structure of a repository: module cycles, tangles, leaky fields, shallow modules, dead and copied code. "+
 				"With a baseline only new and worse findings are listed; with `base`, findings new since that git revision.",
 			"inputSchema", object(
 				"type", "object",

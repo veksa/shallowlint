@@ -22,6 +22,7 @@ import (
 	"github.com/veksa/shallowlint/internal/discover"
 	"github.com/veksa/shallowlint/internal/entries"
 	"github.com/veksa/shallowlint/internal/frontend"
+	"github.com/veksa/shallowlint/internal/gate"
 	"github.com/veksa/shallowlint/internal/genheader"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/ratchet"
@@ -39,8 +40,8 @@ Usage:
   shallowlint model [path] [--json]        print the model of the repository at path
   shallowlint explain <rule>               print the docs of a rule
   shallowlint agents-md                    print the block for AGENTS.md or CLAUDE.md
-  shallowlint init --claude [path]         add the gate's hooks to .claude/settings.json
-  shallowlint hook session-start|stop      the gate itself, run by Claude Code hooks (JSON on stdin)
+  shallowlint init --claude|--codex [path] add the gate's hooks to .claude/settings.json or .codex/hooks.json
+  shallowlint hook session-start|stop      the gate itself, run by the hooks of Claude Code and Codex (JSON on stdin)
   shallowlint mcp                          serve the check and explain tools over MCP (stdio)
 
 A check fails on a finding that is not in the baseline (` + ratchet.BaselineFile + ` at the repository root, used when it
@@ -58,7 +59,7 @@ Options:
   --shrink            drop stale keys and lower improved metrics in the baseline, never add any; then check
   --base <rev>        compare with the findings of a git revision instead of the baseline file
   --no-cache          build the model afresh and do not store it
-  --claude            init: write Claude Code hooks
+  --claude, --codex   init: write the hooks of Claude Code, of Codex
   -h, --help          show this help
   -v, --version       show the version
 `
@@ -201,15 +202,25 @@ func mainCommand(argv []string, io Io) int {
 	}
 	cfg := loaded.Config
 	if command == "init" {
-		if !parsed.flags["claude"] {
-			io.Err("init needs a target: --claude\n")
+		chosen := slices.DeleteFunc(slices.Clone(gate.Agents), func(a gate.Agent) bool { return !parsed.flags[a.Name] })
+		if len(chosen) == 0 {
+			io.Err("init needs a target: --claude, --codex or both\n")
 			return 2
 		}
-		added := initClaude(root)
-		if len(added) > 0 {
-			io.Out("shallowlint: added " + strings.Join(added, " and ") + " hooks to .claude/settings.json\n")
-		} else {
-			io.Out("shallowlint: the hooks are already in .claude/settings.json\n")
+		for _, a := range chosen {
+			set, err := a.Install(root)
+			switch {
+			case err != nil:
+				io.Err("shallowlint: " + err.Error() + "\n")
+				return 2
+			case len(set) == 0:
+				io.Out("shallowlint: the hooks are already in " + a.File + "\n")
+			default:
+				io.Out("shallowlint: wrote the " + strings.Join(set, " and ") + " hooks to " + a.File + "\n")
+				if a.Note != "" {
+					io.Out(a.Note + "\n")
+				}
+			}
 		}
 		return 0
 	}

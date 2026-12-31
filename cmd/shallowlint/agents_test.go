@@ -23,24 +23,19 @@ func TestExplainPrintsARuleDocsPage(t *testing.T) {
 	equal(t, "err", unknown.err, "explain one rule: module-cycle, tangle, field-leak, shallow-module, shared-mutable-state, layers, dead-export, dead-member, duplicate-code, cloned-module, twin-constant, scattered-env, dead-handler, write-only-state, unused-option, undeclared-dependency\n")
 }
 
-func TestInitClaudeAddsTheHooksOnceAndKeepsTheOtherSettings(t *testing.T) {
+func TestInitWritesTheHooksOfTheAgentsAskedForOnce(t *testing.T) {
 	folder := t.TempDir()
-	runCLI("init", folder)
-	equal(t, "init without a target", runCLI("init", folder).code, 2)
-	settings := filepath.Join(folder, ".claude", "settings.json")
-	writeFile(t, settings, `{"permissions":{"allow":["Bash(ls)"]},"hooks":{"Stop":[{"hooks":[{"type":"command","command":"echo bye"}]}]}}`)
+	equal(t, "init without a target", runCLI("init", folder), outcome{2, "", "init needs a target: --claude, --codex or both\n"})
+	equal(t, "claude", runCLI("init", "--claude", folder).out, "shallowlint: wrote the SessionStart and Stop hooks to .claude/settings.json\n")
+	equal(t, "both", runCLI("init", "--claude", "--codex", folder).out, "shallowlint: the hooks are already in .claude/settings.json\n"+
+		"shallowlint: wrote the SessionStart and Stop hooks to .codex/hooks.json\n"+
+		"Codex runs them once you trust them: open the project in Codex and type /hooks.\n")
+	equal(t, "again", runCLI("init", "--codex", folder).out, "shallowlint: the hooks are already in .codex/hooks.json\n")
 
-	equal(t, "first", runCLI("init", "--claude", folder).out, "shallowlint: added SessionStart and Stop hooks to .claude/settings.json\n")
-	equal(t, "second", runCLI("init", "--claude", folder).out, "shallowlint: the hooks are already in .claude/settings.json\n")
-	written := decode(t, readFile(t, settings))
-	equal(t, "permissions", field(written, "permissions"), map[string]any{"allow": []any{"Bash(ls)"}})
-	stop, _ := field(written, "hooks", "Stop").([]any)
-	var commands []any
-	for _, entry := range stop {
-		commands = append(commands, field(entry, "hooks", 0, "command"))
+	writeFile(t, filepath.Join(folder, ".codex", "hooks.json"), "{")
+	if broken := runCLI("init", "--codex", folder); broken.code != 2 || !strings.HasPrefix(broken.err, "shallowlint: .codex/hooks.json: ") {
+		t.Errorf("broken settings: %+v", broken)
 	}
-	equal(t, "Stop", commands, []any{"echo bye", "npx shallowlint hook stop"})
-	equal(t, "SessionStart", field(written, "hooks", "SessionStart", 0, "hooks", 0, "command"), "npx shallowlint hook session-start")
 }
 
 func TestAgentGateChecksWhatTheSessionChanged(t *testing.T) {

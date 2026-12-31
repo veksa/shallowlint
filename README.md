@@ -99,8 +99,8 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `shallowlint model [path] [--json]` | Print the projects, modules, items and references shallowlint sees, and the imports that did not resolve; `--json` prints the whole model. |
 | `shallowlint explain <rule>` | Print a rule's docs. |
 | `shallowlint agents-md` | Print the block for `AGENTS.md` or `CLAUDE.md` (see [For agents](#for-agents)). |
-| `shallowlint init --claude [path]` | Add the gate's hooks to `.claude/settings.json` (see [A gate for Claude Code](#a-gate-for-claude-code)). |
-| `shallowlint hook session-start\|stop [path]` | The gate itself, run by Claude Code hooks with the hook's JSON on stdin. |
+| `shallowlint init --claude --codex [path]` | Add the gate's hooks to `.claude/settings.json`, to `.codex/hooks.json`, or to both (see [A gate for Claude Code and Codex](#a-gate-for-claude-code-and-codex)). |
+| `shallowlint hook session-start\|stop [path]` | The gate itself, run by the hooks of Claude Code and Codex with the hook's JSON on stdin. |
 | `shallowlint mcp` | Serve the check and explain tools over MCP on stdio (see [MCP](#mcp)). |
 
 | Option | What it does |
@@ -114,7 +114,7 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `--shrink` | Drop stale keys and lower improved metrics in the baseline, never add any; then check. Not with `--update-baseline`. |
 | `--base <rev>` | Compare with the findings of a git revision instead of the baseline file. |
 | `--no-cache` | Build the model afresh and do not store it. |
-| `--claude` | `init`: write the Claude Code hooks. |
+| `--claude`, `--codex` | `init`: write the hooks of Claude Code, of Codex. |
 | `-h`, `--help` / `-v`, `--version` | Show the help or the version. |
 
 **Exit codes:** `0` clean, or nothing new or worse than the baseline or `--base` revision; `1` a new or worse finding,
@@ -481,7 +481,7 @@ shallowlint checks Python too, with nothing more to install: its Python frontend
 
 ## For agents
 
-Add this to your `AGENTS.md` or `CLAUDE.md`:
+Add this to your `CLAUDE.md`, or to the `AGENTS.md` that Codex and other agents read:
 
 ```markdown
 - Run `npx shallowlint` to check the code's structure.
@@ -505,9 +505,11 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 `npx shallowlint agents-md` prints this block, and `npx shallowlint explain <rule>` prints a rule's page from
 [docs/rules](https://github.com/veksa/shallowlint/tree/main/docs/rules).
 
-### A gate for Claude Code
+### A gate for Claude Code and Codex
 
-`npx shallowlint init --claude` adds two hooks to `.claude/settings.json`, keeping what is already there:
+`npx shallowlint init --claude` adds two hooks to `.claude/settings.json`, and `init --codex` the same two to
+`.codex/hooks.json`, keeping what is already there. Codex runs the hooks of a project only once you trust them: open the
+project in it and type `/hooks`.
 
 - `SessionStart` runs `shallowlint hook session-start`. It notes where the session begins: the files as they are at that
   moment, uncommitted and untracked ones included. A session that is resumed, or goes on after its context was
@@ -528,10 +530,11 @@ never fail the session: no git repository, a broken config, a check that cannot 
 ### MCP
 
 `shallowlint mcp` serves two tools over stdio. `shallowlint_check` takes `path`, `base` and `all` and returns the
-same text report as the CLI. `shallowlint_explain` takes `rule`. For Claude Code:
+same text report as the CLI. `shallowlint_explain` takes `rule`. For Claude Code and Codex:
 
 ```sh
 claude mcp add shallowlint -- npx shallowlint mcp
+codex mcp add shallowlint -- npx shallowlint mcp
 ```
 
 ## How it compares
