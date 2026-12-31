@@ -26,6 +26,8 @@ type Found struct {
 	Unparsed []model.Unparsed `json:"unparsed,omitempty"`
 	// Outside are the files no project has that the code reads, relative to the folder.
 	Outside []string `json:"outside,omitempty"`
+	// Unread are the source files of the languages whose frontend is not installed: Findings has none of theirs.
+	Unread []string `json:"unread,omitempty"`
 }
 
 // Analyse checks the same folder in another checkout.

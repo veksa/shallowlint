@@ -360,10 +360,14 @@ Globs are paths relative to the checked folder, where the config sits (a `--conf
 
 All of them land in one report and one model. A frontend package is installed next to `shallowlint` in the same
 version; shallowlint finds it through its variable below, in a `node_modules` above the repository, beside its own
-package, or (Swift, Rust and C#) as `shallowlint-swift`, `shallowlint-rust` or `shallowlint-csharp` on `PATH`. A missing frontend skips its
-language with one warning. One that is installed and fails (no Java, too little memory) stops the check with exit
-code 2: without that language's findings it would pass. A frontend that speaks another protocol is refused with a message to install the same
-version of both. `shallowlint model` lists every project with its language.
+package, or (Swift, Rust and C#) as `shallowlint-swift`, `shallowlint-rust` or `shallowlint-csharp` on `PATH`.
+`shallowlint model` lists every project with its language.
+
+A missing frontend skips its language with one warning. The other languages are checked as if it were there, and what
+the baseline has on the skipped one stays in it: a baseline written on a Mac holds in CI on Linux, where Swift is not
+read. A frontend that is installed and fails (no Java, too little memory) stops the check with exit code 2: without that
+language's findings it would pass. One that speaks another protocol is refused with a message to install the same version
+of both.
 
 Tests are read in every language, by its own rules (below), and listed in the model's `tests`: the model knows
 what only tests use, and the rules never count a test as a caller.

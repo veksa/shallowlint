@@ -420,7 +420,7 @@ func analyseFolder(folder string, cfg config.Config, options checkOptions, told 
 	if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
 		return ratchet.Found{}, err
 	}
-	found := ratchet.Found{Findings: rules.Run(loaded.Model, cfg), Outside: loaded.Outside}
+	found := ratchet.Found{Findings: rules.Run(loaded.Model, cfg), Outside: loaded.Outside, Unread: loaded.Unread}
 	for _, file := range loaded.Model.Unparsed {
 		file.Names = nil
 		found.Unparsed = append(found.Unparsed, file)
@@ -454,6 +454,8 @@ func (e *unreadError) Error() string { return "error: " + strings.Join(e.failure
 type loaded struct {
 	build.Cached
 	Notes, Failures []string
+	// Unread are the source files of the languages in both.
+	Unread []string
 }
 
 // loadModel builds the TypeScript model, when the repository has TypeScript, and adds what the other languages'
@@ -476,7 +478,7 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !extended.Fresh
 	}
-	return loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures}
+	return loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures, Unread: extended.Unread}
 }
 
 func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache bool) frontend.Options {

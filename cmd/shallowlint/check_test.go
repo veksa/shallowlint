@@ -300,6 +300,33 @@ func TestALanguageThatCannotBeReadStopsTheCheckAndKeepsTheBaseline(t *testing.T)
 	equal(t, "baseline", readFile(t, file), before)
 }
 
+// A baseline is written where every frontend is installed, and CI may lack one: Swift's runs on a Mac only.
+func TestABaselineHoldsWhereAFrontendIsMissing(t *testing.T) {
+	folder := copyLeaks(t)
+	equal(t, "update", check(folder, "--update-baseline").code, 0)
+	file := filepath.Join(folder, ".shallowlint-baseline.json")
+	recorded := strings.Replace(readFile(t, file), "{\n    \"", "{\n    \"duplicate-code:core/src/lib.rs+core/src/wire.rs\": 90,\n    \"", 1)
+	writeFile(t, file, recorded)
+
+	t.Setenv("SHALLOWLINT_RUST", "")
+	t.Setenv("PATH", "")
+	writeFile(t, filepath.Join(folder, "core/Cargo.toml"), "[package]\n")
+	total := "fn total(items: &[Item]) -> i64 {\n    let mut sum = 0;\n" + strings.Repeat("    sum += item.price * item.count - discount(item, sum);\n", 5) + "    sum\n}\n"
+	for _, name := range []string{"lib", "wire", "other"} {
+		writeFile(t, filepath.Join(folder, "core/src", name+".rs"), total)
+	}
+	result := check(folder)
+	equal(t, "code", result.code, 0)
+	equal(t, "out", result.out, "5 findings no worse than the baseline (--all lists them)\n\nshallowlint: 5 errors (0 new), 0 warnings\n")
+	if !strings.Contains(result.err, "warning: rust: skipped 1 Cargo package: install @veksa/shallowlint-rust") {
+		t.Errorf("err: %s", result.err)
+	}
+	for _, action := range []string{"--shrink", "--update-baseline"} {
+		equal(t, action, check(folder, action).code, 0)
+		equal(t, "baseline after "+action, readFile(t, file), recorded)
+	}
+}
+
 // git gives its hooks the index of the commit being made: checking the revision out must not write over it.
 func TestBaseInAPreCommitHookLeavesTheCommitAlone(t *testing.T) {
 	folder := copyFixture(t, "rules/field-leak/fires")

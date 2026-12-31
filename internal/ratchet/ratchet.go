@@ -71,13 +71,15 @@ func Run(found Found, options Options) (Result, error) {
 		baseline = BaselineOf(before.Findings)
 	} else {
 		var err error
-		baseline, notice, err = UseBaseline(file, options.Action, found.Findings)
+		baseline, notice, err = UseBaseline(file, options.Action, found)
 		if err != nil {
 			return Result{}, err
 		}
 	}
 
 	comparison := Compare(found.Findings, baseline)
+	skipped := found.skipped()
+	comparison.Stale = slices.DeleteFunc(comparison.Stale, func(stale Stale) bool { return skipped(stale.Key) })
 	for i, finding := range comparison.Findings {
 		// What the file had before it was mended is not known, so nothing says that this is new.
 		if finding.Status == New && before.leftOut(finding.File) {

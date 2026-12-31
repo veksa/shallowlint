@@ -163,6 +163,25 @@ func (b *Baseline) Beyond(earlier *Baseline) *Baseline {
 	return beyond
 }
 
+// keep takes over the keys of an earlier baseline (nil for none) that holds tells, none with a smaller metric than it had,
+// and returns how many the baseline did not have.
+func (b *Baseline) keep(earlier *Baseline, holds func(key string) bool) int {
+	if earlier == nil {
+		return 0
+	}
+	count := 0
+	for _, key := range earlier.keys {
+		if holds(key) {
+			metric, ok := b.Get(key)
+			if !ok {
+				count++
+			}
+			b.Set(key, math.Max(metric, earlier.metrics[key]))
+		}
+	}
+	return count
+}
+
 // BaselineOf is the baseline of a set of findings; two findings under one key keep the worse metric.
 func BaselineOf(findings []rules.Finding) *Baseline {
 	baseline := NewBaseline()
@@ -340,18 +359,28 @@ const (
 )
 
 // UseBaseline returns the baseline in file after action: `check` reads it (nil when there is none), `update` records
-// findings, `shrink` drops what no longer fires. The notice tells what happened to the file ("" for none).
-func UseBaseline(file string, action Action, findings []rules.Finding) (*Baseline, string, error) {
+// what was found, `shrink` drops what no longer fires. Both keep what the file has on code that was not read. The notice
+// tells what happened to the file ("" for none).
+func UseBaseline(file string, action Action, found Found) (*Baseline, string, error) {
 	shown := relative(physicalCwd(), file)
 	if shown == "" {
 		shown = file
 	}
 	if action == Update {
-		recorded := BaselineOf(findings)
+		recorded, kept := BaselineOf(found.Findings), ""
+		if len(found.Unread) > 0 {
+			before, err := ReadBaseline(file)
+			if err != nil {
+				return nil, "", err
+			}
+			if count := recorded.keep(before, found.skipped()); count > 0 {
+				kept = fmt.Sprintf(", %d of them as they were: their language was skipped", count)
+			}
+		}
 		if err := writeBaseline(file, recorded); err != nil {
 			return nil, "", err
 		}
-		return recorded, fmt.Sprintf("recorded %d %s in %s", recorded.Len(), plural(recorded.Len(), "key", "keys"), shown), nil
+		return recorded, fmt.Sprintf("recorded %d %s in %s%s", recorded.Len(), plural(recorded.Len(), "key", "keys"), shown, kept), nil
 	}
 	baseline, err := ReadBaseline(file)
 	if err != nil {
@@ -363,7 +392,8 @@ func UseBaseline(file string, action Action, findings []rules.Finding) (*Baselin
 	if baseline == nil {
 		return nil, "", fail("no baseline to shrink at %s: record one with --update-baseline", shown)
 	}
-	shrunk := Shrink(baseline, findings)
+	shrunk := Shrink(baseline, found.Findings)
+	shrunk.keep(baseline, found.skipped())
 	dropped := baseline.Len() - shrunk.Len()
 	lowered := 0
 	for _, key := range shrunk.keys {

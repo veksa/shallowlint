@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -96,16 +97,16 @@ func TestBaselineFileIsWrittenCheckedAndShrunk(t *testing.T) {
 	file := filepath.Join(folder, BaselineFile)
 	two := []rules.Finding{finding("field-leak:b", 3), finding("field-leak:a", 1)}
 
-	baseline, notice, err := UseBaseline(file, Check, two)
+	baseline, notice, err := UseBaseline(file, Check, Found{Findings: two})
 	if err != nil || baseline != nil || notice != "" {
 		t.Fatalf("no file: %v %q %v", baseline, notice, err)
 	}
-	_, _, err = UseBaseline(file, ShrinkAction, two)
+	_, _, err = UseBaseline(file, ShrinkAction, Found{Findings: two})
 	if err == nil || !strings.HasPrefix(err.Error(), "no baseline to shrink at ") ||
 		!strings.HasSuffix(err.Error(), BaselineFile+": record one with --update-baseline") {
 		t.Fatalf("shrink without a file: %v", err)
 	}
-	_, notice, err = UseBaseline(file, Update, two)
+	_, notice, err = UseBaseline(file, Update, Found{Findings: two})
 	if err != nil || !strings.HasPrefix(notice, "recorded 2 keys in ") {
 		t.Fatalf("update: %q %v", notice, err)
 	}
@@ -114,17 +115,63 @@ func TestBaselineFileIsWrittenCheckedAndShrunk(t *testing.T) {
 	if string(data) != want {
 		t.Errorf("file:\n%s", data)
 	}
-	baseline, notice, err = UseBaseline(file, Check, two)
+	baseline, notice, err = UseBaseline(file, Check, Found{Findings: two})
 	if err != nil || notice != "" || baseline.Len() != 2 {
 		t.Fatalf("check: %v %q %v", baseline, notice, err)
 	}
-	_, notice, err = UseBaseline(file, ShrinkAction, []rules.Finding{finding("field-leak:b", 2)})
+	_, notice, err = UseBaseline(file, ShrinkAction, Found{Findings: []rules.Finding{finding("field-leak:b", 2)}})
 	if err != nil || notice != "baseline shrunk: 1 stale key dropped, 1 lowered" {
 		t.Fatalf("shrink: %q %v", notice, err)
 	}
 	data, _ = os.ReadFile(file)
 	if string(data) != "{\n  \"shallowlint\": 1,\n  \"findings\": {\n    \"field-leak:b\": 2\n  }\n}\n" {
 		t.Errorf("shrunk file:\n%s", data)
+	}
+}
+
+// The findings of a language whose frontend is not installed are neither there nor gone.
+func TestWhatASkippedLanguageHasOnRecordStays(t *testing.T) {
+	file := filepath.Join(t.TempDir(), BaselineFile)
+	skipped := []string{"cloned-module:core/src+net/src/wire", "dead-member:ui/Panel.cs#Panel", "duplicate-code:ui/String+Trim.swift+ui/Text.swift",
+		"field-leak:ui/Store.cs#Store<-ui/Page", "twin-constant:src/a+src/keys", "twin-constant:src/keys+ui/Names"}
+	baseline := baselineOf("field-leak:src/a.ts#A<-src/b", 3, "field-leak:src/gone.ts#Gone<-src/b", 1)
+	for _, key := range skipped {
+		baseline.Set(key, 2)
+	}
+	// One value fewer than on record is what the constants of the skipped language leave to compare.
+	found := Found{Findings: []rules.Finding{finding("field-leak:src/a.ts#A<-src/b", 2), finding("field-leak:src/c.ts#C<-src/b", 1),
+		finding("twin-constant:src/a+src/keys", 1)},
+		Unread: []string{"core/src/lib.rs", "ui/Names.cs", "ui/Page.cs", "ui/Panel.cs", "ui/String+Trim.swift"}}
+	keysAfter := func(action Action) (string, []string) {
+		if err := writeBaseline(file, baseline); err != nil {
+			t.Fatal(err)
+		}
+		_, notice, err := UseBaseline(file, action, found)
+		if err != nil {
+			t.Fatal(err)
+		}
+		written, _ := ReadBaseline(file)
+		if metric, _ := written.Get("twin-constant:src/a+src/keys"); metric != 2 {
+			t.Errorf("%s: a finding that joins languages has the metric %v", action, metric)
+		}
+		return notice, written.Keys()
+	}
+
+	want := append(slices.Clone(skipped), "field-leak:src/a.ts#A<-src/b")
+	notice, keys := keysAfter(ShrinkAction)
+	if slices.Sort(want); notice != "baseline shrunk: 1 stale key dropped, 1 lowered" || !slices.Equal(slices.Sorted(slices.Values(keys)), want) {
+		t.Errorf("shrink: %q, %q", notice, keys)
+	}
+	want = append(want, "field-leak:src/c.ts#C<-src/b")
+	notice, keys = keysAfter(Update)
+	if slices.Sort(want); !strings.HasSuffix(notice, ", 5 of them as they were: their language was skipped") || !slices.Equal(slices.Sorted(slices.Values(keys)), want) {
+		t.Errorf("update: %q, %q", notice, keys)
+	}
+
+	keysAfter(Check)
+	result, err := Run(found, Options{Root: filepath.Dir(file), WorkspaceRoot: filepath.Dir(file), Action: Check})
+	if err != nil || !reflect.DeepEqual(result.Comparison.Stale, []Stale{{"field-leak:src/gone.ts#Gone<-src/b", 1}}) {
+		t.Errorf("stale: %v, %v", result.Comparison.Stale, err)
 	}
 }
 
@@ -142,7 +189,7 @@ func TestBrokenBaselinesAreRefused(t *testing.T) {
 		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		_, _, err := UseBaseline(file, Check, nil)
+		_, _, err := UseBaseline(file, Check, Found{})
 		var ratchetError *RatchetError
 		if !errors.As(err, &ratchetError) || ratchetError.Message != file+suffix {
 			t.Errorf("%s: got %v", text, err)
