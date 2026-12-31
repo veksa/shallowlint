@@ -342,7 +342,7 @@ off.
 | `rules.undeclared-dependency.ignore` | `[]` | Packages the place the code runs in provides (an editor's or a game's API), so no `package.json` declares them. |
 | `rules.unused-dependency.ignore` | `[]` | Packages of the repository that are needed in a way no file shows. |
 | `rules.stale-doc.history` | `[]` | Globs of documents about the past (plans that were carried out, notes on a migration): what they point to may be gone. |
-| `rules.doc-size.limits` | `{}` | The most characters a document may have, by glob. Of several globs that match a document the smallest limit holds; it holds instead of the built-in one. |
+| `rules.doc-size.limits` | `{}` | The most characters a document may have, by glob. Of several globs that match a document the smallest limit holds; it holds instead of the built-in one. A glob without a wildcard that matches no document is a config warning. |
 | `rules.orphan-doc.entry` | `[]` | Globs of documents that something outside the repository leads to. |
 | `rules.long-function.maxLines` | `150` | The most lines of its own a function may have. Below 60 counts as 60. |
 

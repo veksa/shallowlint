@@ -21,8 +21,9 @@ One finding for each document, and one for a skill's description.
 }
 ```
 
-A document no limit names may have any length. Documents in `node_modules`, `vendor`, `dist`, `Pods`, `third_party`,
-`fixtures`, `testdata`, and excluded ones are not read.
+A limit with a wildcard holds for documents to come too; one for a certain document or folder that is not there is a
+config warning. A document no limit names may have any length. Documents in `node_modules`, `vendor`, `dist`, `Pods`,
+`third_party`, `fixtures`, `testdata`, and excluded ones are not read.
 
 ## Why
 

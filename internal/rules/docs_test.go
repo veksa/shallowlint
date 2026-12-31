@@ -91,11 +91,13 @@ func TestDocSizeKnowsWhoReadsADocument(t *testing.T) {
 func TestGlobsOfDocumentsThatMatchNoneAreWarned(t *testing.T) {
 	cfg := config.Default()
 	cfg.Rules.StaleDoc.History = []string{"docs/plans/", "docs/"}
-	cfg.Rules.DocSize.Limits = map[string]int{"*.mdx": 1, "README.md": 1}
+	// A limit for the documents of a kind waits for the first of them.
+	cfg.Rules.DocSize.Limits = map[string]int{"*.mdx": 1, "README.md": 1, "/CLAUDE.md": 1, "*/**/CLAUDE.md": 1, "guides/**": 1}
 	cfg.Rules.OrphanDoc.Entry = []string{"site/**"}
 	want := []string{
 		`rules.stale-doc.history "docs/plans/" matches no document`,
 		`rules.doc-size.limits "*.mdx" matches no document`,
+		`rules.doc-size.limits "/CLAUDE.md" matches no document`,
 		`rules.orphan-doc.entry "site/**" matches no document`,
 	}
 	if got := GlobWarnings(&model.Model{Docs: []model.Doc{{File: "README.md"}, {File: "docs/a.md"}}}, cfg, nil); !slices.Equal(got, want) {

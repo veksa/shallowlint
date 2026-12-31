@@ -3,9 +3,11 @@ package rules
 import (
 	"fmt"
 	"maps"
+	"path"
 	"regexp"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/veksa/shallowlint/internal/config"
 	"github.com/veksa/shallowlint/internal/model"
@@ -144,12 +146,17 @@ func docGlobWarnings(docs []model.Doc, cfg config.Config) []string {
 	for _, setting := range []struct {
 		key   string
 		globs []string
+		// toCome: the setting is for documents that are not written yet as well.
+		toCome bool
 	}{
-		{"rules.stale-doc.history", cfg.Rules.StaleDoc.History},
-		{"rules.doc-size.limits", slices.Sorted(maps.Keys(cfg.Rules.DocSize.Limits))},
-		{"rules.orphan-doc.entry", cfg.Rules.OrphanDoc.Entry},
+		{"rules.stale-doc.history", cfg.Rules.StaleDoc.History, false},
+		{"rules.doc-size.limits", slices.Sorted(maps.Keys(cfg.Rules.DocSize.Limits)), true},
+		{"rules.orphan-doc.entry", cfg.Rules.OrphanDoc.Entry, false},
 	} {
 		for _, glob := range setting.globs {
+			if setting.toCome && mayMatchLater(glob) {
+				continue
+			}
 			match := config.GlobMatcher([]string{glob})
 			if !slices.ContainsFunc(docs, func(doc model.Doc) bool { return match(doc.File) }) {
 				warnings = append(warnings, fmt.Sprintf("%s %q matches no document", setting.key, glob))
@@ -157,6 +164,12 @@ func docGlobWarnings(docs []model.Doc, cfg config.Config) []string {
 		}
 	}
 	return warnings
+}
+
+// mayMatchLater: a glob with a wildcard, such as one for the CLAUDE.md of every folder, that a Markdown document can match.
+func mayMatchLater(glob string) bool {
+	extension := path.Ext(glob)
+	return strings.ContainsAny(glob, "*?") && (extension == "" || strings.EqualFold(extension, ".md"))
 }
 
 func docFinding(rule RuleID, file string, line int, message string, metric int, notes []Note) Finding {
