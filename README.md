@@ -107,13 +107,14 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `shallowlint agents-md` | Print the block for `AGENTS.md` or `CLAUDE.md` (see [For agents](#for-agents)). |
 | `shallowlint init --claude --codex [path]` | Add the gate's hooks to `.claude/settings.json`, to `.codex/hooks.json`, or to both, and have git merge baselines by itself (see [A gate for Claude Code and Codex](#a-gate-for-claude-code-and-codex)). |
 | `shallowlint hook session-start\|stop [path]` | The gate itself, run by the hooks of Claude Code and Codex with the hook's JSON on stdin. |
+| `shallowlint copies <folder>… [--json]` | List the code that stands in several repositories (see [Copies between repositories](#copies-between-repositories)). |
 | `shallowlint mcp` | Serve the check and explain tools over MCP on stdio (see [MCP](#mcp)). |
 
 | Option | What it does |
 |---|---|
 | `--format <f>` | `text` (default), `json`, `sarif` or `github` (workflow annotations). |
-| `--json` | The same as `--format json`; with `model`, the whole model as JSON. |
-| `--all` | Text: list the findings the baseline covers too. |
+| `--json` | The same as `--format json`; with `model`, the whole model as JSON; with `copies`, every copy as JSON. |
+| `--all` | Text: list the findings the baseline covers too; with `copies`, every folder and every place. |
 | `--baseline <file>` | Read and write the baseline here instead of `.shallowlint-baseline.json` at the root. |
 | `--config <file>` | Read the config from this file instead of `shallowlint.config.json` or `package.json` at the root. |
 | `--update-baseline` | Record the current findings as the baseline and exit 0. |
@@ -228,6 +229,31 @@ The action builds only the main binary: TypeScript, Go and Python need nothing m
 when their frontend packages are in the repository's `devDependencies` (so `npm ci` installs them into
 `node_modules`) or when the `SHALLOWLINT_*` variables point at them; Kotlin needs Java 17+ on the runner, and Swift a
 macOS runner. Without them those languages are skipped with a warning.
+
+### Copies between repositories
+
+A check compares the code of one repository. Several products of one team carry the same files from one to the next, and
+nothing tells when they drift apart. `copies` compares checkouts and lists what a package they share could hold:
+
+```bash
+npx shallowlint copies ~/code/bakery ~/code/cinema ~/code/harbor   # these repositories
+npx shallowlint copies ~/code                                      # every repository right in a folder
+```
+
+```text
+packages/routing: 3 files in 3 repositories, 412 lines to save
+     248  generatePath.ts: bakery, cinema, harbor
+     131  matchPath.ts: bakery, harbor
+      33  parseQuery.ts: bakery, cinema
+
+shallowlint: 3 copied files in 3 repositories, 412 lines to save
+```
+
+Two files are one when their code is the same, comments and imports aside, or when they share at least 40% of the bodies
+of their functions (names of variables and literals aside); a single function of 100 tokens or more counts too. Tests,
+generated files, vendored folders and what a repository's own config excludes are left out. It reads every language
+shallowlint does, needs no frontend and writes nothing. It is a list to choose from, not a check: the exit code is `0`.
+`--json` has each place with its lines and how many of them an earlier copy has too.
 
 ### Configuration
 

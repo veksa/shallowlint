@@ -1,4 +1,4 @@
-// Command shallowlint is the CLI: check, model, explain, agents-md, init, hook and mcp.
+// Command shallowlint is the CLI: check, model, explain, agents-md, init, hook, copies and mcp.
 package main
 
 import (
@@ -42,6 +42,7 @@ Usage:
   shallowlint agents-md                    print the block for AGENTS.md or CLAUDE.md
   shallowlint init --claude|--codex [path] add the gate's hooks to .claude/settings.json or .codex/hooks.json
   shallowlint hook session-start|stop      the gate itself, run by the hooks of Claude Code and Codex (JSON on stdin)
+  shallowlint copies <folder>…             list the code that stands in several repositories
   shallowlint mcp                          serve the check and explain tools over MCP (stdio)
 
 A check fails on a finding that is not in the baseline (` + ratchet.BaselineFile + ` at the repository root, used when it
@@ -51,8 +52,8 @@ Exit codes: 0 clean, nothing new, or no baseline and only warnings; 1 new or wor
 
 Options:
   --format <f>        text (default), json, sarif or github (workflow annotations)
-  --json              the same as --format json; with model, the whole model as JSON
-  --all               text: list the findings the baseline covers too
+  --json              the same as --format json; with model, the whole model as JSON; with copies, every copy
+  --all               text: list the findings the baseline covers too; with copies, every place
   --baseline <file>   read and write the baseline here
   --config <file>     read the config from this file instead of the root's
   --update-baseline   record the current findings as the baseline and exit 0
@@ -106,7 +107,7 @@ func run(argv []string, io Io) (code int) {
 }
 
 var formats = []string{"text", "json", "sarif", "github"}
-var commands = []string{"check", "model", "explain", "agents-md", "init", "hook"}
+var commands = []string{"check", "model", "explain", "agents-md", "init", "hook", "copies"}
 
 func mainCommand(argv []string, io Io) int {
 	parsed, err := parseArgs(argv)
@@ -133,6 +134,8 @@ func mainCommand(argv []string, io Io) int {
 		return explainCommand(rest, io)
 	case "hook":
 		return hook(at(rest, 0), at(rest, 1), io)
+	case "copies":
+		return copiesCommand(rest, parsed, io)
 	}
 	if len(rest) > 1 {
 		return misused("unexpected arguments: "+strings.Join(rest[1:], " "), io)

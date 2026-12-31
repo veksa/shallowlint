@@ -24,6 +24,9 @@ import (
 // Floor is the fewest tokens a body may have to be fingerprinted at all; the rule's minimum can only be higher.
 const Floor = 60
 
+// maxFile is the size in bytes of the largest file that is read: a bigger one is data or a bundle.
+const maxFile = 1 << 20
+
 // Scan reads the source files of the model under root, tests of other languages left out, and the unread files —
 // those of a language whose frontend could not run.
 func Scan(root string, m *model.Model, unread ...string) model.Scanned {
@@ -102,9 +105,14 @@ type scanned struct {
 	envs      []envRead
 }
 
-// read cuts the files in parallel; each worker fills the slots of its files, so the order stays the files'.
+// read cuts the files.
 func read(root string, files []string) []scanned {
-	found := make([]scanned, len(files))
+	return inParallel(files, func(file string) scanned { return scanFile(root, file) })
+}
+
+// inParallel works on the files at once; each worker fills the slots of its files, so the order stays the files'.
+func inParallel[T any](files []string, work func(file string) T) []T {
+	found := make([]T, len(files))
 	next := make(chan int)
 	var wait sync.WaitGroup
 	for range runtime.GOMAXPROCS(0) {
@@ -112,7 +120,7 @@ func read(root string, files []string) []scanned {
 		go func() {
 			defer wait.Done()
 			for index := range next {
-				found[index] = scanFile(root, files[index])
+				found[index] = work(files[index])
 			}
 		}()
 	}
@@ -148,7 +156,7 @@ func scanFile(root, file string) scanned {
 		return scanned{}
 	}
 	data, err := os.ReadFile(filepath.Join(root, filepath.FromSlash(file)))
-	if err != nil || len(data) > 1<<20 {
+	if err != nil || len(data) > maxFile {
 		return scanned{}
 	}
 	var result scanned
@@ -163,8 +171,7 @@ func scanFile(root, file string) scanned {
 			hash = fingerprint(span.tokens)
 		}
 		if len(span.tokens) >= Floor {
-			result.bodies = append(result.bodies, model.Body{File: file, Name: span.name, Within: span.within,
-				Line: span.line, EndLine: span.endLine, Tokens: len(span.tokens), Hash: hash, Literals: literalsOf(span.tokens)})
+			result.bodies = append(result.bodies, bodyOf(file, span, hash))
 		}
 		if len(span.tokens) >= twinFloor && span.name != "" {
 			result.functions = append(result.functions, function{file: file, language: language, name: span.name,
@@ -172,6 +179,11 @@ func scanFile(root, file string) scanned {
 		}
 	}
 	return result
+}
+
+func bodyOf(file string, body span, hash string) model.Body {
+	return model.Body{File: file, Name: body.name, Within: body.within, Line: body.line, EndLine: body.endLine,
+		Tokens: len(body.tokens), Hash: hash, Literals: literalsOf(body.tokens)}
 }
 
 // Language is the language the scan reads a file as: "ts" for TypeScript and JavaScript, "kotlin", "swift", "go",
