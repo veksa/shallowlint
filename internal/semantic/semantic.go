@@ -248,7 +248,7 @@ func (w *Workspace) OpenProject(project *discover.Project, platform discover.Pla
 	c, done := program.GetTypeChecker(context.Background())
 	return &Project{
 		workspace: w, program: program, checker: c, done: done, options: options, host: h,
-		holders: map[*checker.Type]bool{},
+		holders: map[*checker.Type]bool{}, together: map[*ast.Node]*checker.Type{},
 	}
 }
 
@@ -265,8 +265,10 @@ type Project struct {
 	lastFile  string
 	lastTable map[int]*ast.Node
 
-	// holders are the types already asked whether they hold a class or a module object.
-	holders map[*checker.Type]bool
+	// holders are the types already asked whether they hold a class or a module object, together the types of the
+	// expressions where several values meet (typeOfAll).
+	holders  map[*checker.Type]bool
+	together map[*ast.Node]*checker.Type
 }
 
 // Close lets go of the program.
@@ -275,7 +277,7 @@ func (p *Project) Close() {
 		p.done()
 	}
 	p.program, p.checker, p.done, p.resolver, p.lastTable = nil, nil, nil, nil, nil
-	p.holders = nil
+	p.holders, p.together = nil, nil
 }
 
 func (p *Project) sourceFile(file string) *ast.SourceFile {
@@ -536,28 +538,35 @@ func (p *Project) aliased(symbol *ast.Symbol) (target *ast.Symbol) {
 	return p.checker.GetAliasedSymbol(symbol)
 }
 
-// Resolve gives the declaration each position in file names, after following aliases, or "" for names declared
-// outside the repository or not resolved.
-func (p *Project) Resolve(file string, positions []int) []DeclKey {
+// Resolve gives the declarations each position in file names, after following aliases: none for a name declared outside
+// the repository or not resolved, and one of each type for a member read through a union (`storage.load` where storage
+// is a `FileStorage | MemoryStorage`).
+func (p *Project) Resolve(file string, positions []int) [][]DeclKey {
 	table := p.table(file)
-	result := make([]DeclKey, len(positions))
+	result := make([][]DeclKey, len(positions))
 	for i, position := range positions {
-		node := table[position]
-		if node == nil || ast.IsStringLiteralLike(node) {
-			continue
+		if node := table[position]; node != nil && !ast.IsStringLiteralLike(node) {
+			result[i] = p.safeKeys(node)
 		}
-		result[i] = p.safeKey(node)
 	}
 	return result
 }
 
-func (p *Project) safeKey(node *ast.Node) (key DeclKey) {
-	defer func() {
-		if recover() != nil {
-			key = ""
+func (p *Project) safeKeys(node *ast.Node) (keys []DeclKey) {
+	defer func() { _ = recover() }()
+	symbol, asType := p.symbolAt(node), ast.IsPartOfTypeNode(node)
+	if key := p.keyOf(symbol, asType); key != "" {
+		keys = append(keys, key)
+	}
+	// The checker makes a symbol of its own for a member of a union, an intersection, a mapped or a spread type.
+	if symbol != nil && symbol.Flags&ast.SymbolFlagsTransient != 0 {
+		for _, root := range p.checker.GetRootSymbols(symbol) {
+			if key := p.keyOf(root, asType); key != "" && !slices.Contains(keys, key) {
+				keys = append(keys, key)
+			}
 		}
-	}()
-	return p.keyOf(p.symbolAt(node), ast.IsPartOfTypeNode(node))
+	}
+	return keys
 }
 
 func (p *Project) moduleResolver() *module.Resolver {

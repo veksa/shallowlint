@@ -18,8 +18,9 @@ this rule looks inside the classes that stay alive.
 - **The class is alive**: the rule reports members only of a class `dead-export` keeps. A dead class is one
   `dead-export` finding, not one per member.
 - **Calls**: any reference to the member from code other than tests: a call, a read of a getter, a method passed by
-  name (`items.map(this.format)`), a callable reference (`::format`). A member only tests call is reported as called
-  only by tests: the test goes with the code it tests.
+  name (`items.map(this.format)`), a callable reference (`::format`). A TypeScript call through a union
+  (`storage.load()` on a `FileStorage | MemoryStorage`) calls the member of each of its types. A member only tests
+  call is reported as called only by tests: the test goes with the code it tests.
 - **Platform variants**: the same member of the same class in another source set or build variant (`src/debug` and
   `src/release`) keeps it alive.
 

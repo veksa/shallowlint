@@ -351,3 +351,21 @@ func TestAClassMeetsAnInterfaceByShape(t *testing.T) {
 		t.Errorf("got %q, want %q", got, want)
 	}
 }
+
+// TestAMemberReadThroughAUnionIsOneOfEach: `storage.load` on a `FileStorage | MemoryStorage` calls either, and so does
+// a call through a type the checker made of two that look the same. What only one type of the union is asked for, or
+// none, is still reported.
+func TestAMemberReadThroughAUnionIsOneOfEach(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "dead-member/union-read") {
+		got = append(got, finding.Message)
+	}
+	want := []string{
+		"shake is exported but never used",
+		"PatternRule.explain is never called",
+		"MemoryStorage.sync is never called",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

@@ -618,8 +618,6 @@ repository costs a fraction of this.
 - **TypeScript: it runs its own TypeScript 7 compiler**, not the `typescript` your project installs. TypeScript 7
   changed a few things. It no longer reads `baseUrl`, so shallowlint maps a lone `baseUrl` to a `"*"` path. It
   resolves `moduleResolution: node10` as `bundler`, and it warns about options it removed, such as `target: es3`.
-- **TypeScript: a property of a union type** points to the declaration in one member of the union, in TypeScript 7's
-  order of members. For `a.mode` on `A | B` the reference goes to `A.mode` or to `B.mode`, not to both.
 - **TypeScript: memory follows the program size.** The checker holds every syntax tree of a project: about 2.3 GB for
   a 24.8k-file monorepo.
 - **TypeScript packages resolve through `node_modules`.** Install dependencies before a check, in CI too.

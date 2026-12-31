@@ -96,7 +96,8 @@ func hashText(text string) string {
 }
 
 // Target is a reference, by its index in the file's facts, and a declaration it names. One reference may have several:
-// a module object handed on names the exports the code there may read.
+// a member read through a union is one of each of its types, and a module object handed on names the exports the code
+// there may read.
 type Target struct {
 	Index int
 	Key   string
@@ -130,7 +131,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 14
+const stateSchema = 15
 
 // State is what a build hands the next one.
 type State struct {
@@ -539,17 +540,16 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 						}
 					}
 					var owned []int
-					for at, method := range semanticProject.Resolve(file, calledAt) {
-						if method != "" {
+					for at, methods := range semanticProject.Resolve(file, calledAt) {
+						if len(methods) > 0 {
 							owned = append(owned, called[at])
 						}
 					}
-					found := semanticProject.Resolve(file, positions)
 					targets := []Target{}
-					for at, index := range candidates {
-						if target := found[at]; target != "" {
+					for at, found := range semanticProject.Resolve(file, positions) {
+						for _, target := range found {
 							if _, ok := items[target]; ok {
-								targets = append(targets, Target{index, target})
+								targets = append(targets, Target{candidates[at], target})
 							}
 						}
 					}

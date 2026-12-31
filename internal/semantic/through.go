@@ -41,19 +41,23 @@ func (p *Project) through(actual *checker.Type, to place, depth int, found reach
 		if !p.holds(from) {
 			continue
 		}
+		module, class := p.moduleOf(from), p.classOf(from)
+		own := func(t *checker.Type) bool { return t.Symbol() != nil && (t.Symbol() == module || t.Symbol() == class) }
 		choices := c.GetNonNullableType(to.expected).Distributed()
+		if at := slices.IndexFunc(choices, own); at >= 0 {
+			choices = choices[at : at+1] // A read through the union is one of the value's own type too.
+		}
 		for _, expected := range choices {
 			if expected.IsTypeParameter() {
 				if expected = c.GetConstraintOfTypeParameter(expected); expected == nil {
 					expected = c.GetUnknownType()
 				}
 			}
-			module, class := p.moduleOf(from), p.classOf(from)
 			switch {
 			case p.saysNothing(expected) || module != nil && c.GetStringIndexType(expected) != nil:
 				p.everyExport(from, depth, found)
 				continue
-			case expected.Symbol() != nil && (expected.Symbol() == module || expected.Symbol() == class):
+			case own(expected):
 				p.inferred(from, to, depth, found)
 			case module != nil:
 				for _, property := range c.GetPropertiesOfType(expected) {
@@ -294,18 +298,42 @@ func (p *Project) placeOf(expression *ast.Node) place {
 	}
 	outer, in := p.outerOf(expression)
 	if outer == nil {
-		if here.expected == nil && p.untyped(expression.Parent) {
+		switch {
+		case here.expected != nil:
+		case p.untyped(expression.Parent):
 			here.expected = p.checker.GetAnyType()
+		case ast.IsReturnStatement(expression.Parent):
+			if fn := ast.GetContainingFunction(expression); fn != nil {
+				here.expected = p.resultIn(fn)(p.typeOfAll(fn))
+			}
 		}
 		return here
 	}
 	around := p.placeOf(outer)
-	if here.expected == nil && around.expected != nil && p.saysNothing(around.expected) {
-		here.expected = around.expected
-	}
 	next := p.inside(around, in)
 	next.expected = here.expected
+	switch {
+	case here.expected != nil:
+	case around.expected != nil && p.saysNothing(around.expected):
+		next.expected = around.expected
+	case around.expected != nil:
+		next.expected = in(around.expected)
+	case !ast.IsPropertyAssignment(expression.Parent) && !ast.IsShorthandPropertyAssignment(expression.Parent):
+		next.expected = in(p.typeOfAll(outer))
+	}
 	return next
+}
+
+// typeOfAll is the type the checker makes of all the values that meet in an expression — the elements of a list, the
+// branches of `?:`, what a function returns. It leaves out a type that another of them covers: `[web, native]` is a
+// `(typeof web)[]` when the two modules have the same exports, and what is read of native is then read of web.
+func (p *Project) typeOfAll(node *ast.Node) *checker.Type {
+	t, known := p.together[node]
+	if !known {
+		t = p.checker.GetTypeAtLocation(node)
+		p.together[node] = t
+	}
+	return t
 }
 
 // saysNothing: a type that names no member of its values — any, unknown, object, {} — so its code may read any.
