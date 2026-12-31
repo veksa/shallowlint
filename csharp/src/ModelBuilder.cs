@@ -448,7 +448,10 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         var orderedItems = items.Values.OrderBy(item => item.File, StringComparer.Ordinal).ThenBy(item => Offset(item.Key)).ToList();
         foreach (var item in orderedItems) item.Module = moduleOf[item.File];
         var orderedReferences = references.Keys.OrderBy(reference => reference.File, StringComparer.Ordinal).ThenBy(reference => reference.Line)
-            .ThenBy(reference => reference.Column).ThenBy(reference => reference.Target, StringComparer.Ordinal).ThenBy(reference => reference.Access).ToList();
+            .ThenBy(reference => reference.Column).ThenBy(reference => reference.Target, StringComparer.Ordinal).ThenBy(reference => reference.Access)
+            .ThenBy(reference => reference.From, StringComparer.Ordinal).ThenBy(reference => reference.InFunction).ThenBy(reference => reference.InDecorator)
+            .ThenBy(reference => reference.OnLocal).ThenBy(reference => reference.HandedOver).ThenBy(reference => reference.Owned)
+            .ThenBy(reference => reference.Subclass).ToList();
         var edges = new Dictionary<(string, string), Edge>();
         foreach (var reference in orderedReferences)
         {
