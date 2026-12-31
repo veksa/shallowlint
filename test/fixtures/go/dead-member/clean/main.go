@@ -10,6 +10,7 @@ import (
 	"demo/driver"
 	"demo/index"
 	"demo/money"
+	"demo/outbox"
 	"demo/page"
 	"demo/queue"
 	"demo/sink"
@@ -28,4 +29,7 @@ func main() {
 	disk.Close(&disk.Disk{})
 	jobs := queue.New(func(a, b int) bool { return a < b }, 2, 1)
 	fmt.Println(jobs.Len(), store.Has[store.User](&store.Users{}, "a"), driver.Show(driver.Open()))
+	greet(new(outbox.Outbox), func(note string) { fmt.Println(note) })
 }
+
+func greet(box *outbox.Outbox, to func(string)) { box.Send("hello", to) }

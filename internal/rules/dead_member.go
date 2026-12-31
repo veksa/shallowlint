@@ -3,6 +3,7 @@ package rules
 import (
 	"fmt"
 	"maps"
+	"path"
 	"slices"
 	"strings"
 
@@ -15,8 +16,9 @@ import (
 // candidate when something other than a direct call may reach it: it overrides or implements a supertype's member
 // (in TypeScript also a type its class's values are handed to), it is abstract, it is a public Kotlin property a JSON
 // mapper may read, it carries an annotation or a decorator, a language or framework calls it by its name (Kotlin
-// operators, `toString`, Nest lifecycle hooks), a name the frontend could not resolve may be it, or it is public in a
-// library. One finding per class, listing its dead members.
+// operators, `toString`, Nest lifecycle hooks), a name the frontend could not resolve may be it, it is public in a
+// library, or the tests of another Go package call it: what a `_test.go` file declares only its own package sees. One
+// finding per class, listing its dead members.
 func deadMember(c *context) []Finding {
 	d := c.live()
 	f := d.f
@@ -42,9 +44,15 @@ func deadMember(c *context) []Finding {
 		}
 	}
 	tested := map[string][]string{}
+	// outside are the Go methods the tests of another package call, by twins.
+	outside := map[string]bool{}
 	for _, reference := range c.model.ReferenceList() {
 		if !f.isTest(reference.File) && !reference.Test && !f.isTestHelper(reference.Module) {
 			continue
+		}
+		if member := f.items[reference.Target]; member != nil && f.languageOf(member.Module) == "go" &&
+			path.Dir(reference.File) != path.Dir(member.File) {
+			outside[twins(reference.Target)] = true
 		}
 		if name := shortFile(reference.File); !slices.Contains(tested[reference.Target], name) {
 			tested[reference.Target] = append(tested[reference.Target], name)
@@ -83,7 +91,7 @@ func deadMember(c *context) []Finding {
 		if !d.deadMemberCandidate(member) || len(f.into[key]) > 0 || leftOut[key] {
 			continue
 		}
-		if used[twins(key)] || f.isUnresolved(f.languageOf(member.Module), member.Name) || f.inUnparsed(member) {
+		if used[twins(key)] || outside[twins(key)] || f.isUnresolved(f.languageOf(member.Module), member.Name) || f.inUnparsed(member) {
 			continue
 		}
 		class := f.items[*member.Parent]

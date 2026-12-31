@@ -10,6 +10,7 @@ import (
 	"demo/driver"
 	"demo/index"
 	"demo/money"
+	"demo/outbox"
 	"demo/page"
 	"demo/queue"
 	"demo/sink"
@@ -24,4 +25,5 @@ func main() {
 	jobs := queue.New(func(a, b int) bool { return a < b }, 2, 1)
 	fmt.Println(jobs.Len(), store.Users{}, store.Has[string](store.Names{}, "a"), driver.Show(driver.Open()))
 	fmt.Println(new(driver.Loose).Named())
+	new(outbox.Outbox).Send("hello", func(note string) { fmt.Println(note) })
 }

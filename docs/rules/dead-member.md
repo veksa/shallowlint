@@ -66,6 +66,9 @@ A member is not reported when something other than a direct call may reach it:
   `ParseFiles("web/list.html")` does) or `MethodByName("Title")`. Any member of that name in the same language is left
   alone.
 - **A file that does not parse has its name in it**: what that file calls is not known until it does.
+- **Tests of another Go package call it** (`outbox.Wait(ctx)` in the tests of the server): a method is declared in the
+  package of its type, and what a `_test.go` file declares only the tests of that package see, so it has no other place.
+  One only the tests of its own package call is reported: it goes into a `_test.go` file there.
 - **It is public in a library**: the library's users call it (and, in C#, override its `protected` members). Libraries are the ones `rules.dead-export.mode` finds.
 - **It is public in a class an entry declares**: a class in an entry file (`rules.dead-export.entry`, a manifest's
   `main`, a script a package.json runs) or one an entry annotation or decorator starts (`@Controller`, `@Resolver`,

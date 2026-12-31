@@ -1826,6 +1826,13 @@ warning[dead-member]: Sum.MarshalJSONTo is never called
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:money/money.go#Sum
 
+warning[dead-member]: Outbox.Wait is called only by tests
+  --> outbox/outbox.go:11:18
+   = note: Wait is used only by tests: outbox_test.go
+   = help: a test does not keep code alive: test the public path that should call it, or delete it with its tests
+   = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
+   = key: dead-member:outbox/outbox.go#Outbox
+
 warning[dead-member]: 4 members of Page are never called: Draft, Subtitle, Author, Date
   --> page/page.go:18:13
    = help: delete them
@@ -1856,7 +1863,7 @@ warning[dead-member]: Users.Find is never called
    = help: if a framework calls a member by its name, mark it with the framework's annotation or implement the interface it calls
    = key: dead-member:store/store.go#Users
 
-shallowlint: 0 errors, 9 warnings
+shallowlint: 0 errors, 10 warnings
 "
 `;
 
