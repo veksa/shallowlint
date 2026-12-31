@@ -148,7 +148,8 @@ func TestANewBaselineIsIndentedAsThePackageIs(t *testing.T) {
 	}
 }
 
-// The findings of a language whose frontend is not installed are neither there nor gone.
+// The findings of a language whose frontend is not installed, and of code whose packages are not, are neither there nor
+// gone.
 func TestWhatASkippedLanguageHasOnRecordStays(t *testing.T) {
 	file := filepath.Join(t.TempDir(), BaselineFile)
 	skipped := []string{"cloned-module:core/src+net/src/wire", "dead-member:ui/Panel.cs#Panel", "duplicate-code:ui/String+Trim.swift+ui/Text.swift",
@@ -183,7 +184,7 @@ func TestWhatASkippedLanguageHasOnRecordStays(t *testing.T) {
 	}
 	want = append(want, "field-leak:src/c.ts#C<-src/b")
 	notice, keys = keysAfter(Update)
-	if slices.Sort(want); !strings.HasSuffix(notice, ", 5 of them as they were: their language was skipped") || !slices.Equal(slices.Sorted(slices.Values(keys)), want) {
+	if slices.Sort(want); !strings.HasSuffix(notice, ", 5 of them as they were: what their code needs is not installed") || !slices.Equal(slices.Sorted(slices.Values(keys)), want) {
 		t.Errorf("update: %q, %q", notice, keys)
 	}
 

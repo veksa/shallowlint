@@ -450,11 +450,11 @@ type unreadError struct{ failures []string }
 
 func (e *unreadError) Error() string { return "error: " + strings.Join(e.failures, "\nerror: ") }
 
-// loaded is a model with the notes of the frontends that are not installed and the failures of those that are.
+// loaded is a model with notes on what is not installed, and the failures of the frontends that are.
 type loaded struct {
 	build.Cached
 	Notes, Failures []string
-	// Unread are the source files of the languages in both.
+	// Unread are the source files both are about: not read, or read without the packages they import.
 	Unread []string
 }
 
@@ -480,7 +480,11 @@ func loadModel(workspace *discover.Workspace, cfg config.Config, cache bool) loa
 		// With no TypeScript, the model comes from the cache only when every frontend's output did.
 		result.FromCache = !extended.Fresh
 	}
-	return loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures, Unread: extended.Unread}
+	found := loaded{Cached: result, Notes: extended.Notes, Failures: extended.Failures, Unread: extended.Unread}
+	if note, files := workspace.Missing(result.Model.Imports); note != "" {
+		found.Notes, found.Unread = append(found.Notes, note), append(found.Unread, files...)
+	}
+	return found
 }
 
 func frontendOptions(workspace *discover.Workspace, cfg config.Config, cache bool) frontend.Options {

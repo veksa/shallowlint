@@ -11,9 +11,9 @@ import (
 // joint is what stands between the files and the modules a key names.
 var joint = regexp.MustCompile(`<-|[+#]`)
 
-// skipped tells the keys of findings in the code that was not read for lack of a frontend. They say nothing here, neither
-// that the finding is there nor that it is gone: a check that has the frontend tells. A key names a file, or the module it
-// makes: its path without the extension, or its folder.
+// skipped tells the keys of findings in the code that was not read, or not in full, for lack of a frontend or of
+// packages. They say nothing here, neither that the finding is there nor that it is gone: a check that has them tells. A
+// key names a file, or the module it makes: its path without the extension, or its folder.
 func (f Found) skipped() func(key string) bool {
 	places := map[string]bool{}
 	for _, file := range f.Unread {

@@ -380,7 +380,7 @@ func UseBaseline(file string, action Action, found Found) (*Baseline, string, er
 				return nil, "", err
 			}
 			if count := recorded.keep(before, found.skipped()); count > 0 {
-				kept = fmt.Sprintf(", %d of them as they were: their language was skipped", count)
+				kept = fmt.Sprintf(", %d of them as they were: what their code needs is not installed", count)
 			}
 		}
 		if err := writeBaseline(file, recorded); err != nil {

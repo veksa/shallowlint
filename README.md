@@ -669,7 +669,8 @@ repository costs a fraction of this.
 - **TypeScript: memory follows the program size.** The checker holds every syntax tree of a project: about 2.3 GB for
   a 24.8k-file monorepo.
 - **TypeScript packages resolve through `node_modules`.** Install dependencies before a check, in CI too, and make the
-  generated files git ignores. `shallowlint model` lists the imports that do not resolve.
+  generated files git ignores. A check without them, as in a fresh worktree, says which packages are missing, finds
+  less, and leaves what the baseline has on that code as it is. `shallowlint model` lists the imports that do not resolve.
 - **The rules are judgments, not proofs.** Tune the thresholds or record findings in the baseline; rules cannot be
   turned off.
 - **TypeScript, JavaScript, Go, Python and, with their frontends, Kotlin, Swift, Rust and C#.** Other JVM languages

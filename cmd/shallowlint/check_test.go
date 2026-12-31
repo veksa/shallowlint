@@ -346,6 +346,39 @@ func TestABaselineHoldsWhereAFrontendIsMissing(t *testing.T) {
 	}
 }
 
+// Without the types of a package a call on what it returns may be of any member of the name. The baseline of a checkout
+// where the packages are installed is not cut down in one where they are not.
+func TestABaselineHoldsWherePackagesAreNotInstalled(t *testing.T) {
+	folder := t.TempDir()
+	for name, text := range map[string]string{
+		"package.json":                   `{"private": true, "dependencies": {"rows": "1.0.0"}}`,
+		"tsconfig.json":                  `{"compilerOptions": {"strict": true, "module": "esnext", "moduleResolution": "bundler"}, "include": ["src"]}`,
+		"src/main.ts":                    "import { open } from 'rows';\nimport { Cache } from './cache';\n\nnew Cache().read();\nopen().create();\n",
+		"src/cache.ts":                   "export class Cache {\n  read() {}\n  create() {}\n  drop() {}\n}\n",
+		"node_modules/rows/package.json": `{"name": "rows", "types": "index.d.ts"}`,
+		"node_modules/rows/index.d.ts":   "export declare function open(): { create(): void };\n",
+	} {
+		writeFile(t, filepath.Join(folder, name), text)
+	}
+	recorded := check(folder, "--update-baseline", "--all")
+	if recorded.code != 0 || strings.Contains(recorded.err, "warning") || !strings.Contains(recorded.out, "2 members of Cache are never called: create, drop") {
+		t.Fatalf("installed: %+v", recorded)
+	}
+	file := filepath.Join(folder, ".shallowlint-baseline.json")
+	baseline := readFile(t, file)
+	if err := os.RemoveAll(filepath.Join(folder, "node_modules")); err != nil {
+		t.Fatal(err)
+	}
+	for _, action := range []string{"--all", "--shrink", "--update-baseline"} {
+		got := check(folder, action)
+		if !strings.HasPrefix(got.err, "warning: typescript: packages the code imports are not installed (rows in the root): install them") {
+			t.Errorf("%s told %q", action, got.err)
+		}
+		equal(t, action+" code", got.code, 0)
+		equal(t, "baseline after "+action, readFile(t, file), baseline)
+	}
+}
+
 // git gives its hooks the index of the commit being made: checking the revision out must not write over it.
 func TestBaseInAPreCommitHookLeavesTheCommitAlone(t *testing.T) {
 	folder := copyFixture(t, "rules/field-leak/fires")
