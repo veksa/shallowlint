@@ -173,10 +173,10 @@ there (`was`), and the baseline keys that no longer fire (`stale`, each with its
 `--format github` prints `::error` and `::warning` workflow commands, and `--format sarif` a SARIF 2.1.0 log.
 
 **Cache.** The last build is kept in `node_modules/.cache/shallowlint`: the next run asks the TypeScript compiler
-only about the files an edit can reach, so an unchanged repository costs seconds. The other languages' models are
-cached by the content of their files, in the same folder or, for a repository without `node_modules`, in the user's
-cache folder (`shallowlint/<hash of the path>` under `~/Library/Caches`, `~/.cache` or `%LocalAppData%`).
-`--no-cache` skips the cache.
+only about the files that an edit, a code generator or an install of packages can reach, so an unchanged repository
+costs seconds. The other languages' models are cached by the content of their files, in the same folder or, for a
+repository without `node_modules`, in the user's cache folder (`shallowlint/<hash of the path>` under
+`~/Library/Caches`, `~/.cache` or `%LocalAppData%`). `--no-cache` skips the cache.
 
 ### Adopting it in a codebase that already has findings
 

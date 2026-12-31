@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/veksa/shallowlint/internal/git"
+	"github.com/veksa/shallowlint/internal/installed"
 	"github.com/veksa/shallowlint/internal/jsjson"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/rules"
@@ -287,7 +288,7 @@ func (p place) memory(rev string, packages []string, settings any, version strin
 		}
 	}
 	slices.Sort(frontends)
-	key, err := jsjson.Marshal([]any{version, p.prefix, settings, frontends, installed(p.top, packages)})
+	key, err := jsjson.Marshal([]any{version, p.prefix, settings, frontends, installed.Packages(p.top, packages)})
 	if err != nil {
 		return memory{}, err
 	}

@@ -29,6 +29,7 @@ import (
 	"github.com/microsoft/typescript-go/shim/vfs/osvfs"
 
 	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/installed"
 )
 
 // Name is the backend's name in the model.
@@ -247,7 +248,7 @@ func (w *Workspace) OpenProject(project *discover.Project, platform discover.Pla
 	program := compiler.NewProgram(compiler.ProgramOptions{Host: h, Config: config, UseSourceOfProjectReference: true})
 	c, done := program.GetTypeChecker(context.Background())
 	return &Project{
-		workspace: w, program: program, checker: c, done: done, options: options, host: h,
+		workspace: w, program: program, checker: c, done: done, options: options, host: h, imports: map[string][]string{},
 		holders: map[*checker.Type]bool{}, together: map[*ast.Node]*checker.Type{},
 		takers: map[*checker.Type][]taker{}, unnamed: map[*checker.Type]bool{},
 	}
@@ -262,6 +263,9 @@ type Project struct {
 	options   *core.CompilerOptions
 	host      *host
 	resolver  *module.Resolver
+
+	// imports are the files already asked for imported.
+	imports map[string][]string
 
 	lastFile  string
 	lastTable map[int]*ast.Node
@@ -280,7 +284,7 @@ func (p *Project) Close() {
 	if p.done != nil {
 		p.done()
 	}
-	p.program, p.checker, p.done, p.resolver, p.lastTable = nil, nil, nil, nil, nil
+	p.program, p.checker, p.done, p.resolver, p.lastTable, p.imports = nil, nil, nil, nil, nil, nil
 	p.holders, p.together, p.takers, p.unnamed = nil, nil, nil, nil
 }
 
@@ -368,6 +372,15 @@ func (p *Project) table(file string) map[int]*ast.Node {
 
 // repositoryFile is the file relative to the root, or "" outside it or in node_modules.
 func (p *Project) repositoryFile(fileName string) string {
+	file := p.fileOf(fileName)
+	if file == ".." || strings.HasPrefix(file, "../") {
+		return ""
+	}
+	return file
+}
+
+// fileOf is the file relative to the root, which may lie beside it, or "" in node_modules and for the compiler's own.
+func (p *Project) fileOf(fileName string) string {
 	w := p.workspace
 	w.mu.Lock()
 	known, ok := w.realpaths[fileName]
@@ -385,7 +398,7 @@ func (p *Project) repositoryFile(fileName string) string {
 	relative := discover.RelativeTo(w.root, real)
 	var result *string
 	// The compiler's own lib files have no place on disk (`bundled:///libs/lib.es5.d.ts`).
-	if !(!filepath.IsAbs(fileName) || relative == "" || strings.HasPrefix(relative, "../") || relative == ".." || filepath.IsAbs(relative) || slices.Contains(strings.Split(relative, "/"), "node_modules")) {
+	if filepath.IsAbs(fileName) && relative != "" && !filepath.IsAbs(relative) && !installed.Inside(relative) {
 		result = &relative
 	}
 	w.mu.Lock()
@@ -638,51 +651,6 @@ func (p *Project) resolveModule(specifier, containingFile string, mode core.Reso
 		return ""
 	}
 	return found.ResolvedFileName
-}
-
-// Dependencies are the repository files whose text can change what file means on this platform, sorted.
-func (p *Project) Dependencies(file string) []string {
-	sourceFile := p.sourceFile(file)
-	if sourceFile == nil {
-		return []string{}
-	}
-	found := map[string]bool{}
-	add := func(fileName string) {
-		if fileName == "" {
-			return
-		}
-		if relative := p.repositoryFile(fileName); relative != "" && relative != file {
-			found[relative] = true
-		}
-	}
-	literals := slices.Clone(sourceFile.Imports())
-	for _, augmentation := range sourceFile.ModuleAugmentations {
-		if ast.IsStringLiteralLike(augmentation) {
-			literals = append(literals, augmentation)
-		}
-	}
-	for _, literal := range literals {
-		mode := p.program.GetModeForUsageLocation(sourceFile, literal)
-		if resolved := p.program.GetResolvedModule(sourceFile, literal.Text(), mode); resolved != nil {
-			add(resolved.ResolvedFileName)
-		} else {
-			add(p.resolveModule(literal.Text(), sourceFile.FileName(), mode))
-		}
-	}
-	for _, reference := range sourceFile.ReferencedFiles {
-		referenced := filepath.Join(filepath.Dir(sourceFile.FileName()), reference.FileName)
-		if in := p.program.GetSourceFile(referenced); in != nil {
-			add(in.FileName())
-		} else {
-			add(referenced)
-		}
-	}
-	result := make([]string, 0, len(found))
-	for relative := range found {
-		result = append(result, relative)
-	}
-	slices.SortFunc(result, codeUnits)
-	return result
 }
 
 // ResolveImports tells where each import specifier written in file leads on this platform.

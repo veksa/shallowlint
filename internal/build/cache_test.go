@@ -3,6 +3,7 @@ package build_test
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -176,6 +177,72 @@ func TestCacheAsksOnlyAboutWhatAnEditCanReachAndBuildsWhatAFreshBuildWould(t *te
 	step(func() { writeFile(t, file("src/env.ts"), "declare const stage: string;\n") })
 	if resolved := step(func() { writeFile(t, file("src/env.ts"), "declare const stage: number;\n") }); resolved != 7 {
 		t.Errorf("global script edit: %d resolved, want 7", resolved)
+	}
+}
+
+// What git ignores is not among the files of a build, yet names mean something through it: what a generator made, and
+// the packages installed.
+func TestCacheNoticesWhatAppearsAndChangesOutsideGit(t *testing.T) {
+	root := filepath.Join(t.TempDir(), "app")
+	write := func(name, text string) func() {
+		return func() {
+			t.Helper()
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(root, name)), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			writeFile(t, filepath.Join(root, name), text)
+		}
+	}
+	for name, text := range map[string]string{
+		".gitignore":         "node_modules/\nclient/\n",
+		"package.json":       `{"name": "app", "private": true, "workspaces": ["site"]}`,
+		"site/package.json":  `{"name": "site", "private": true}`,
+		"site/tsconfig.json": `{"compilerOptions": {"strict": true, "module": "esnext", "moduleResolution": "bundler", "paths": {"@db/*": ["./gen/client/*"]}}, "include": ["src"], "exclude": ["src/client"]}`,
+		"site/src/main.ts":   "import { Cache } from './cache';\nimport { open } from './client';\nimport { close } from '@db/close';\nimport { mark } from 'marks';\n\nnew Cache().read();\nopen().rows.create();\nclose().drop();\nmark().check();\n",
+		"site/src/cache.ts":  "export class Cache {\n  read() {}\n  create() {}\n  drop() {}\n  check() {}\n}\n",
+		"site/src/other.ts":  "export const other = 1;\n",
+		"node_modules/.keep": "",
+	} {
+		write(name, text)()
+	}
+	if output, err := exec.Command("git", "-C", root, "init", "--quiet").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v\n%s", err, output)
+	}
+	load := func() build.Cached { return build.Load(discoverAt(t, root), version, "", true) }
+	load()
+	for _, step := range []struct {
+		name     string
+		edit     func()
+		resolved int
+	}{
+		{"nothing", func() {}, 0},
+		{"the client is made", write("site/src/client/index.d.ts", "export { open } from './rows';\n"), 1},
+		{"with the file it imports", write("site/src/client/rows.d.ts", "export declare function open(): { rows: { create(): void } };\n"), 1},
+		{"nothing more", func() {}, 0},
+		{"that file changes", write("site/src/client/rows.d.ts", "import type { Cache } from '../cache';\n\nexport declare function open(): { rows: Cache };\n"), 1},
+		{"a file nobody imports", write("site/src/client/own.d.ts", "export declare function open(): { rows: { create(): void } };\n"), 0},
+		{"a manifest leads to it", write("site/src/client/package.json", `{"types": "./own.d.ts"}`), 1},
+		{"one under an alias is made", write("site/gen/client/close.d.ts", "export declare function close(): { drop(): void };\n"), 1},
+		{"a package is installed", write("site/node_modules/marks/index.d.ts", "export declare function mark(): { check(): void };\n"), 3},
+		{"another version of it", func() {
+			write("site/node_modules/marks/index.d.ts", "export declare function mark(): any;\n")()
+			write("site/node_modules/.package-lock.json", `{"packages": {"node_modules/marks": {"version": "2.0.0"}}}`)()
+		}, 3},
+		{"the client is gone", func() {
+			if err := os.RemoveAll(filepath.Join(root, "site/src/client")); err != nil {
+				t.Fatal(err)
+			}
+		}, 1},
+	} {
+		step.edit()
+		cached := load()
+		fresh := build.Build(discoverAt(t, root), version, nil).Model
+		if got, want := canon(t, cached.Model), canon(t, fresh); !reflect.DeepEqual(got, want) {
+			t.Errorf("%s: the cached model differs from a fresh build:\n got %v\nwant %v", step.name, got, want)
+		}
+		if cached.Resolved != step.resolved {
+			t.Errorf("%s: %d resolved, want %d", step.name, cached.Resolved, step.resolved)
+		}
 	}
 }
 

@@ -15,6 +15,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/veksa/shallowlint/internal/discover"
+	"github.com/veksa/shallowlint/internal/installed"
 	"github.com/veksa/shallowlint/internal/model"
 	"github.com/veksa/shallowlint/internal/semantic"
 	"github.com/veksa/shallowlint/internal/syntax"
@@ -74,8 +75,11 @@ func readSources(workspace *discover.Workspace, version string, previous *State)
 		}
 	}
 	for _, file := range unowned(workspace) {
-		inputs.add("program "+file, s.hashOutside(file))
-		s.globals[file] = true
+		// A module nobody imports, such as the checks a framework generates for each page, changes no name.
+		if text := readOptional(filepath.Join(workspace.Root, file)); semantic.DeclaresGlobals(file, &text) {
+			inputs.add("program "+file, s.hashOutside(file))
+			s.globals[file] = true
+		}
 	}
 	s.key = hex.EncodeToString(inputs.h.Sum(nil))
 	return s
@@ -127,10 +131,17 @@ func (s *sources) addToModule(file string, project *discover.Project) string {
 	return module
 }
 
+// hashOutside is the hash of a file no project has, or nothing when it is not there. A path with a slash at the end is a
+// folder, which only is there or is not.
 func (s *sources) hashOutside(file string) string {
 	hash, ok := s.outside[file]
 	if !ok {
-		hash = hashText(readOptional(filepath.Join(s.workspace.Root, file)))
+		name := filepath.Join(s.workspace.Root, file)
+		if text, err := os.ReadFile(name); err == nil {
+			hash = hashText(decode(text))
+		} else if info, err := os.Stat(name); err == nil && info.IsDir() && strings.HasSuffix(file, "/") {
+			hash = folderThere
+		}
 		s.outside[file] = hash
 	}
 	return hash
@@ -140,8 +151,10 @@ func (s *sources) hashOutside(file string) string {
 func (s *sources) state(version string, found passes) *State {
 	state := &State{Version: version, Schema: stateSchema, Key: s.key, Files: map[string]FileRecord{}, Outside: map[string]string{},
 		Listing: s.workspace.Listing}
-	for _, file := range unowned(s.workspace) {
-		state.Outside[file] = s.hashOutside(file)
+	for file := range s.globals {
+		if s.files[file] == nil {
+			state.Outside[file] = s.hashOutside(file)
+		}
 	}
 	for file, entry := range s.files {
 		record := FileRecord{Hash: s.hashes[file], Project: entry.project.Config, Facts: entry.facts, Passes: found[file]}
@@ -193,6 +206,7 @@ func surroundings(workspace *discover.Workspace, version string) key {
 	inputs.add("root", root)
 	inputs.add("packages", marshal(workspace.Packages))
 	inputs.add("package.json", readOptional(filepath.Join(root, "package.json")))
+	inputs.add("installed", installed.Packages(root, installed.Folders(root, workspace.Files.Files)))
 	for _, pkg := range workspace.Packages {
 		inputs.add("package "+pkg.Dir, readOptional(filepath.Join(root, pkg.Dir, "package.json")))
 	}

@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/veksa/shallowlint/internal/git"
+	"github.com/veksa/shallowlint/internal/installed"
 )
 
 const (
@@ -102,7 +103,7 @@ func textFiles(top string, files []byte) []byte {
 	count := 0
 	for _, file := range strings.Split(string(files), "\x00") {
 		// A folder is a repository of its own.
-		if file == "" || strings.HasSuffix(file, "/") || inNodeModules(file) ||
+		if file == "" || strings.HasSuffix(file, "/") || installed.Inside(file) ||
 			!isText(filepath.Join(top, filepath.FromSlash(file))) {
 			continue
 		}

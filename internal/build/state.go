@@ -1,7 +1,6 @@
 package build
 
 import (
-	"maps"
 	"path"
 	"regexp"
 	"slices"
@@ -50,7 +49,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 22
+const stateSchema = 23
 
 // State is what a build hands the next one.
 type State struct {
@@ -62,7 +61,8 @@ type State struct {
 	Schema int
 	Key    string
 	Files  map[string]FileRecord
-	// Outside holds hashes of the files no project has that a pass depends on or a program takes in.
+	// Outside holds hashes of what no project has: the files that declare names for every other one, and the paths that a
+	// pass depends on, with or without something there.
 	Outside map[string]string
 	Listing string
 }
@@ -75,11 +75,22 @@ func (s *State) file(file string) (FileRecord, bool) {
 	return record, ok
 }
 
+// folderThere stands in Outside for a folder.
+const folderThere = "folder"
+
+// outside are the files of Outside.
 func (s *State) outside() []string {
 	if s == nil {
 		return nil
 	}
-	return slices.SortedFunc(maps.Keys(s.Outside), textorder.CodeUnits)
+	var files []string
+	for file, hash := range s.Outside {
+		if hash != "" && hash != folderThere {
+			files = append(files, file)
+		}
+	}
+	slices.SortFunc(files, textorder.CodeUnits)
+	return files
 }
 
 // stale are the files whose names may mean something else than when the state was made: the ones that changed or are

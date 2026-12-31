@@ -52,7 +52,7 @@ func resolve(s *sources, declared *declarations, previous *State) (passes, int) 
 			asked += len(ask)
 			program := session.OpenProject(project, platform, ask)
 			for _, file := range ask {
-				found.set(file, id, passOf(program, file, &s.files[file].facts, declared))
+				found.set(file, id, s.passOf(program, file, declared))
 			}
 			program.Close()
 		}
@@ -61,7 +61,8 @@ func resolve(s *sources, declared *declarations, previous *State) (passes, int) 
 }
 
 // passOf asks a program about one of its files.
-func passOf(program *semantic.Project, file string, facts *syntax.FileFacts, declared *declarations) Pass {
+func (s *sources) passOf(program *semantic.Project, file string, declared *declarations) Pass {
+	facts := &s.files[file].facts
 	bound := map[string]bool{}
 	imports := make([]semantic.Import, len(facts.Imports))
 	for i, fact := range facts.Imports {
@@ -114,7 +115,7 @@ func passOf(program *semantic.Project, file string, facts *syntax.FileFacts, dec
 	return Pass{
 		Targets:      targets,
 		Imports:      program.ResolveImports(file, imports),
-		Dependencies: program.Dependencies(file),
+		Dependencies: program.Dependencies(file, func(file string) bool { return s.files[file] != nil }),
 		Implemented:  reached.Implemented,
 		Untyped:      reached.Untyped,
 		Taken:        reached.Taken,
