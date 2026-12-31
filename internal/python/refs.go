@@ -223,7 +223,10 @@ func (w *walker) stmt(stmt parser.Stmt, c ctx) {
 		w.expr(n.Test, c, "read", false)
 		w.expr(n.Msg, c, "read", false)
 	case *parser.ExprStmt:
-		w.expr(n.Value, c, "read", false)
+		// A docstring is text, whatever it says.
+		if text, ok := n.Value.(*parser.Str); !ok || !text.Plain {
+			w.expr(n.Value, c, "read", false)
+		}
 	case *parser.Import:
 		w.importStmt(n, c)
 	case *parser.ImportFrom:
@@ -472,6 +475,7 @@ func (w *walker) expr(e parser.Expr, c ctx, access string, handedOver bool) {
 		for _, field := range n.Fields {
 			w.expr(field, c, "read", false)
 		}
+		w.namedObject(n, c)
 	case *parser.BoolOp:
 		for _, v := range n.Values {
 			w.expr(v, c, "read", false)

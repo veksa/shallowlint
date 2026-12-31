@@ -212,6 +212,8 @@ What a published library hands to its users is alive, though nothing in the repo
 
 ## Python
 
+- **Objects named in a string.** `uvicorn.run("app.server:api")` imports the module when it runs and uses its object: a
+  string that is `package.module:name` of the repository's code is a use of that name.
 - **Plugin packages.** Code that loads a package's modules by a name it builds —
   `importlib.import_module(f"{__package__}.plugins.{name}")` or `"app.plugins." + name` — uses the public
   module-level names of those modules that it reads by name: one read through `getattr(module, "NAME")` with a

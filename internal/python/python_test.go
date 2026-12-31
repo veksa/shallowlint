@@ -431,3 +431,27 @@ func TestAFileThatDoesSomethingWhenRunIsAScript(t *testing.T) {
 		t.Errorf("scripts %v, want %v", r.Scripts, want)
 	}
 }
+
+// `uvicorn.run("app.server:api")` imports app/server.py when it runs and takes its api.
+func TestAStringThatNamesAModulesObjectUsesIt(t *testing.T) {
+	r := build(t, map[string]string{
+		"app/__init__.py": "",
+		"app/server.py":   "from app.routes import routes\n\napi = dict(routes())\nold = {}\n",
+		"app/routes.py":   "def routes(): ...\n",
+		"run.py": "import uvicorn\n\n\"\"\"app.server:old\"\"\"\nuvicorn.run('app.server:api', port=8000)\nuvicorn.run('app.server:routes')\n" +
+			"KEYS = ['app.server:gone', 'app:server', 'cache:api', 'app.server']\n",
+	})
+	if got, want := refs(r, itemNamed(t, r, "api")), []string{"run.py:4 read"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("api: %q, want %q", got, want)
+	}
+	if got, want := refs(r, itemNamed(t, r, "routes")), []string{"app/server.py:1 read", "app/server.py:3 call", "run.py:5 read"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("routes: %q, want %q", got, want)
+	}
+	if got := refs(r, itemNamed(t, r, "old")); len(got) != 0 {
+		t.Errorf("old: %q", got)
+	}
+	if got, want := edges(r), []string{"app/server -> app/routes value", "run -> package:uvicorn value",
+		"run -> app/server dynamic", "run -> app/server dynamic"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("edges %q, want %q", got, want)
+	}
+}

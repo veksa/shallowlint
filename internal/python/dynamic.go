@@ -1,6 +1,7 @@
 package python
 
 import (
+	"regexp"
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/python/parser"
@@ -214,4 +215,32 @@ func (b *builder) inPackage(f *file, pkg *mod) bool {
 		return dirOf(f.dir) == pkg.dir
 	}
 	return f.dir == pkg.dir
+}
+
+// objectPath is `package.module:name`, the way a server, a task queue or an entry point is told what to load:
+// `uvicorn.run("app.server:api")`.
+var objectPath = regexp.MustCompile(`^[A-Za-z_]\w*(?:\.[A-Za-z_]\w*)*:[A-Za-z_]\w*$`)
+
+// namedObject: a string that names an object of a repository's module by its path uses it: whoever gets the string
+// imports the module, when it runs, and takes the object.
+func (w *walker) namedObject(n *parser.Str, c ctx) {
+	if !n.Plain || n.Bytes || c.typeOnly || !objectPath.MatchString(n.Value) {
+		return
+	}
+	module, name, _ := strings.Cut(n.Value, ":")
+	mods := w.b.absolute(w.f, module)
+	if len(mods) != strings.Count(module, ".")+1 {
+		return
+	}
+	target := mods[len(mods)-1]
+	sym := w.b.lookupMember(target, name)
+	if sym.empty() || sym.mod != nil {
+		return
+	}
+	if target.id != "" {
+		w.edge(target.id, "dynamic", false, module, n.Offset)
+	}
+	if sym.item != nil {
+		w.emit(sym.item, n.ValuePos, "read", c, false, false)
+	}
 }

@@ -926,7 +926,13 @@ shallowlint: 0 errors, 2 warnings
 `;
 
 exports[`python dead-export > fires where it should, with a stable message 1`] = `
-"warning[dead-export]: nothing in demo/audit.py is used: its 3 exports are dead (SEEN, log, audit)
+"warning[dead-export]: old_panel is exported but never used
+  --> demo/admin.py:9:1
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:demo/admin.py#old_panel
+
+warning[dead-export]: nothing in demo/audit.py is used: its 3 exports are dead (SEEN, log, audit)
   --> demo/audit.py:5:1
    = help: delete the file
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
@@ -963,7 +969,7 @@ warning[dead-export]: make_old is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:demo/server.py#make_old
 
-shallowlint: 0 errors, 6 warnings
+shallowlint: 0 errors, 7 warnings
 "
 `;
 
