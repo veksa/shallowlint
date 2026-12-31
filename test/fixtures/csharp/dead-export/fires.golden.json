@@ -6,7 +6,12 @@
     {
       "config": "ProjectSettings/ProjectVersion.txt",
       "dir": "",
-      "files": 12
+      "files": 13
+    },
+    {
+      "config": "DotNet/Tests/Game.Tests.csproj",
+      "dir": "DotNet/Tests",
+      "files": 2
     }
   ],
   "modules": [
@@ -57,6 +62,14 @@
       "parent": "Assets/Scripts",
       "files": [
         "Assets/Scripts/Boot.cs"
+      ],
+      "project": "ProjectSettings/ProjectVersion.txt"
+    },
+    {
+      "id": "Assets/Scripts/Echo",
+      "parent": "Assets/Scripts",
+      "files": [
+        "Assets/Scripts/Echo.cs"
       ],
       "project": "ProjectSettings/ProjectVersion.txt"
     },
@@ -129,6 +142,28 @@
         "Assets/Tests/WhisperTests.cs"
       ],
       "project": "ProjectSettings/ProjectVersion.txt"
+    },
+    {
+      "id": "DotNet/Tests",
+      "parent": null,
+      "files": [],
+      "project": "DotNet/Tests/Game.Tests.csproj"
+    },
+    {
+      "id": "DotNet/Tests/EchoTests",
+      "parent": "DotNet/Tests",
+      "files": [
+        "DotNet/Tests/EchoTests.cs"
+      ],
+      "project": "DotNet/Tests/Game.Tests.csproj"
+    },
+    {
+      "id": "DotNet/Tests/GreetingTests",
+      "parent": "DotNet/Tests",
+      "files": [
+        "DotNet/Tests/GreetingTests.cs"
+      ],
+      "project": "DotNet/Tests/Game.Tests.csproj"
     }
   ],
   "items": [
@@ -283,6 +318,44 @@
       "decorators": [
         "RuntimeInitializeOnLoadMethod"
       ],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "Assets/Scripts/Echo.cs:133",
+      "name": "Echo",
+      "kind": "class",
+      "module": "Assets/Scripts/Echo",
+      "file": "Assets/Scripts/Echo.cs",
+      "line": 4,
+      "column": 25,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "Assets/Scripts/Echo.cs:173",
+      "name": "Twice",
+      "kind": "method",
+      "module": "Assets/Scripts/Echo",
+      "file": "Assets/Scripts/Echo.cs",
+      "line": 6,
+      "column": 30,
+      "parent": "Assets/Scripts/Echo.cs:133",
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
       "forwardsTo": null,
       "constructorLogic": false,
       "constant": false,
@@ -799,6 +872,86 @@
       "constructorLogic": false,
       "constant": false,
       "extends": null
+    },
+    {
+      "key": "DotNet/Tests/EchoTests.cs:64",
+      "name": "EchoTests",
+      "kind": "class",
+      "module": "DotNet/Tests/EchoTests",
+      "file": "DotNet/Tests/EchoTests.cs",
+      "line": 5,
+      "column": 18,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "DotNet/Tests/EchoTests.cs:115",
+      "name": "Repeats",
+      "kind": "method",
+      "module": "DotNet/Tests/EchoTests",
+      "file": "DotNet/Tests/EchoTests.cs",
+      "line": 8,
+      "column": 21,
+      "parent": "DotNet/Tests/EchoTests.cs:64",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [
+        "Test"
+      ],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "DotNet/Tests/GreetingTests.cs:64",
+      "name": "GreetingTests",
+      "kind": "class",
+      "module": "DotNet/Tests/GreetingTests",
+      "file": "DotNet/Tests/GreetingTests.cs",
+      "line": 5,
+      "column": 18,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "DotNet/Tests/GreetingTests.cs:119",
+      "name": "Greets",
+      "kind": "method",
+      "module": "DotNet/Tests/GreetingTests",
+      "file": "DotNet/Tests/GreetingTests.cs",
+      "line": 8,
+      "column": 21,
+      "parent": "DotNet/Tests/GreetingTests.cs:64",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [
+        "Test"
+      ],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
     }
   ],
   "references": [
@@ -1081,6 +1234,76 @@
       "onLocal": false,
       "jsx": false,
       "handedOver": false
+    },
+    {
+      "target": "Assets/Scripts/Echo.cs:133",
+      "from": "DotNet/Tests/EchoTests.cs:115",
+      "module": "DotNet/Tests/EchoTests",
+      "file": "DotNet/Tests/EchoTests.cs",
+      "line": 8,
+      "column": 46,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "Assets/Scripts/Echo.cs:173",
+      "from": "DotNet/Tests/EchoTests.cs:115",
+      "module": "DotNet/Tests/EchoTests",
+      "file": "DotNet/Tests/EchoTests.cs",
+      "line": 8,
+      "column": 51,
+      "access": "call",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "Assets/Scripts/Greeting.cs:119",
+      "from": "DotNet/Tests/GreetingTests.cs:119",
+      "module": "DotNet/Tests/GreetingTests",
+      "file": "DotNet/Tests/GreetingTests.cs",
+      "line": 8,
+      "column": 45,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "Assets/Scripts/Greeting.cs:165",
+      "from": "DotNet/Tests/GreetingTests.cs:119",
+      "module": "DotNet/Tests/GreetingTests",
+      "file": "DotNet/Tests/GreetingTests.cs",
+      "line": 8,
+      "column": 54,
+      "access": "call",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "Assets/Scripts/Greeting.cs:68",
+      "from": "DotNet/Tests/GreetingTests.cs:119",
+      "module": "DotNet/Tests/GreetingTests",
+      "file": "DotNet/Tests/GreetingTests.cs",
+      "line": 8,
+      "column": 63,
+      "access": "call",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
     }
   ],
   "imports": [
@@ -1139,6 +1362,24 @@
       "line": 8
     },
     {
+      "from": "DotNet/Tests/EchoTests",
+      "to": "Assets/Scripts/Echo",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "Assets/Scripts/Echo",
+      "file": "DotNet/Tests/EchoTests.cs",
+      "line": 8
+    },
+    {
+      "from": "DotNet/Tests/GreetingTests",
+      "to": "Assets/Scripts/Greeting",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "Assets/Scripts/Greeting",
+      "file": "DotNet/Tests/GreetingTests.cs",
+      "line": 8
+    },
+    {
       "from": "Assets/Editor/Exporter",
       "to": "package:UnityEditor",
       "kind": "value",
@@ -1182,11 +1423,31 @@
       "specifier": "NUnit.Framework",
       "file": "Assets/Tests/WhisperTests.cs",
       "line": 0
+    },
+    {
+      "from": "DotNet/Tests/EchoTests",
+      "to": "package:NUnit.Framework",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "NUnit.Framework",
+      "file": "DotNet/Tests/EchoTests.cs",
+      "line": 0
+    },
+    {
+      "from": "DotNet/Tests/GreetingTests",
+      "to": "package:NUnit.Framework",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "NUnit.Framework",
+      "file": "DotNet/Tests/GreetingTests.cs",
+      "line": 0
     }
   ],
   "diagnostics": [],
   "tests": [
     "Assets/Tests/SpeedsTests.cs",
-    "Assets/Tests/WhisperTests.cs"
+    "Assets/Tests/WhisperTests.cs",
+    "DotNet/Tests/EchoTests.cs",
+    "DotNet/Tests/GreetingTests.cs"
   ]
 }

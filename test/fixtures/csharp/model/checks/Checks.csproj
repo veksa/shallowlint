@@ -1,0 +1,10 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <IsTestProject>true</IsTestProject>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- Unity writes this file and git does not keep it: only the assembly definition is here. -->
+    <ProjectReference Include="../game/Code.csproj" />
+  </ItemGroup>
+</Project>

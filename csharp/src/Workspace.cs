@@ -36,6 +36,9 @@ public sealed partial class Workspace
     /// <summary>A build file that owns the sources of its folder: its path and what it says.</summary>
     private sealed record Definition(string File, JsonElement? Asmdef, XElement? Project);
 
+    /// <summary>A project file, or a Directory.Build.props above it, and the folder it is in.</summary>
+    private sealed record Layer(XElement Root, string Folder);
+
     private Workspace(string root, IReadOnlyList<string> projects)
     {
         this.root = root;
@@ -93,7 +96,7 @@ public sealed partial class Workspace
             if (definition is not null)
             {
                 // A .csproj that lists its sources leaves out the files it does not list: they are not compiled.
-                if (definition.Project is { } build && !Compiles(build, folder, file)) return;
+                if (definition.Project is not null && !Compiles(definition, file)) return;
                 At(definition.File, () => Describe(definition, folder)).Files.Add(file);
                 return;
             }
@@ -150,17 +153,21 @@ public sealed partial class Workspace
         }
     }
 
-    private Definition? ReadProject(string file)
+    private readonly Dictionary<string, Definition> projectFiles = [];
+
+    private Definition ReadProject(string file)
     {
+        if (projectFiles.TryGetValue(file, out var known)) return known;
+        XElement? root = null;
         try
         {
-            return new Definition(file, null, XDocument.Parse(File.ReadAllText(Absolute(file))).Root);
+            root = XDocument.Parse(File.ReadAllText(Absolute(file))).Root;
         }
         catch (Exception error) when (error is XmlException or IOException)
         {
             diagnostics.Add($"{file}: not read: {error.Message}");
-            return new Definition(file, null, new XElement("Project"));
         }
+        return projectFiles[file] = new Definition(file, null, root ?? new XElement("Project"));
     }
 
     /// <summary>The assembly definition an .asmref adds its folder to.</summary>
@@ -228,7 +235,7 @@ public sealed partial class Workspace
                     || Texts(asmdef, "references").Any(reference => reference is "UnityEngine.TestRunner" or "UnityEditor.TestRunner"),
             };
         }
-        var layers = BuildFiles(definition, folder);
+        var layers = BuildFiles(definition);
         var assemblyName = Property(layers, "AssemblyName");
         var stem = Paths.Stem(definition.File);
         var assembly = new SourceAssembly(assemblyName is null || assemblyName.Contains("$(") ? stem : assemblyName, folder, project)
@@ -259,46 +266,90 @@ public sealed partial class Workspace
     private static partial Regex TestPackage();
 
     /// <summary>The project file, then each Directory.Build.props above it: the nearest one that sets a value wins.</summary>
-    private List<XElement> BuildFiles(Definition definition, string folder)
+    private List<Layer> BuildFiles(Definition definition)
     {
-        var layers = new List<XElement> { definition.Project! };
+        var folder = Paths.Folder(definition.File);
+        var layers = new List<Layer> { new(definition.Project!, folder) };
         foreach (var above in Paths.Up(folder))
         {
             var props = Paths.Join(above, "Directory.Build.props");
-            if (File.Exists(Absolute(props)) && ReadProject(props)?.Project is { } layer) layers.Add(layer);
+            if (File.Exists(Absolute(props))) layers.Add(new Layer(ReadProject(props).Project!, above));
         }
         return layers;
     }
 
-    private static string? Property(IEnumerable<XElement> layers, string name) => layers
-        .Select(layer => layer.Descendants().LastOrDefault(element => element.Name.LocalName == name)?.Value.Trim())
-        .FirstOrDefault(value => !string.IsNullOrEmpty(value));
+    private static string? Property(IEnumerable<Layer> layers, string name) => layers.Select(layer => Property(layer, name)).FirstOrDefault(value => value is not null);
+
+    private static string? Property(Layer layer, string name) =>
+        layer.Root.Descendants().LastOrDefault(element => element.Name.LocalName == name)?.Value.Trim() is { Length: > 0 } value ? value : null;
+
+    /// <summary>
+    /// The paths a project file gives in its items of a kind, relative to the repository, with the properties in them filled in. One that
+    /// names a property the build files do not set, or that leads out of the repository, is left out.
+    /// </summary>
+    private List<string> PathsIn(Definition definition, string item, string attribute = "Include")
+    {
+        var layers = BuildFiles(definition);
+        return Listed([layers[0]], item, attribute).Select(written => Expand(written, layers[0], layers, 0)).OfType<string>().SelectMany(Split)
+            .Select(path => Path.GetFullPath(Path.Combine(Absolute(layers[0].Folder), path.Replace('\\', '/'))))
+            .Select(path => Paths.Normal(Path.GetRelativePath(root, path))).Where(path => !Paths.Within(path, "..")).ToList();
+    }
+
+    /// <summary>A text of a build file with its `$(Name)`s filled in; null when one of them is not known.</summary>
+    private string? Expand(string text, Layer layer, List<Layer> layers, int depth)
+    {
+        var known = depth < 8;
+        var filled = !known ? text : PropertyUse().Replace(text, use =>
+        {
+            var name = use.Groups[1].Value;
+            var value = name switch
+            {
+                "MSBuildThisFileDirectory" => Absolute(layer.Folder) + "/",
+                "MSBuildProjectDirectory" or "ProjectDir" => Absolute(layers[0].Folder) + "/",
+                "SolutionDir" => Paths.Up(layers[0].Folder).FirstOrDefault(folder => FilesIn(folder, ".sln").Concat(FilesIn(folder, ".slnx")).Any()) is { } folder
+                    ? Absolute(folder) + "/" : null,
+                _ => layers.Where(above => Property(above, name) is not null).Select(above => Expand(Property(above, name)!, above, layers, depth + 1)).FirstOrDefault(),
+            };
+            known &= value is not null;
+            return value ?? "";
+        });
+        return known && !filled.Contains("$(") ? filled : null;
+    }
+
+    [GeneratedRegex(@"\$\((\w+)\)")]
+    private static partial Regex PropertyUse();
+
+    private readonly Dictionary<string, Func<string, bool>> compiled = [];
 
     /// <summary>Whether a .csproj compiles a file of its folder: by default all, else what its Compile items include, less what they remove.</summary>
-    private static bool Compiles(XElement project, string folder, string file)
+    private bool Compiles(Definition project, string file)
     {
-        var relative = folder == "" ? file : file[(folder.Length + 1)..];
-        bool Matches(string attribute) => project.Descendants().Where(element => element.Name.LocalName == "Compile")
-            .SelectMany(element => (element.Attribute(attribute)?.Value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
-            .Any(pattern => Glob(pattern).IsMatch(relative));
-        var listed = project.Descendants().Any(element => element.Name.LocalName == "EnableDefaultCompileItems" &&
-            string.Equals(element.Value.Trim(), "false", StringComparison.OrdinalIgnoreCase));
-        return (!listed || Matches("Include")) && !Matches("Remove");
+        if (!compiled.TryGetValue(project.File, out var compiles))
+        {
+            var listed = project.Project!.Descendants().Any(element => element.Name.LocalName == "EnableDefaultCompileItems" &&
+                string.Equals(element.Value.Trim(), "false", StringComparison.OrdinalIgnoreCase));
+            var included = listed ? PathsIn(project, "Compile").Select(Glob).ToList() : [];
+            var removed = PathsIn(project, "Compile", "Remove").Select(Glob).ToList();
+            compiled[project.File] = compiles = path => (!listed || included.Any(glob => glob.IsMatch(path))) && !removed.Any(glob => glob.IsMatch(path));
+        }
+        return compiles(file);
     }
 
     /// <summary>An MSBuild file pattern as a regular expression: `**` any folders, `*` and `?` within a name.</summary>
     private static Regex Glob(string pattern)
     {
-        pattern = pattern.Replace('\\', '/');
-        if (pattern.StartsWith("./", StringComparison.Ordinal)) pattern = pattern[2..];
         var text = Regex.Escape(pattern)
             .Replace(@"\*\*/", "(?:.*/)?").Replace(@"\*\*", ".*").Replace(@"\*", "[^/]*").Replace(@"\?", "[^/]");
         return new Regex("^" + text + "$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     }
 
-    private static IEnumerable<string> Includes(IEnumerable<XElement> layers, string item) => layers
-        .SelectMany(layer => layer.Descendants().Where(element => element.Name.LocalName == item))
-        .SelectMany(element => (element.Attribute("Include")?.Value ?? "").Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries));
+    private static IEnumerable<string> Includes(IEnumerable<Layer> layers, string item) => Listed(layers, item, "Include").SelectMany(Split);
+
+    private static IEnumerable<string> Listed(IEnumerable<Layer> layers, string item, string attribute) => layers
+        .SelectMany(layer => layer.Root.Descendants().Where(element => element.Name.LocalName == item))
+        .Select(element => element.Attribute(attribute)?.Value ?? "");
+
+    private static string[] Split(string list) => list.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
 
     private void Link(string key, SourceAssembly assembly)
     {
@@ -308,16 +359,10 @@ public sealed partial class Workspace
             foreach (var reference in Texts(asmdef, "references"))
                 if (AsmdefNamed(reference, assembly.Project) is { } file && assemblies.TryGetValue(file, out var target)) Refer(assembly, target);
         }
-        else if (definition?.Project is { } project)
+        else if (definition?.Project is not null)
         {
-            foreach (var target in Includes([project], "ProjectReference")) LinkProject(assembly, Paths.Join(assembly.Folder, target.Replace("$(MSBuildThisFileDirectory)", "")));
-            foreach (var pattern in Includes([project], "Compile").Where(pattern => pattern.Contains("..")))
-            {
-                // Sources of another folder compiled in again: the assembly that owns them, internals and all.
-                var folder = Paths.Join(assembly.Folder, Wildcard().Replace(pattern.Replace('\\', '/'), ""));
-                foreach (var owner in assemblies.Values.Where(owner => owner != assembly && owner.Files.Any(file => Paths.Within(file, folder)))) Befriend(assembly, owner);
-            }
-            foreach (var covered in Covered(assembly)) Befriend(assembly, covered);
+            foreach (var target in PathsIn(definition, "ProjectReference")) LinkProject(assembly, target, []);
+            foreach (var owner in AlsoBuilt(definition)) Befriend(assembly, owner);
         }
         else if (assembly.Unity)
         {
@@ -333,7 +378,7 @@ public sealed partial class Workspace
         }
     }
 
-    [GeneratedRegex(@"/[^/]*[*?].*$")]
+    [GeneratedRegex(@"(?:^|/)[^/]*[*?].*$")]
     private static partial Regex Wildcard();
 
     /// <summary>
@@ -355,26 +400,38 @@ public sealed partial class Workspace
 
     private static void Befriend(SourceAssembly from, SourceAssembly to)
     {
+        if (from == to) return;
         Refer(from, to);
         to.Friends.Add(from.Name);
     }
 
-    /// <summary>The assembly definitions inside a .csproj's folder: the same sources, built outside Unity too.</summary>
-    private IEnumerable<SourceAssembly> Covered(SourceAssembly project) =>
-        assemblies.Where(pair => pair.Key.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase) && Paths.Within(pair.Key, project.Folder)).Select(pair => pair.Value);
-
-    private void LinkProject(SourceAssembly from, string target)
+    /// <summary>
+    /// The assemblies whose sources a project builds again as its own: those of the files it compiles in from other folders, and the assembly
+    /// definitions inside its folder, built outside Unity too.
+    /// </summary>
+    private List<SourceAssembly> AlsoBuilt(Definition project)
     {
+        var folder = Paths.Folder(project.File);
+        var elsewhere = PathsIn(project, "Compile").Select(pattern => Wildcard().Replace(pattern, "")).Where(path => !Paths.Within(path, folder)).ToList();
+        return assemblies.Where(pair => pair.Key.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase) && Paths.Within(pair.Key, folder)
+            || elsewhere.Any(path => pair.Value.Files.Any(file => Paths.Within(file, path)))).Select(pair => pair.Value).ToList();
+    }
+
+    private void LinkProject(SourceAssembly from, string target, HashSet<string> passed)
+    {
+        if (!passed.Add(target)) return;
         if (assemblies.TryGetValue(target, out var assembly)) Refer(from, assembly);
-        // A project all of whose sources are under assembly definitions has no files of its own: it stands for them.
-        var folder = Paths.Folder(target);
-        var friends = DefinitionIn(folder) is { Project: not null } definition && definition.File == target
-            ? Describe(definition, folder).Friends : [];
-        foreach (var covered in assemblies.Where(pair => pair.Key.EndsWith(".asmdef", StringComparison.OrdinalIgnoreCase) && Paths.Within(pair.Key, folder)))
+        // One of those Unity writes may not be here: git does not keep them. The assembly definitions are.
+        var definition = File.Exists(Absolute(target)) ? ReadProject(target) : new Definition(target, null, new XElement("Project"));
+        var friends = Describe(definition, Paths.Folder(target)).Friends;
+        foreach (var built in AlsoBuilt(definition))
         {
-            Refer(from, covered.Value);
-            covered.Value.Friends.UnionWith(friends);
+            Refer(from, built);
+            built.Friends.UnionWith(friends);
         }
+        // A project with no sources of its own makes no assembly here to pass on what it refers to.
+        if (assembly is null)
+            foreach (var next in PathsIn(definition, "ProjectReference")) LinkProject(from, next, passed);
     }
 
     /// <summary>The assemblies in build order, each with everything its references reach, as the build passes it on.</summary>

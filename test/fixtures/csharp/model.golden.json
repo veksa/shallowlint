@@ -4,6 +4,11 @@
   "backend": "roslyn",
   "projects": [
     {
+      "config": "checks/Checks.csproj",
+      "dir": "checks",
+      "files": 1
+    },
+    {
       "config": "game/ProjectSettings/ProjectVersion.txt",
       "dir": "game",
       "files": 5
@@ -20,6 +25,20 @@
     }
   ],
   "modules": [
+    {
+      "id": "checks",
+      "parent": null,
+      "files": [],
+      "project": "checks/Checks.csproj"
+    },
+    {
+      "id": "checks/PaletteTests",
+      "parent": "checks",
+      "files": [
+        "checks/PaletteTests.cs"
+      ],
+      "project": "checks/Checks.csproj"
+    },
     {
       "id": "game",
       "parent": null,
@@ -113,6 +132,46 @@
     }
   ],
   "items": [
+    {
+      "key": "checks/PaletteTests.cs:82",
+      "name": "PaletteTests",
+      "kind": "class",
+      "module": "checks/PaletteTests",
+      "file": "checks/PaletteTests.cs",
+      "line": 6,
+      "column": 18,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "checks/PaletteTests.cs:136",
+      "name": "StartsEmpty",
+      "kind": "method",
+      "module": "checks/PaletteTests",
+      "file": "checks/PaletteTests.cs",
+      "line": 9,
+      "column": 21,
+      "parent": "checks/PaletteTests.cs:82",
+      "exported": true,
+      "visibility": "public",
+      "static": false,
+      "readonly": false,
+      "decorators": [
+        "Test"
+      ],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
     {
       "key": "game/Assets/Code/Grid.Steps.cs:78",
       "name": "Play",
@@ -630,6 +689,34 @@
   ],
   "references": [
     {
+      "target": "game/Assets/Code/Palette.cs:81",
+      "from": "checks/PaletteTests.cs:136",
+      "module": "checks/PaletteTests",
+      "file": "checks/PaletteTests.cs",
+      "line": 9,
+      "column": 54,
+      "access": "call",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
+      "target": "game/Assets/Code/Palette.cs:137",
+      "from": "checks/PaletteTests.cs:136",
+      "module": "checks/PaletteTests",
+      "file": "checks/PaletteTests.cs",
+      "line": 9,
+      "column": 64,
+      "access": "read",
+      "inFunction": true,
+      "inDecorator": false,
+      "onLocal": false,
+      "jsx": false,
+      "handedOver": false
+    },
+    {
       "target": "game/Assets/Code/Grid.cs:269",
       "from": "game/Assets/Code/Grid.Steps.cs:78",
       "module": "game/Assets/Code/Grid",
@@ -1024,6 +1111,15 @@
   ],
   "imports": [
     {
+      "from": "checks/PaletteTests",
+      "to": "game/Assets/Code/Palette",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "game/Assets/Code/Palette",
+      "file": "checks/PaletteTests.cs",
+      "line": 9
+    },
+    {
       "from": "game/Assets/Code/Grid",
       "to": "game/Assets/Code/Palette",
       "kind": "type",
@@ -1069,6 +1165,15 @@
       "line": 11
     },
     {
+      "from": "checks/PaletteTests",
+      "to": "package:NUnit.Framework",
+      "kind": "value",
+      "reexport": false,
+      "specifier": "NUnit.Framework",
+      "file": "checks/PaletteTests.cs",
+      "line": 0
+    },
+    {
       "from": "game/Assets/Code/Grid",
       "to": "package:UnityEngine",
       "kind": "value",
@@ -1107,6 +1212,7 @@
   ],
   "diagnostics": [],
   "tests": [
+    "checks/PaletteTests.cs",
     "rules/tests/TableTests.cs"
   ],
   "generated": {

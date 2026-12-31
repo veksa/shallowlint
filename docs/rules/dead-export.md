@@ -180,7 +180,9 @@ What a published library hands to its users is alive, though nothing in the repo
 
 - A module is a file, joined with the other files of its partial types. `internal` and `private` types are reported
   like public ones, as in Kotlin.
-- What a test assembly uses is a test use: a type only tests use is reported as used only by tests.
+- What a test assembly uses is a test use: a type only tests use is reported as used only by tests. A reference to a
+  `.csproj` that only compiles in the sources of another folder, as one that builds a Unity project's scripts without
+  Unity does, leads to those sources.
 
 ## Python
 

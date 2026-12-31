@@ -1,0 +1,9 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!-- The scripts that know no engine, built without Unity: the project has no sources of its own. -->
+  <PropertyGroup>
+    <TargetFramework>netstandard2.1</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="$(Scripts)/*.cs" Exclude="$(Scripts)/Boot.cs;$(Scripts)/Spinner.cs" />
+  </ItemGroup>
+</Project>

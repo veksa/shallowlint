@@ -413,7 +413,8 @@ npm install --save-dev shallowlint @veksa/shallowlint-csharp   # the same versio
   the code against them.
 - **Projects are what the build sees.** A project is a folder with a `.csproj`, or a Unity project (a folder with
   `ProjectSettings/ProjectVersion.txt`). Assemblies come from `.csproj` files (their `ProjectReference`s,
-  `InternalsVisibleTo`, `Compile` items and `EnableDefaultCompileItems`) and, in Unity, from `.asmdef` and `.asmref`
+  `InternalsVisibleTo`, `Compile` items and `EnableDefaultCompileItems`, with the properties in their paths filled in;
+  a project with no sources of its own stands for those it compiles in) and, in Unity, from `.asmdef` and `.asmref`
   files, with Unity's predefined assemblies (`Assembly-CSharp`, `-Editor`, `-firstpass`) for code under none; the
   `.csproj` files Unity writes are not read. A test project (`*.Tests`, one that references a test framework) and a
   Unity test assembly are read as tests. Files with a generated name (`.g.cs`, `.Designer.cs`, `.Generated.cs`) or an
