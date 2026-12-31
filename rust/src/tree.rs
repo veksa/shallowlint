@@ -739,10 +739,13 @@ impl World {
                         continue;
                     }
                     // `define_class!( struct X; impl X { … } )`, `thread_local! { static … }`: a body that reads as
-                    // items is taken as written, so the calls in it count. A body that does not is skipped.
+                    // items is taken as written. Of one that does not only the names it uses are read.
                     match macro_items(&mac.mac) {
                         Some(inner) => self.add_items(id, file, inner, dir, inline),
-                        None => self.stats.item_macros += 1,
+                        None => {
+                            self.stats.item_macros += 1;
+                            self.mods[id].items.push((file, item));
+                        }
                     }
                 }
                 _ => self.mods[id].items.push((file, item)),

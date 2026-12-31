@@ -171,6 +171,10 @@ What a published library hands to its users is alive, though nothing in the repo
   `"{x:>WIDTH$.PLACES$}"`. Format strings are those of the standard library's macros (`format!`, `println!`, `write!`,
   `assert!`, `panic!` …), of `log` and `tracing`, of `anyhow!`, `bail!`, `ensure!` and `eyre!`, and of a macro of the
   repository that calls one of them. `{{NAME}}`, and braces in any other text, name nothing.
+- Macros are not expanded, but what a macro call names is used, whatever the macro's grammar: `json!({ "key": NAME,
+  "free": seats(1) })`, the arms of `tokio::select!`, `lazy_static! { static ref LIST: Vec<u8> = load(PATH); }`, a type
+  given to a macro of the repository. A name before a colon or an equals sign (`{ title: 1 }`) is a field of that
+  grammar: it uses a constant or a type of that name, not a function.
 
 ## C#
 

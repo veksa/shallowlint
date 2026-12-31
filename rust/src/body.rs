@@ -5,8 +5,11 @@
 
 use std::collections::HashMap;
 
+use proc_macro2::{Ident, TokenStream, TokenTree};
+use syn::ext::IdentExt;
+use syn::parse::{discouraged::Speculative, ParseStream, Parser};
 use syn::spanned::Spanned;
-use syn::{Block, Expr, FnArg, Item, Member, Pat, ReturnType, Stmt};
+use syn::{Block, Expr, FnArg, Item, Member, Pat, ReturnType, Stmt, Token};
 
 use crate::tree::{DefId, FileId, Kind, ModId, Ns, Src, World};
 use crate::types::{self, closure_params, deref, element, std_kind, std_method, Std, Ty};
@@ -336,6 +339,10 @@ impl<'w> Walker<'w> {
                                 self.bound(b, true);
                             }
                         }
+                        syn::TraitItem::Macro(m) if !self.w.cfg_test(self.file, &m.attrs) => {
+                            self.from = me;
+                            self.mac(&m.mac);
+                        }
                         _ => {}
                     }
                 }
@@ -367,6 +374,11 @@ impl<'w> Walker<'w> {
                     return;
                 }
                 self.walk_impl(i);
+            }
+            // The items it declares are not in the model, but the module's use of what it names is.
+            Item::Macro(m) => {
+                self.test |= self.w.cfg_test(self.file, &m.attrs);
+                self.mac(&m.mac);
             }
             _ => {}
         }
@@ -414,6 +426,10 @@ impl<'w> Walker<'w> {
                 syn::ImplItem::Type(t) => {
                     self.from = None;
                     self.lower(&t.ty, true);
+                }
+                syn::ImplItem::Macro(m) if !self.w.cfg_test(self.file, &m.attrs) => {
+                    self.from = self_def;
+                    self.mac(&m.mac);
                 }
                 _ => {}
             }
@@ -1398,6 +1414,12 @@ impl<'w> Walker<'w> {
             if !defs.is_empty() {
                 return self.value_defs(&defs, at, acc);
             }
+            // A macro takes a type where an expression could stand: `register!(Settings)`.
+            let types = self.resolve_segs(&segs, path.leading_colon.is_some(), Ns::Type);
+            if !types.is_empty() {
+                self.value_defs(&types, at, Access::Read);
+                return Ty::Unknown;
+            }
         }
         if segs.len() == 1 && segs[0] == "Self" {
             if let Some(d) = self.self_def {
@@ -1914,43 +1936,85 @@ impl<'w> Walker<'w> {
     // ---- macros ----
 
     /// Macro arguments are read as expressions when they parse as such: `format!`, `vec!`, `assert!`, logging
-    /// macros with `name = %value` fields. A format string is read for the names in its braces. Other macro bodies
-    /// are not expanded.
+    /// macros with `name = %value` fields. A format string is read for the names in its braces, and an argument that
+    /// is no expression for the names in it. Macros are not expanded.
     fn mac(&mut self, mac: &'static syn::Macro) -> Ty {
         let name = crate::tree::last_ident(&mac.path);
         if name == "matches" {
-            if let Ok((e, p)) = mac.parse_body_with(|input: syn::parse::ParseStream| {
+            if let Ok((e, p, guard)) = mac.parse_body_with(|input: ParseStream| {
                 let e: Expr = input.parse()?;
-                input.parse::<syn::Token![,]>()?;
+                input.parse::<Token![,]>()?;
                 let p = Pat::parse_multi_with_leading_vert(input)?;
-                let _: proc_macro2::TokenStream = input.parse()?;
-                Ok((e, p))
+                let guard = if input.parse::<Option<Token![if]>>()?.is_some() { Some(input.parse()?) } else { None };
+                let _: TokenStream = input.parse()?;
+                Ok((leaked(e), &*Box::leak(Box::new(p)), guard.map(leaked)))
             }) {
-                let (e, p): (&'static Expr, &'static Pat) = (Box::leak(Box::new(e)), Box::leak(Box::new(p)));
                 let t = self.expr(e, Access::Read);
                 self.push();
                 self.pat(p, &t, false);
+                if let Some(guard) = guard {
+                    self.expr(guard, Access::Read);
+                }
                 self.pop();
             }
             return Ty::Unknown;
         }
         let args = macro_args(mac.tokens.clone());
-        let mut first = Ty::Unknown;
-        for (i, arg) in args.iter().enumerate() {
-            let acc =
-                if i == 0 && matches!(name.as_str(), "write" | "writeln") { Access::Mutate } else { Access::Read };
-            let t = self.expr(arg.value, acc);
-            if i == 0 {
-                first = t;
+        let formats = self.w.formats(&name);
+        let mut first = None;
+        for arg in &args {
+            // `format!("{x}", x = 1)` names the argument itself.
+            if let (Some(field), false) = (&arg.name, formats) {
+                self.constant(&field.to_string(), self.at(field.span()));
+            }
+            match &arg.value {
+                Value::Expr(e) => {
+                    let written = first.is_none() && matches!(name.as_str(), "write" | "writeln");
+                    let t = self.expr(e, if written { Access::Mutate } else { Access::Read });
+                    first.get_or_insert(t);
+                }
+                Value::Grammar(tokens) => self.grammar(tokens.clone()),
             }
         }
-        if self.w.formats(&name) {
+        if formats {
             self.captured(&name, &args);
         }
         match name.as_str() {
-            "vec" => Ty::Std(Std::Seq, vec![first]),
+            "vec" => Ty::Std(Std::Seq, vec![first.unwrap_or(Ty::Unknown)]),
             _ => Ty::Unknown,
         }
+    }
+
+    /// Tokens of a macro's own grammar (`{ "key": NAME }` of `json!`, the arms of `select!`): every expression that
+    /// starts among them is read; the other tokens are the grammar's words and signs.
+    fn grammar(&mut self, tokens: TokenStream) {
+        self.push();
+        for part in grammar_parts(tokens) {
+            match part {
+                Part::Expr(e) => {
+                    self.expr(e, Access::Read);
+                }
+                Part::Field(name) => self.constant(&name.to_string(), self.at(name.span())),
+                Part::Group(tokens) => self.grammar(tokens),
+            }
+        }
+        self.pop();
+    }
+
+    /// A name that stands where only a constant or a type of the code around can be meant — in the braces of a format
+    /// string, before the colon or the equals sign of a macro's field — is read when it is one: `count` of
+    /// `{ count: 1 }` is the field's own name, whatever function has it too.
+    fn constant(&mut self, name: &str, at: usize) {
+        if self.local(name).is_some() {
+            return;
+        }
+        let name = [name.to_string()];
+        let mut defs = self.resolve_segs(&name, false, Ns::Value);
+        if defs.is_empty() {
+            defs = self.resolve_segs(&name, false, Ns::Type);
+        }
+        defs.retain(|d| self.w.def(*d).kind != Kind::Fn);
+        self.value_defs(&defs, at, Access::Read);
     }
 
     /// The constants a format string takes from the code around it are read: `"{NAME}"`, `"{x:>WIDTH$}"`.
@@ -1960,22 +2024,27 @@ impl<'w> Walker<'w> {
             "assert_eq" | "assert_ne" | "debug_assert_eq" | "debug_assert_ne" => 2,
             _ => 0,
         };
-        let format = args.iter().enumerate().skip(compared).find_map(|(i, arg)| match (&arg.name, arg.value) {
-            (None, Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. })) => Some((text, &args[i + 1..])),
+        let format = args.iter().enumerate().skip(compared).find_map(|(i, arg)| match arg {
+            Argument {
+                name: None,
+                named: false,
+                value: Value::Expr(Expr::Lit(syn::ExprLit { lit: syn::Lit::Str(text), .. })),
+            } => Some((text, &args[i + 1..])),
             _ => None,
         });
         let Some((text, given)) = format else { return };
         let start = self.at(text.span());
         for (offset, name) in captures(&text.token().to_string()) {
-            // A local, or the argument of that name: `format!("{NAME}", NAME = value)`.
-            if self.local(&name).is_some() || given.iter().any(|arg| arg.name.as_ref() == Some(&name)) {
-                continue;
+            // `format!("{NAME}", NAME = value)`: the argument of that name.
+            if !given.iter().any(|arg| arg.name.as_ref().is_some_and(|given| *given == name)) {
+                self.constant(&name, start + offset);
             }
-            let mut defs = self.resolve_segs(&[name], false, Ns::Value);
-            defs.retain(|d| self.w.def(*d).kind != Kind::Fn);
-            self.value_defs(&defs, start + offset, Access::Read);
         }
     }
+}
+
+fn leaked(e: Expr) -> &'static Expr {
+    Box::leak(Box::new(e))
 }
 
 /// The names in the braces of a format string that stand for variables — `{name}`, `{name:?}`, and the width and the
@@ -2026,39 +2095,40 @@ fn captures(literal: &str) -> Vec<(usize, String)> {
 
 /// An argument of a macro call.
 struct Argument {
-    /// What stands before the value in `name = value` and `name: value`.
-    name: Option<String>,
-    value: &'static Expr,
+    /// The name in `name = value` and `name: value`.
+    name: Option<Ident>,
+    /// Something stands before the value: a name, a path of fields (`user.id = 1`), a string.
+    named: bool,
+    value: Value,
 }
 
-/// The arguments of a macro call as expressions: split at top-level commas (and `;` of `vec![x; n]`), with the
-/// `%`/`?` sigils and `name =` / `name:` prefixes of logging macros taken off. Pieces that do not parse are skipped.
-fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<Argument> {
-    use proc_macro2::{Spacing, TokenTree};
-    let trees: Vec<TokenTree> = tokens.into_iter().collect();
+enum Value {
+    Expr(&'static Expr),
+    /// It does not parse as an expression.
+    Grammar(TokenStream),
+}
+
+/// The arguments of a macro call: split at top-level commas (and `;` of `vec![x; n]`), with the `%`/`?` sigils and
+/// `name =` / `name:` prefixes of logging macros taken off.
+fn macro_args(tokens: TokenStream) -> Vec<Argument> {
+    use proc_macro2::Spacing;
     let mut pieces: Vec<Vec<TokenTree>> = vec![vec![]];
-    for (i, t) in trees.iter().enumerate() {
-        if let TokenTree::Punct(p) = t {
-            if (p.as_char() == ',' || p.as_char() == ';') && p.spacing() == Spacing::Alone {
-                let _ = i;
+    for t in tokens {
+        match &t {
+            TokenTree::Punct(p) if matches!(p.as_char(), ',' | ';') && p.spacing() == Spacing::Alone => {
                 pieces.push(vec![]);
-                continue;
             }
+            _ => pieces.last_mut().unwrap().push(t),
         }
-        pieces.last_mut().unwrap().push(t.clone());
     }
     let mut out = vec![];
-    for mut piece in pieces {
-        if piece.is_empty() {
-            continue;
-        }
-        let mut name = None;
+    for mut piece in pieces.into_iter().filter(|piece| !piece.is_empty()) {
+        let mut prefix = vec![];
         // `name: value` (tracing's target:, parent:).
         if piece.len() > 2 {
-            if let (TokenTree::Ident(field), TokenTree::Punct(p)) = (&piece[0], &piece[1]) {
+            if let (TokenTree::Ident(_), TokenTree::Punct(p)) = (&piece[0], &piece[1]) {
                 if p.as_char() == ':' && p.spacing() == Spacing::Alone {
-                    name = Some(field.to_string());
-                    piece.drain(..2);
+                    prefix = piece.drain(..2).collect();
                 }
             }
         }
@@ -2076,8 +2146,7 @@ fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<Argument> {
             let prev_is_op = eq > 0
                 && matches!(&piece[eq - 1], TokenTree::Punct(p) if matches!(p.as_char(), '=' | '!' | '<' | '>' | '+' | '-' | '*' | '/' | '%' | '&' | '|' | '^'));
             if lhs_plain && !prev_is_op {
-                name = Some(piece[..eq].iter().map(|t| t.to_string()).collect());
-                piece.drain(..=eq);
+                prefix = piece.drain(..=eq).collect();
             }
         }
         while let Some(TokenTree::Punct(p)) = piece.first() {
@@ -2087,12 +2156,89 @@ fn macro_args(tokens: proc_macro2::TokenStream) -> Vec<Argument> {
                 break;
             }
         }
-        let stream: proc_macro2::TokenStream = piece.into_iter().collect();
-        if let Ok(e) = syn::parse2::<Expr>(stream) {
-            out.push(Argument { name, value: Box::leak(Box::new(e)) });
-        }
+        let name = match prefix.as_slice() {
+            [TokenTree::Ident(name), TokenTree::Punct(_)] => Some(name.clone()),
+            _ => None,
+        };
+        let value: TokenStream = piece.into_iter().collect();
+        let value = match syn::parse2::<Expr>(value.clone()) {
+            Ok(e) => Value::Expr(leaked(e)),
+            Err(_) => Value::Grammar(value),
+        };
+        out.push(Argument { name, named: !prefix.is_empty(), value });
     }
     out
+}
+
+/// A part of a macro body of its own grammar.
+enum Part {
+    Expr(&'static Expr),
+    /// `name` of `name: value` and `name = value`.
+    Field(Ident),
+    Group(TokenStream),
+}
+
+/// The parts of a macro body of its own grammar that name something: an expression wherever one starts, a path that is
+/// no part of one, a field's name, and a group to read in turn.
+fn grammar_parts(tokens: TokenStream) -> Vec<Part> {
+    let mut parts = vec![];
+    let read = |input: ParseStream| {
+        while !input.is_empty() {
+            let named = input.peek(Ident::peek_any);
+            // A member, a class, a lifetime: `.name`, `'name`.
+            if input.peek(Token![.]) && !input.peek(Token![..]) && input.peek2(Ident::peek_any) {
+                input.parse::<Token![.]>()?;
+                input.call(Ident::parse_any)?;
+            } else if input.peek(syn::Lifetime) {
+                input.parse::<syn::Lifetime>()?;
+            } else if named
+                && (input.peek2(Token![:]) && !input.peek2(Token![::])
+                    || input.peek2(Token![=]) && !input.peek2(Token![==]) && !input.peek2(Token![=>]))
+            {
+                parts.push(Part::Field(input.call(Ident::parse_any)?));
+                input.parse::<TokenTree>()?;
+            } else if let Some(e) = next_expr(input)? {
+                parts.push(Part::Expr(leaked(e)));
+            } else if named {
+                parts.push(Part::Expr(leaked(plain_path(input)?)));
+            } else if let TokenTree::Group(group) = input.parse::<TokenTree>()? {
+                parts.push(Part::Group(group.stream()));
+            }
+        }
+        Ok(())
+    };
+    // Every branch takes a token, so all of them are read.
+    let _ = read.parse2(tokens);
+    parts
+}
+
+/// The expression that starts here, if one does.
+fn next_expr(input: ParseStream) -> syn::Result<Option<Expr>> {
+    let ahead = input.fork();
+    if ahead.parse::<Expr>().is_err() {
+        return Ok(None);
+    }
+    // Read again by itself: within a stream, `rows[a => b]` passes for the index `rows[a]`.
+    let taken = input.fork();
+    let mut tokens = TokenStream::new();
+    while taken.cursor() != ahead.cursor() {
+        tokens.extend([taken.parse::<TokenTree>()?]);
+    }
+    let whole = syn::parse2(tokens).ok();
+    if whole.is_some() {
+        input.advance_to(&ahead);
+    }
+    Ok(whole)
+}
+
+/// A path up to its generic arguments: `a::f` of `a::f::<T>`.
+fn plain_path(input: ParseStream) -> syn::Result<Expr> {
+    let mut path = syn::Path::from(input.call(Ident::parse_any)?);
+    while input.peek(Token![::]) && input.peek3(Ident::peek_any) {
+        path.segments.push_punct(input.parse()?);
+        path.segments.push_value(input.call(Ident::parse_any)?.into());
+    }
+    Ok(Expr::Path(syn::ExprPath { attrs: vec![], qself: None, path }))
 }
 
 /// A `let` that owns its value: built here (a literal, a call, a constructor, a macro), not a place borrowed or
