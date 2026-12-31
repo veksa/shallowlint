@@ -436,7 +436,7 @@ func (d *liveness) run() {
 			d.mark(item)
 		case item.Kind == "function" && item.Name == "main" && language != "" && language != "python":
 			d.mark(item)
-		case language == "go" && (item.Name == "init" || item.Name == "_"):
+		case language == "go" && (item.Name == "init" || item.Name == "_" || len(item.Decorators) > 0):
 			d.mark(item)
 		case libraries[d.projectOf[item.Module]] && d.public(item, language):
 			d.mark(item)

@@ -1,6 +1,7 @@
 package golang
 
 import (
+	"bytes"
 	"go/ast"
 	"go/token"
 	"go/types"
@@ -8,6 +9,7 @@ import (
 	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -472,6 +474,9 @@ func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys map[string]st
 	}
 	if d.Recv == nil || len(d.Recv.List) == 0 {
 		e.add(s, d.Name, model.Item{Kind: "function", Exported: token.IsExported(name)})
+		if directive := handedOut(s.text)[name]; directive != "" {
+			e.out.items[len(e.out.items)-1].Decorators = []string{directive}
+		}
 		return
 	}
 	receiver := embeddedName(d.Recv.List[0].Type)
@@ -489,6 +494,22 @@ func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys map[string]st
 		return
 	}
 	e.add(s, d.Name, model.Item{Kind: "method", Parent: &parent, Exported: token.IsExported(receiver.Name) && token.IsExported(name)})
+}
+
+// handOut is a comment line that hands a function out by its name to code no import leads to: C code (`//export`), the
+// host of a WebAssembly program, another package's declaration without a body.
+var handOut = regexp.MustCompile(`(?m)^//(export|go:linkname)[ \t]+(\w+)|^//(go:wasmexport)[ \t][^\n]*\n(?://[^\n]*\n)*func[ \t]+(\w+)`)
+
+// handedOut are the functions a file hands out, each with the word that does it.
+func handedOut(text []byte) map[string]string {
+	if !bytes.Contains(text, []byte("//export")) && !bytes.Contains(text, []byte("//go:linkname")) && !bytes.Contains(text, []byte("//go:wasmexport")) {
+		return nil
+	}
+	names := map[string]string{}
+	for _, m := range handOut.FindAllSubmatch(text, -1) {
+		names[string(m[2])+string(m[4])] = string(m[1]) + string(m[3])
+	}
+	return names
 }
 
 // edges are the import edges of a package, by source and target module, in the order they are found. An edge is a

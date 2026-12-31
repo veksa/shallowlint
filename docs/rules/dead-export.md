@@ -138,7 +138,8 @@ The walk starts from:
 - **Annotations and decorators** frameworks find by themselves: Spring stereotypes and mappings, JPA, NestJS
   (`@Module`, `@Catch`, `@WebSocketGateway`, `@Resolver`, `@Processor`), Hilt and Room, Compose `@Preview`, `@Keep`,
   Swift `@main` and `@objc`, Rust `#[no_mangle]` and `#[proc_macro]`, Python routes, commands, tasks, signal receivers
-  and validators, Modal functions.
+  and validators, Modal functions. In Go, the comments that hand a function out: `//export`, `//go:wasmexport`,
+  `//go:linkname`.
 - **Base types** a platform builds by itself: Android components, Expo modules and lifecycle listeners, Apple app,
   scene and extension delegates, widgets and intents, JPA converters, Spring runners, NestJS guards and interceptors. A
   Kotlin or Swift type that extends an outside class whose name ends in `Activity`, `Service`, `Worker`, `Receiver`,

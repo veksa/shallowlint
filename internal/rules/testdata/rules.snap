@@ -951,6 +951,13 @@ exports[`go dead-export > fires where it should, with a stable message 1`] = `
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:box/box.go
 
+warning[dead-export]: Handle is used only by dead code: onTick
+  --> clock/clock.go:3:6
+   = note: nothing else in clock/clock.go is used: the file can go
+   = help: nothing alive reaches the code that uses it: delete them together
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:clock/clock.go#Handle
+
 warning[dead-export]: Down is exported but never used
   --> commands/drop/drop.go:8:6
    = note: nothing else in commands/drop/drop.go is used: the file can go
@@ -1023,7 +1030,7 @@ warning[dead-export]: Suffix is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:winapi/winapi.go#Suffix
 
-shallowlint: 0 errors, 12 warnings
+shallowlint: 0 errors, 13 warnings
 "
 `;
 

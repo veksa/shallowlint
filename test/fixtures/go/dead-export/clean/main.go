@@ -4,6 +4,7 @@ import (
 	"fmt"
 
 	"demo/api"
+	_ "demo/bridge"
 	_ "demo/commands/migrate"
 	"demo/greet"
 	"demo/level"
