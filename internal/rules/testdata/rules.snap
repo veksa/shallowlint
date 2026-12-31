@@ -957,7 +957,13 @@ warning[dead-export]: RETRIES is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:demo/plugins/hello.py#RETRIES
 
-shallowlint: 0 errors, 5 warnings
+warning[dead-export]: make_old is exported but never used
+  --> demo/server.py:9:5
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:demo/server.py#make_old
+
+shallowlint: 0 errors, 6 warnings
 "
 `;
 

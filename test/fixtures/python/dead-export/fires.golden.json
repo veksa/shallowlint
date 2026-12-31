@@ -1,5 +1,5 @@
 {"protocol":1,"frontend":"python","backend":"shallowlint","projects":[
-{"config":"pyproject.toml","dir":"","files":10}
+{"config":"pyproject.toml","dir":"","files":11}
 ],"modules":[
 {"id":"","parent":null,"files":[],"project":"pyproject.toml"},
 {"id":"demo","parent":"","files":["demo/__init__.py"],"project":"pyproject.toml"},
@@ -12,6 +12,7 @@
 {"id":"demo/plugins","parent":"demo","files":["demo/plugins/__init__.py"],"project":"pyproject.toml"},
 {"id":"demo/plugins/bye","parent":"demo/plugins","files":["demo/plugins/bye.py"],"project":"pyproject.toml"},
 {"id":"demo/plugins/hello","parent":"demo/plugins","files":["demo/plugins/hello.py"],"project":"pyproject.toml"},
+{"id":"demo/server","parent":"demo","files":["demo/server.py"],"project":"pyproject.toml"},
 {"id":"tests","parent":"","files":[],"project":"pyproject.toml"},
 {"id":"tests/test_banner","parent":"tests","files":["tests/test_banner.py"],"project":"pyproject.toml"},
 {"id":"tests/test_greet","parent":"tests","files":["tests/test_greet.py"],"project":"pyproject.toml"}
@@ -38,6 +39,9 @@
 {"key":"demo/plugins/hello.py:0","name":"PLUGIN","kind":"variable","module":"demo/plugins/hello","file":"demo/plugins/hello.py","line":1,"column":1,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
 {"key":"demo/plugins/hello.py:17","name":"ENABLED","kind":"variable","module":"demo/plugins/hello","file":"demo/plugins/hello.py","line":2,"column":1,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
 {"key":"demo/plugins/hello.py:110","name":"RETRIES","kind":"variable","module":"demo/plugins/hello","file":"demo/plugins/hello.py","line":4,"column":1,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":true,"extends":null},
+{"key":"demo/server.py:44","name":"make","kind":"function","module":"demo/server","file":"demo/server.py","line":4,"column":5,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"demo/server.py:191","name":"make_old","kind":"function","module":"demo/server","file":"demo/server.py","line":9,"column":5,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"demo/server.py:237","name":"api","kind":"variable","module":"demo/server","file":"demo/server.py","line":13,"column":1,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"tests/test_banner.py:37","name":"test_banner","kind":"function","module":"tests/test_banner","file":"tests/test_banner.py","line":4,"column":5,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"tests/test_greet.py:37","name":"test_whispers","kind":"function","module":"tests/test_greet","file":"tests/test_greet.py","line":4,"column":5,"parent":null,"exported":true,"visibility":"public","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}
 ],"references":[
@@ -57,6 +61,10 @@
 {"target":"demo/greet.py:44","from":null,"module":"demo/loud","file":"demo/loud.py","line":1,"column":24,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/greet.py:44","from":"demo/loud.py:133","module":"demo/loud","file":"demo/loud.py","line":5,"column":19,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/plugins/__init__.py:18","from":"demo/plugins/__init__.py:159","module":"demo/plugins","file":"demo/plugins/__init__.py","line":9,"column":17,"access":"read","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
+{"target":"demo/greet.py:233","from":null,"module":"demo/server","file":"demo/server.py","line":1,"column":24,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
+{"target":"demo/greet.py:233","from":"demo/server.py:44","module":"demo/server","file":"demo/server.py","line":5,"column":18,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
+{"target":"demo/greet.py:86","from":"demo/server.py:44","module":"demo/server","file":"demo/server.py","line":5,"column":35,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
+{"target":"demo/server.py:44","from":"demo/server.py:237","module":"demo/server","file":"demo/server.py","line":13,"column":7,"access":"call","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/banner.py:137","from":null,"module":"tests/test_banner","file":"tests/test_banner.py","line":1,"column":25,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/banner.py:137","from":"tests/test_banner.py:37","module":"tests/test_banner","file":"tests/test_banner.py","line":5,"column":12,"access":"call","inFunction":true,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
 {"target":"demo/greet.py:354","from":null,"module":"tests/test_greet","file":"tests/test_greet.py","line":1,"column":24,"access":"read","inFunction":false,"inDecorator":false,"onLocal":false,"jsx":false,"handedOver":false,"platforms":[]},
@@ -73,6 +81,7 @@
 {"from":"demo/greet","to":"package:abc","kind":"value","reexport":false,"specifier":"abc","file":"demo/greet.py","line":1,"platforms":[]},
 {"from":"demo/loud","to":"demo/greet","kind":"value","reexport":false,"specifier":"demo.greet","file":"demo/loud.py","line":1,"platforms":[]},
 {"from":"demo/plugins","to":"package:importlib","kind":"value","reexport":false,"specifier":"importlib","file":"demo/plugins/__init__.py","line":1,"platforms":[]},
+{"from":"demo/server","to":"demo/greet","kind":"value","reexport":false,"specifier":"demo.greet","file":"demo/server.py","line":1,"platforms":[]},
 {"from":"tests/test_banner","to":"demo/banner","kind":"value","reexport":false,"specifier":"demo.banner","file":"tests/test_banner.py","line":1,"platforms":[]},
 {"from":"tests/test_greet","to":"demo/greet","kind":"value","reexport":false,"specifier":"demo.greet","file":"tests/test_greet.py","line":1,"platforms":[]}
 ],"diagnostics":[],"scripts":["demo/app.py","demo/banner.py"]}

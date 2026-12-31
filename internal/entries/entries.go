@@ -22,7 +22,7 @@ import (
 
 // Scan reads the entries of the repository at root, from its files (relative to root, / separators).
 func Scan(root string, files []string, projects []model.ProjectSummary) *model.Entries {
-	s := &scanner{root: root, have: make(map[string]bool, len(files)), files: files}
+	s := &scanner{root: root, have: make(map[string]bool, len(files)), files: files, pythonRoots: pythonRoots(files, projects)}
 	for _, file := range files {
 		s.have[file] = true
 		s.unity = s.unity || strings.HasSuffix("/"+file, "/ProjectSettings/ProjectVersion.txt")
@@ -37,7 +37,7 @@ func Scan(root string, files []string, projects []model.ProjectSummary) *model.E
 	s.unityAssets()
 	return &model.Entries{
 		Files: sorted(s.entryFiles), Names: sorted(s.names), Surface: sorted(s.surface), Libraries: sorted(s.libraryConfigs),
-		Loaded: sorted(s.loaded), Members: sorted(s.members),
+		Loaded: sorted(s.loaded), Members: sorted(s.members), Objects: sorted(s.objects),
 	}
 }
 
@@ -46,7 +46,9 @@ type scanner struct {
 	files []string
 	have  map[string]bool
 	// What Scan returns, as model.Entries names them.
-	entryFiles, names, surface, libraryConfigs, loaded, members []string
+	entryFiles, names, surface, libraryConfigs, loaded, members, objects []string
+	// pythonRoots are the folders a command may name a Python module from.
+	pythonRoots []string
 	// unity: the repository holds a Unity project, so its scripts and docs may run the editor's `-executeMethod`.
 	unity bool
 	// scripts are the C# scripts a Unity scene, prefab or asset attaches, by the GUID of their .meta file.
@@ -355,6 +357,7 @@ var scriptPath = regexp.MustCompile(`(?:^|[\s=])(?:\./)?([\w@./-]+\.(?:ts|tsx|mt
 // scriptFiles keeps the source files a package's scripts run by path: `tsx tools/gen.ts`, `node scripts/x.mjs`.
 func (s *scanner) scriptFiles(dir string, scripts map[string]string) {
 	for _, command := range scripts {
+		s.pythonCommands(dir, command)
 		for _, match := range scriptPath.FindAllStringSubmatch(command, -1) {
 			file := path.Clean(joinDir(dir, match[1]))
 			if s.have[file] {
@@ -507,6 +510,9 @@ func (s *scanner) manifest(file string) {
 	if s.unity && (unityCommand[path.Ext(base)] || shellLike(base)) && !skipped(file) {
 		// A Unity batch run is started from a script, a CI file or the commands a doc or a comment lists.
 		s.executeMethods(file)
+	}
+	if (shellLike(base) || commandFile(file)) && !skipped(file) {
+		s.commandsOf(file)
 	}
 	switch {
 	case shellLike(base) && !skipped(file):

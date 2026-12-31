@@ -89,6 +89,12 @@ The walk starts from:
   - `package.json` `main`, `bin`, `exports`, the files its `scripts` run.
   - The files that shell scripts, Dockerfiles, Procfiles and Makefiles run. A path counts from the file's folder or
     any folder above it.
+  - The Python modules commands name by their import path: `uvicorn app.server:api`, `gunicorn app.wsgi`,
+    `celery -A app.tasks worker`, `python -m app.worker` — in those files, compose files, GitHub workflows,
+    `package.json` scripts and `pyproject.toml`. A module run with `-m` is an entry file. One a server or a queue loads
+    is not: its module-level code runs and the object the command names is alive (with none named, `app`,
+    `application`, `celery`, `create_app` and `make_app`), but not what else the file holds. A module is looked up from
+    the file's folder and those above it, then from the Python projects' folders, `src/` beside each.
   - The source files a known tool's config names in quotes (`metro.config.js`, `vite.config.ts`, `jest.config.ts`):
     bundler aliases, setup files. A tsconfig `paths` entry is not one: the build already resolves imports through it.
   - Configs (`*.config.*`, `webpack.ts`), stories, workers, `main`, `index`, `App`, `app`, `server` and `proxy` at a

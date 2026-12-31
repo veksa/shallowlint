@@ -74,6 +74,10 @@ func buildFacts(m *model.Model, entry func(file string) bool) *facts {
 		for _, file := range slices.Concat(m.Entries.Files, m.Entries.Surface, m.Entries.Loaded) {
 			f.started[file] = true
 		}
+		for _, object := range m.Entries.Objects {
+			file, _, _ := strings.Cut(object, "#")
+			f.started[file] = true
+		}
 	}
 	// A file whose top-level code calls its own `main`, `run` or `start` is a program too, run by a path
 	// (`tsx server.ts`) even when tests import it for its parts.

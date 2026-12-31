@@ -341,6 +341,9 @@ type Entries struct {
 	// its type (`Build.Run`) is a static method a build starts by its full name, as Unity's `-executeMethod` does;
 	// `Build.Run*` stands for those a script builds the name of.
 	Members []string `json:"members,omitempty"`
+	// Objects are what a command takes from a module it names by its import path, as `file#name`
+	// (`uvicorn app.server:api`), or `file#` when it only loads the module. The file's other names are not used by it.
+	Objects []string `json:"objects,omitempty"`
 }
 
 // Empty is the model of a repository with no TypeScript, before the frontends add theirs: every list there and

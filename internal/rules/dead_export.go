@@ -163,6 +163,8 @@ type liveness struct {
 	api map[string]bool
 	// libs are the project configs read as libraries.
 	libs map[string]bool
+	// named are the names a command takes from a file it loads by its import path, by file (model.Entries.Objects).
+	named map[string]map[string]bool
 	// calledFromAssets are the member names a serialized file calls by name, and started the static methods a build
 	// starts by their full names, by type (model.Entries.Members).
 	calledFromAssets map[string]bool
@@ -176,7 +178,7 @@ func newLiveness(c *context) *liveness {
 		implementers: map[string][]*model.Item{}, variants: map[string][]*model.Item{},
 		byModule: map[string][]*model.Item{}, importsFrom: map[string][]model.ImportEdge{},
 		projectOf: map[string]string{}, moduleFiles: map[string][]string{}, entryFiles: map[string]bool{},
-		surface: map[string]bool{}, api: map[string]bool{},
+		surface: map[string]bool{}, api: map[string]bool{}, named: map[string]map[string]bool{},
 	}
 	for _, module := range c.model.Modules {
 		d.projectOf[module.ID] = module.Project
@@ -311,6 +313,13 @@ func (d *liveness) run() {
 			d.surface[file] = true
 		}
 	}
+	for _, object := range entries.Objects {
+		file, name, _ := strings.Cut(object, "#")
+		if d.named[file] == nil {
+			d.named[file] = map[string]bool{}
+		}
+		d.named[file][name] = true
+	}
 	names := map[string]bool{}
 	for _, name := range entries.Names {
 		names[name] = true
@@ -360,7 +369,7 @@ func (d *liveness) run() {
 				d.entryFiles[file] = true
 				d.load(module)
 			}
-			if d.surface[file] {
+			if d.surface[file] || d.named[file] != nil {
 				d.load(module)
 			}
 		}
@@ -396,6 +405,8 @@ func (d *liveness) run() {
 		case d.entryFiles[item.File] || d.surface[item.File]:
 			d.mark(item)
 			d.api[item.Key] = d.api[item.Key] || d.entryFiles[item.File]
+		case d.named[item.File][item.Name]:
+			d.mark(item)
 		case language != "" && names[item.Name]:
 			d.mark(item)
 		case item.Kind == "function" && item.Name == "main" && language != "" && language != "python":
@@ -653,7 +664,7 @@ func (d *liveness) findings() []Finding {
 	itemUnit := map[string]*deadUnit{}
 	for _, entry := range dead {
 		file := entry.item.File
-		if !aliveFile[file] && !d.entryFiles[file] {
+		if !aliveFile[file] && !d.entryFiles[file] && d.named[file] == nil {
 			unit := fileUnit[file]
 			if unit == nil {
 				unit = &deadUnit{key: "dead-export:" + file, file: file, whole: true, users: map[*deadUnit]bool{}}
