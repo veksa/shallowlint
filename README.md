@@ -509,16 +509,21 @@ Add this to your `AGENTS.md` or `CLAUDE.md`:
 
 `npx shallowlint init --claude` adds two hooks to `.claude/settings.json`, keeping what is already there:
 
-- `SessionStart` runs `shallowlint hook session-start`. It records where the session began: a snapshot of the working
-  tree, including uncommitted changes, and a hash of the config and the baseline. The record goes under
-  `.git/shallowlint/sessions/`.
-- `Stop` runs `shallowlint hook stop`. It checks the tree against that snapshot, the same way `--base` does. It
-  blocks the agent from stopping while there are findings that are new or worse since the session began. It also
-  blocks when the session changed the config or the baseline, because only a person moves the gate. It checks the folder
-  the session started in, even if the agent has changed folder since.
+- `SessionStart` runs `shallowlint hook session-start`. It notes where the session begins: the files as they are at that
+  moment, uncommitted and untracked ones included. A session that is resumed, or goes on after its context was
+  compacted, keeps the start it had. The notes go under `.git/shallowlint/`. When an earlier session left findings
+  here that no baseline lets in, the agent is told of them.
+- `Stop` runs `shallowlint hook stop`. It compares the files with that start, the same way `--base` does, and blocks the
+  agent from stopping while there are findings that are new or worse: errors and warnings alike. The agent reads the
+  findings, what to ask about each rule that fired, and the older findings in the files it changed; those block nothing.
+  When the agent has moved into another worktree of the repository, that one is checked too.
 
-The same set of findings blocks once. After that the hook only reports, so a gate the agent cannot satisfy does not
-loop. Problems in the hook itself never fail the session: no git repository, a broken config, a check that cannot run.
+Only a person moves the gate: the hook also blocks when the session changed the config, or let findings into the
+baseline. `--shrink`, which only takes them out, is fine.
+
+The same findings block once. After that the hook only reports, so a gate the agent cannot satisfy does not loop, and the
+next session is told what is left. A stop costs one check, or nothing when no file changed. Problems in the hook itself
+never fail the session: no git repository, a broken config, a check that cannot run.
 
 ### MCP
 

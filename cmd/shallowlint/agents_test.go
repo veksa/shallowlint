@@ -4,9 +4,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-
-	"github.com/veksa/shallowlint/internal/config"
-	"github.com/veksa/shallowlint/internal/jsjson"
 )
 
 func TestAgentsBlockIsTheOneTheReadmeShows(t *testing.T) {
@@ -46,98 +43,84 @@ func TestInitClaudeAddsTheHooksOnceAndKeepsTheOtherSettings(t *testing.T) {
 	equal(t, "SessionStart", field(written, "hooks", "SessionStart", 0, "hooks", 0, "command"), "npx shallowlint hook session-start")
 }
 
-func TestAgentGateBlocksOnceAndStaysOutOfTheWayOtherwise(t *testing.T) {
+func TestAgentGateChecksWhatTheSessionChanged(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	folder := copyFixture(t, "rules/field-leak/fires")
 	git(t, folder, "init", "--quiet")
 	git(t, folder, "add", ".")
 	git(t, folder, "commit", "--quiet", "-m", "start")
-	// A change the person made before the session: not the agent's.
-	writeFile(t, filepath.Join(folder, "src/before.ts"),
-		"import type { RunQueue } from './queue/ring';\n\nexport const first = (queue: RunQueue): string | undefined => queue.items[0];\n")
-	git(t, folder, "add", "src/before.ts")
+	// A file the person made before the session and git does not know: not the agent's.
+	before := "import type { RunQueue } from './queue/ring';\n\nexport const first = (queue: RunQueue): string | undefined => queue.items[0];\n"
+	writeFile(t, filepath.Join(folder, "src/before.ts"), before)
 
-	input := `{"session_id":"one","cwd":` + quoteJSON(folder) + `}`
+	input := `{"session_id":"one","source":"startup","cwd":` + quoteJSON(folder) + `}`
 	equal(t, "session-start", runWith(input, "hook", "session-start"), outcome{0, "", ""})
+	equal(t, "nothing changed", runWith(input, "hook", "stop"), outcome{0, "", ""})
+	writeFile(t, filepath.Join(folder, "src/other.ts"), "export const other = 1;\n")
+	removeFile(t, filepath.Join(folder, "src/other.ts"))
 	equal(t, "clean stop", runWith(input, "hook", "stop"), outcome{0, "", ""})
 
-	writeFile(t, filepath.Join(folder, "src/before.ts"),
-		"import type { RunQueue } from './queue/ring';\n\nexport const first = (queue: RunQueue): string | undefined => queue.items[0];\nexport const size = (queue: RunQueue): number => queue.items.length;\n")
+	writeFile(t, filepath.Join(folder, "src/before.ts"), before+"export const size = (queue: RunQueue): number => queue.items.length;\n")
 	blocked := runWith(input, "hook", "stop")
 	equal(t, "blocked code", blocked.code, 0)
 	output := decode(t, blocked.out)
 	equal(t, "decision", field(output, "decision"), "block")
 	reason, _ := field(output, "reason").(string)
-	if !strings.Contains(reason, ": 1 → 2") || !strings.Contains(reason, "Run `npx shallowlint`") {
-		t.Errorf("reason %q", reason)
+	for _, want := range []string{"error[field-leak]: RunQueue.items is read by src/before", "1 → 2", "  - `field-leak`, `shallow-module`: why do"} {
+		if !strings.Contains(reason, want) {
+			t.Errorf("no %q in %q", want, reason)
+		}
 	}
-
+	if strings.Contains(reason, "`dead-export`") {
+		t.Errorf("advice on a rule that did not fire: %q", reason)
+	}
 	equal(t, "second stop", decode(t, runWith(input, "hook", "stop").out),
 		map[string]any{"systemMessage": "shallowlint: 1 new or worse finding remains; not blocking again"})
-	writeFile(t, filepath.Join(folder, "src/before.ts"),
-		"import type { RunQueue } from './queue/ring';\n\nexport const first = (queue: RunQueue): string | undefined => queue.items[0];\n")
-	equal(t, "fixed stop", runWith(input, "hook", "stop").out, "")
 
-	writeFile(t, filepath.Join(folder, "shallowlint.config.json"), `{"heldInMind": 9}`)
-	moved, _ := field(decode(t, runWith(input, "hook", "stop").out), "reason").(string)
-	if !strings.HasPrefix(moved, "shallowlint: this session changed the shallowlint config") {
-		t.Errorf("moved gate reason %q", moved)
+	next := `{"session_id":"two","source":"startup","cwd":` + quoteJSON(folder) + `}`
+	if told := runWith(next, "hook", "session-start").out; !strings.Contains(told, "- field-leak: RunQueue.items is read by src/before") {
+		t.Errorf("the next session is told %q", told)
 	}
-
-	never := `{"session_id":"never-started","cwd":` + quoteJSON(folder) + `}`
-	equal(t, "never started", runWith(never, "hook", "stop").out, "")
+	equal(t, "never started", runWith(`{"session_id":"never-started","cwd":`+quoteJSON(folder)+`}`, "hook", "stop").out, "")
 	equal(t, "unknown event", runWith(input, "hook", "boot").code, 2)
+	equal(t, "no JSON", runWith("not JSON", "hook", "stop", folder), outcome{0, "", ""})
 }
 
 func TestAgentGateChecksTheFolderTheSessionStartedIn(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
 	folder := copyFixture(t, "rules/field-leak/fires")
-	git(t, folder, "init", "--quiet")
-	git(t, folder, "add", ".")
-	git(t, folder, "commit", "--quiet", "-m", "start")
-
+	other := copyFixture(t, "rules/field-leak/clean")
+	for _, repository := range []string{folder, other} {
+		git(t, repository, "init", "--quiet")
+		git(t, repository, "add", ".")
+		git(t, repository, "commit", "--quiet", "-m", "start")
+	}
 	start := `{"session_id":"moved","cwd":` + quoteJSON(folder) + `}`
 	equal(t, "session-start", runWith(start, "hook", "session-start"), outcome{0, "", ""})
-	// The agent ran `cd src`: the session's cwd is a folder with no config and no baseline.
-	inside := `{"session_id":"moved","cwd":` + quoteJSON(filepath.Join(folder, "src")) + `}`
-	equal(t, "stop from a subfolder", runWith(inside, "hook", "stop"), outcome{0, "", ""})
+	writeFile(t, filepath.Join(folder, "src/report.ts"), worseReport)
 
-	writeFile(t, filepath.Join(folder, "shallowlint.config.json"), `{"heldInMind": 9}`)
-	moved, _ := field(decode(t, runWith(inside, "hook", "stop").out), "reason").(string)
-	if !strings.HasPrefix(moved, "shallowlint: this session changed the shallowlint config") {
-		t.Errorf("moved gate reason %q", moved)
-	}
+	// The agent ran `cd src`, then `cd` into another repository; Claude Code tells where the session started.
+	inside := `{"session_id":"moved","cwd":` + quoteJSON(filepath.Join(folder, "src")) + `}`
+	outside := `{"session_id":"moved","cwd":` + quoteJSON(other) + `}`
+	equal(t, "stop from a subfolder", field(decode(t, runWith(inside, "hook", "stop").out), "decision"), "block")
+	equal(t, "stop from another repository, start not known", runWith(outside, "hook", "stop"), outcome{0, "", ""})
+	t.Setenv("CLAUDE_PROJECT_DIR", folder)
+	equal(t, "stop from another repository", decode(t, runWith(outside, "hook", "stop").out),
+		map[string]any{"systemMessage": "shallowlint: 1 new or worse finding remains; not blocking again"})
 }
 
-func TestAgentGateStaysWhenANewVersionChangesTheDefaults(t *testing.T) {
-	baseline := filepath.Join(t.TempDir(), ".shallowlint-baseline.json")
-	own, err := jsjson.Parse([]byte(`{"heldInMind": 9}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	before := config.LoadedConfig{Config: config.Default(), Source: "package.json", Own: own}
-	// The same file read by a version whose defaults differ: a rule's threshold, a new rule.
-	after := before
-	after.Config.Rules.DuplicateCode.MinTokens = 80
-	after.Config.Rules.ScatteredEnv.MinModules = 2
-	equal(t, "new defaults", gateHash(after, baseline), gateHash(before, baseline))
-
-	none := config.LoadedConfig{Config: config.Default()}
-	upgraded := none
-	upgraded.Config.HeldInMind = 8
-	equal(t, "no config, new defaults", gateHash(upgraded, baseline), gateHash(none, baseline))
-
-	changed, err := jsjson.Parse([]byte(`{"heldInMind": 8}`))
-	if err != nil {
-		t.Fatal(err)
-	}
-	edited := before
-	edited.Own = changed
-	if gateHash(edited, baseline) == gateHash(before, baseline) {
-		t.Error("a person's change to the config does not move the gate")
-	}
-	moved := before
-	moved.Source = "shallowlint.config.json"
-	if gateHash(moved, baseline) == gateHash(before, baseline) {
-		t.Error("the config moving to another file does not move the gate")
+func TestAgentGateIsOpenWhenTheCheckCannotRun(t *testing.T) {
+	t.Setenv("CLAUDE_PROJECT_DIR", "")
+	folder := t.TempDir()
+	writeFile(t, filepath.Join(folder, "notes.txt"), "nothing to check\n")
+	git(t, folder, "init", "--quiet")
+	input := `{"session_id":"one","cwd":` + quoteJSON(folder) + `}`
+	equal(t, "session-start", runWith(input, "hook", "session-start"), outcome{0, "", ""})
+	writeFile(t, filepath.Join(folder, "notes.txt"), "still nothing\n")
+	stop := runWith(input, "hook", "stop")
+	equal(t, "message", decode(t, stop.out), map[string]any{"systemMessage": "shallowlint: the check could not run, the gate is open"})
+	if stop.code != 0 || !strings.Contains(stop.err, "projects found under") {
+		t.Errorf("code %d, %q", stop.code, stop.err)
 	}
 }
 

@@ -198,6 +198,9 @@ func LoadFile(file string) (LoadedConfig, error) {
 	return LoadedConfig{Config: config, Source: file, Own: own}, nil
 }
 
+// Files are the files at the root that Load reads.
+var Files = []string{"shallowlint.config.json", "package.json"}
+
 // Load reads the configuration of the repository at root.
 func Load(root string) (LoadedConfig, error) {
 	own, found, err := readJSON(filepath.Join(root, "shallowlint.config.json"))

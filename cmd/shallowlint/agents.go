@@ -1,22 +1,17 @@
 package main
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"slices"
-	"strconv"
 	"strings"
-	"unicode/utf16"
 
 	"github.com/veksa/shallowlint"
 	"github.com/veksa/shallowlint/internal/config"
+	"github.com/veksa/shallowlint/internal/gate"
 	"github.com/veksa/shallowlint/internal/jsjson"
 	"github.com/veksa/shallowlint/internal/ratchet"
-	"github.com/veksa/shallowlint/internal/report"
 	"github.com/veksa/shallowlint/internal/rules"
 )
 
@@ -127,260 +122,60 @@ func hasGateHook(entry jsjson.Value) bool {
 	return false
 }
 
-type hookInput struct {
-	SessionID *string `json:"session_id"`
-	Cwd       *string `json:"cwd"`
-}
-
-type session struct {
-	// Root is the folder the session started in: the stop checks it, wherever the agent has moved since.
-	Root    string  `json:"root"`
-	Start   string  `json:"start"`
-	Gate    string  `json:"gate"`
-	Blocked *string `json:"blocked"`
-}
-
-const maxReason = 12_000
-
-func gitOutput(cwd string, args ...string) (string, bool) {
-	cmd := exec.Command("git", args...)
-	cmd.Dir = cwd
-	out, err := cmd.Output()
-	if err != nil {
-		return "", false
-	}
-	return strings.TrimSpace(string(out)), true
-}
-
-func sessionFile(root string, input hookInput) string {
-	common, ok := gitOutput(root, "rev-parse", "--git-common-dir")
-	if !ok {
-		return ""
-	}
-	id := "default"
-	if input.SessionID != nil {
-		id = *input.SessionID
-	}
-	var safe strings.Builder
-	for _, r := range id {
-		switch {
-		case r == '_' || r == '.' || r == '-' || r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z':
-			safe.WriteRune(r)
-		case r > 0xFFFF:
-			// Two UTF-16 units, two replacements, as replaceAll on a JavaScript string does.
-			safe.WriteString("__")
-		default:
-			safe.WriteByte('_')
-		}
-	}
-	base := common
-	if !filepath.IsAbs(base) {
-		base = filepath.Join(root, common)
-	}
-	return filepath.Join(base, "shallowlint", "sessions", safe.String()+".json")
-}
-
-func readSession(file string) *session {
-	data, err := os.ReadFile(file)
-	if err != nil {
-		return nil
-	}
-	var s session
-	if json.Unmarshal(data, &s) != nil {
-		return nil
-	}
-	return &s
-}
-
-func writeSession(file string, s session) {
-	out, err := jsjson.Marshal(s)
-	if err != nil {
-		panic(err)
-	}
-	if err := os.MkdirAll(filepath.Dir(file), 0o777); err != nil {
-		panic(err)
-	}
-	if err := os.WriteFile(file, append(out, '\n'), 0o666); err != nil {
-		panic(err)
-	}
-}
-
-// gateHash hashes the gate: the config as a person wrote it, where it lives, and the baseline file's bytes. Not the
-// defaults: a new version of shallowlint that changes them does not move the gate a person set.
-func gateHash(loaded config.LoadedConfig, baselineFile string) string {
-	baseline, _ := os.ReadFile(baselineFile)
-	settings, err := jsjson.Marshal([]any{loaded.Source, loaded.Own})
-	if err != nil {
-		panic(err)
-	}
-	h := sha256.New()
-	h.Write(settings)
-	h.Write([]byte{0})
-	h.Write(baseline)
-	return hex.EncodeToString(h.Sum(nil))
-}
-
-func startSession(root string, input hookInput, gate string) {
-	file := sessionFile(root, input)
-	if file == "" {
-		return
-	}
-	start, _ := gitOutput(root, "stash", "create")
-	if start == "" {
-		start, _ = gitOutput(root, "rev-parse", "--verify", "--quiet", "HEAD")
-	}
-	if start == "" {
-		return
-	}
-	writeSession(file, session{Root: root, Start: start, Gate: gate})
-}
-
-type blockOutput struct {
-	Decision string `json:"decision"`
-	Reason   string `json:"reason"`
-}
-
-type messageOutput struct {
-	SystemMessage string `json:"systemMessage"`
-}
-
-// sliceUnits is String.prototype.slice(0, n): n UTF-16 units, a split pair left as a lone surrogate (written as U+FFFD).
-func sliceUnits(text string, n int) string {
-	units := utf16.Encode([]rune(text))
-	if len(units) <= n {
-		return text
-	}
-	return string(utf16.Decode(units[:n]))
-}
-
-func unitLength(text string) int { return len(utf16.Encode([]rune(text))) }
-
-func stopSession(root string, input hookInput, gate string, check func(start string) (*ratchet.Result, int)) any {
-	file := sessionFile(root, input)
-	if file == "" {
-		return nil
-	}
-	s := readSession(file)
-	if s == nil {
-		return nil
-	}
-	moved := s.Gate != gate
-	var result *ratchet.Result
-	if !moved {
-		result, _ = check(s.Start)
-		if result == nil {
-			return messageOutput{"shallowlint: the check could not run, the gate is open"}
-		}
-	}
-	var blocking []ratchet.Judged
-	if result != nil {
-		for _, finding := range result.Comparison.Findings {
-			if result.Fails(finding) {
-				blocking = append(blocking, finding)
-			}
-		}
-	}
-	if !moved && len(blocking) == 0 {
-		if s.Blocked != nil {
-			s.Blocked = nil
-			writeSession(file, *s)
-		}
-		return nil
-	}
-	subject := "gate"
-	if !moved {
-		lines := make([]string, len(blocking))
-		for i, finding := range blocking {
-			lines[i] = finding.Key + "=" + strconv.Itoa(finding.Metric)
-		}
-		slices.Sort(lines)
-		subject = strings.Join(lines, "\n")
-	}
-	sum := sha256.Sum256([]byte(subject))
-	fingerprint := hex.EncodeToString(sum[:])
-	if s.Blocked != nil && *s.Blocked == fingerprint {
-		if moved {
-			return messageOutput{"shallowlint: the config or the baseline changed in this session; not blocking again"}
-		}
-		remains := "findings remain"
-		if len(blocking) == 1 {
-			remains = "finding remains"
-		}
-		return messageOutput{"shallowlint: " + strconv.Itoa(len(blocking)) + " new or worse " + remains + "; not blocking again"}
-	}
-	s.Blocked = &fingerprint
-	writeSession(file, *s)
-	if moved {
-		return blockOutput{"block", "shallowlint: this session changed the shallowlint config or .shallowlint-baseline.json. " +
-			"Only a person moves the gate: restore them and fix the findings instead, or ask the user to make that change."}
-	}
-	reason := "shallowlint found structural findings that are new or worse since this session started:\n\n" +
-		report.FormatText(*result, false) + "\n" + agentsBlock
-	if unitLength(reason) > maxReason {
-		reason = sliceUnits(reason, maxReason) + "\n…"
-	}
-	return blockOutput{"block", reason}
-}
-
 // hook is `hook session-start|stop [path]`, the agent gate. It never fails the session: problems go to stderr and the
-// exit code is 0; a block is Claude Code's JSON on stdout.
+// exit code is 0; what the agent has to know is on stdout.
 func hook(event, target *string, io Io) int {
 	if event == nil || (*event != "session-start" && *event != "stop") {
 		io.Err("hook needs an event: session-start or stop\n")
 		return 2
 	}
-	var input hookInput
-	text := ""
+	var input gate.Input
 	if io.Input != nil {
-		text = io.Input()
-	}
-	if jsjson.Trim(text) != "" {
-		if json.Unmarshal([]byte(text), &input) != nil {
+		if text := io.Input(); json.Unmarshal([]byte(text), &input) != nil {
 			// Not JSON: run with the defaults.
-			input = hookInput{}
+			input = gate.Input{}
 		}
 	}
 	folder := "."
-	if target != nil {
+	switch project := os.Getenv("CLAUDE_PROJECT_DIR"); {
+	case target != nil:
 		folder = *target
-	} else if input.Cwd != nil {
-		folder = *input.Cwd
+	case project != "":
+		// The agent may have moved, even into another repository; this is where the session started.
+		folder = project
+	case input.Folder != "":
+		folder = input.Folder
 	}
 	root := resolvePath(folder)
 	if _, err := os.Stat(root); err != nil {
 		return 0
 	}
-	if *event == "stop" && target == nil {
-		// The agent may have changed folder since the start: the gate is the one of the folder it started in.
-		if s := readSession(sessionFile(root, input)); s != nil && s.Root != "" {
-			if _, err := os.Stat(s.Root); err == nil {
-				root = s.Root
-			}
-		}
-	}
-	loaded, err := config.Load(root)
-	if err != nil {
-		if configError, ok := err.(*config.ConfigError); ok {
-			io.Err("shallowlint: config error: " + configError.Message + "\n")
-			return 0
-		}
-		panic(err)
-	}
-	real, err := filepath.EvalSymlinks(root)
-	if err != nil {
-		panic(err)
-	}
-	gate := gateHash(loaded, filepath.Join(real, ratchet.BaselineFile))
 	if *event == "session-start" {
-		startSession(root, input, gate)
+		told, err := gate.Start(root, input)
+		if err != nil {
+			io.Err("shallowlint: " + err.Error() + "\n")
+		}
+		io.Out(told)
 		return 0
 	}
-	quiet := Io{Out: func(string) {}, Err: io.Err}
-	output := stopSession(root, input, gate, func(start string) (*ratchet.Result, int) {
-		return checkFolder(root, loaded.Config, quiet, checkOptions{cache: true, base: &start, action: ratchet.Check})
+	answer, err := gate.Stop(root, input, func(folder, now, start string) (ratchet.Result, bool) {
+		loaded, err := config.Load(folder)
+		if err != nil {
+			io.Err("shallowlint: config error: " + err.Error() + "\n")
+			return ratchet.Result{}, false
+		}
+		result, _ := checkFolder(folder, loaded.Config, Io{Out: func(string) {}, Err: io.Err},
+			checkOptions{cache: true, base: &start, now: now, action: ratchet.Check})
+		if result == nil {
+			return ratchet.Result{}, false
+		}
+		return *result, true
 	})
-	if output != nil {
-		out, err := jsjson.Marshal(output)
+	if err != nil {
+		io.Err("shallowlint: " + err.Error() + "\n")
+	}
+	if answer != nil {
+		out, err := jsjson.Marshal(answer)
 		if err != nil {
 			panic(err)
 		}

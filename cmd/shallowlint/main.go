@@ -292,6 +292,8 @@ type checkOptions struct {
 	file   *string
 	base   *string
 	action ratchet.Action
+	// now is a commit of the folder's files as they are, "" when nobody made one: their findings may be remembered.
+	now string
 }
 
 func discoverOptions(cfg config.Config) discover.Options {
@@ -315,67 +317,79 @@ func discoverOrFail(root string, cfg config.Config, io Io) *discover.Workspace {
 
 // checkFolder runs the rules on root and compares them with the baseline or a revision; an exit code when it cannot.
 func checkFolder(root string, cfg config.Config, io Io, options checkOptions) (*ratchet.Result, int) {
-	workspace := discoverOrFail(root, cfg, io)
-	if workspace == nil {
-		return nil, 2
+	settings := version + edition()
+	analyse := func() ([]rules.Finding, error) { return analyseFolder(root, cfg, options.cache, &io) }
+	findings, err := []rules.Finding(nil), error(nil)
+	if options.now != "" {
+		findings, err = ratchet.FindingsNow(root, options.now, cfg, settings, analyse)
+	} else {
+		findings, err = analyse()
 	}
-	analyse := func(cache bool, folder string) ([]rules.Finding, error) {
-		found := workspace
-		if folder != root {
-			var err error
-			if found, err = discover.Discover(folder, discoverOptions(cfg)); err != nil {
-				return nil, err
-			}
+	var result ratchet.Result
+	if err == nil {
+		workspace, realErr := filepath.EvalSymlinks(root)
+		if realErr != nil {
+			panic(realErr)
 		}
-		loaded := loadModel(found, cfg, cache)
-		if folder == root {
-			for _, note := range loaded.Notes {
-				io.Err("warning: " + note + "\n")
-			}
-			for _, warning := range rules.GlobWarnings(loaded.Model, cfg, found.Files.Files) {
-				io.Err("config warning: " + warning + "\n")
-			}
+		result, err = ratchet.Run(findings, ratchet.Options{
+			Root: root, WorkspaceRoot: workspace, File: options.file, Base: options.base, Action: options.action,
+			Settings: cfg, Version: settings,
+			AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyseFolder(folder, cfg, false, nil) },
+		})
+	}
+	if err == nil {
+		return &result, 0
+	}
+	var unread *unreadError
+	var configError *config.ConfigError
+	var ratchetError *ratchet.RatchetError
+	switch {
+	case errors.Is(err, errNoProjects):
+	case errors.As(err, &unread):
+		io.Err(unread.Error() + "\n")
+	case errors.As(err, &configError):
+		io.Err("config error: " + configError.Message + "\n")
+	case errors.As(err, &ratchetError):
+		io.Err(ratchetError.Message + "\n")
+	default:
+		panic(err)
+	}
+	return nil, 2
+}
+
+// errNoProjects: there is nothing to check, and the person was told so.
+var errNoProjects = errors.New("no projects")
+
+// analyseFolder runs the rules on a folder. told is for the folder the person asked about: it takes the notes on what
+// could not be read, and a folder with nothing to check is an error; nil for the same folder at another revision.
+func analyseFolder(folder string, cfg config.Config, cache bool, told *Io) ([]rules.Finding, error) {
+	var workspace *discover.Workspace
+	if told != nil {
+		if workspace = discoverOrFail(folder, cfg, *told); workspace == nil {
+			return nil, errNoProjects
 		}
-		if len(loaded.Failures) > 0 {
-			return nil, &unreadError{loaded.Failures}
-		}
-		if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
+	} else {
+		var err error
+		if workspace, err = discover.Discover(folder, discoverOptions(cfg)); err != nil {
 			return nil, err
 		}
-		return rules.Run(loaded.Model, cfg), nil
 	}
-	findings, err := analyse(options.cache, root)
-	var unread *unreadError
-	if errors.As(err, &unread) {
-		io.Err(unread.Error() + "\n")
-		return nil, 2
-	}
-	if err != nil {
-		var configError *config.ConfigError
-		if !errors.As(err, &configError) {
-			panic(err)
+	loaded := loadModel(workspace, cfg, cache)
+	if told != nil {
+		for _, note := range loaded.Notes {
+			told.Err("warning: " + note + "\n")
 		}
-		io.Err("config error: " + configError.Message + "\n")
-		return nil, 2
-	}
-	result, err := ratchet.Run(findings, ratchet.Options{
-		Root: root, WorkspaceRoot: workspace.Root, File: options.file, Base: options.base, Action: options.action,
-		Settings: cfg, Version: version + edition(),
-		AnalyseAt: func(folder string) ([]rules.Finding, error) { return analyse(false, folder) },
-	})
-	if errors.As(err, &unread) {
-		io.Err(unread.Error() + "\n")
-		return nil, 2
-	}
-	if err != nil {
-		var ratchetError *ratchet.RatchetError
-		if !errors.As(err, &ratchetError) {
-			panic(err)
+		for _, warning := range rules.GlobWarnings(loaded.Model, cfg, workspace.Files.Files) {
+			told.Err("config warning: " + warning + "\n")
 		}
-		io.Err(ratchetError.Message + "\n")
-		return nil, 2
 	}
-	return &result, 0
+	if len(loaded.Failures) > 0 {
+		return nil, &unreadError{loaded.Failures}
+	}
+	if err := rules.CheckLayers(loaded.Model, cfg); err != nil {
+		return nil, err
+	}
+	return rules.Run(loaded.Model, cfg), nil
 }
 
 // unreadError is code an installed frontend could not read: with its findings missing the check would pass, and a
