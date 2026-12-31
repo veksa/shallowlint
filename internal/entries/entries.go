@@ -502,7 +502,7 @@ var (
 func (s *scanner) manifest(file string) {
 	base := path.Base(file)
 	if s.unity && (unityCommand[path.Ext(base)] || shellLike(base)) && !skipped(file) {
-		// A Unity batch run is started from a script, a CI file or the commands a doc lists.
+		// A Unity batch run is started from a script, a CI file or the commands a doc or a comment lists.
 		s.executeMethods(file)
 	}
 	switch {
@@ -765,12 +765,17 @@ var (
 	metaGUID     = regexp.MustCompile(`(?m)^guid:\s*([0-9a-f]{32})`)
 	unityCommand = map[string]bool{
 		".md": true, ".yml": true, ".yaml": true, ".json": true, ".ps1": true, ".cmd": true, ".bat": true, ".js": true,
-		".mjs": true, ".cjs": true, ".ts": true, ".mts": true, ".py": true,
+		".mjs": true, ".cjs": true, ".ts": true, ".mts": true, ".py": true, ".cs": true,
 	}
-	// typeMember is `Type.Member` in a file that runs Unity's `-executeMethod`: the method it runs may be spelled
-	// whole (`-executeMethod Tools.Build.Run`), passed to a shell function (`export Build.Run`) or built from a
-	// template (`Build.Run${suffix}`, kept as the prefix `Run*`).
-	typeMember = regexp.MustCompile(`\b[A-Z]\w*(?:\.[A-Z]\w*)+(\$\{)?`)
+	// typeMethod is a method as a script, a config or a doc names it to what starts it: whole (`Tools.Build.Run`), by
+	// the start of a name it builds (`Build.Run${suffix}`), or by its type alone, before a variable that holds the
+	// method (`Tools.Build.$method`, `'Tools.Build.' + method`).
+	typeMethod = regexp.MustCompile("\\b((?:[A-Z]\\w*\\.)+)(?:([A-Z]\\w*)([${%]?)|[${%]|['\"`]\\s*\\+)")
+	// runByHand is a method in the command a comment of the C# code gives to run it.
+	runByHand = regexp.MustCompile(`-executeMethod\s+(?:[A-Z]\w*\.)*([A-Z]\w*\.[A-Z]\w*)`)
+	// fullName is in every text that holds a `Namespace.Type.Method`: a quicker test than typeMethod.
+	fullName    = regexp.MustCompile(`\.[A-Z]\w*\.[A-Z]`)
+	capitalized = regexp.MustCompile(`\b[A-Z]\w*`)
 )
 
 // unityAsset keeps the scripts a serialized Unity file attaches, by their GUIDs, and the members its events call.
@@ -806,21 +811,37 @@ func (s *scanner) unityAssets() {
 	}
 }
 
-// executeMethods keeps the classes and methods a script or a doc may run through Unity's `-executeMethod`: every
-// `Type.Member` of a file that uses it.
+// executeMethods keeps the methods a build may start through Unity's `-executeMethod`, each with its type: every
+// `Type.Method` of a file that uses it, and every `Namespace.Type.Method` of another one, which may be the config of a
+// tool that does. C# code names methods for other reasons too: there it is the command alone.
 func (s *scanner) executeMethods(file string) {
 	data := s.read(file)
-	if !bytes.Contains(data, []byte("-executeMethod")) {
+	if path.Ext(file) == ".cs" {
+		for _, match := range runByHand.FindAllSubmatch(data, -1) {
+			s.members = append(s.members, string(match[1]))
+		}
 		return
 	}
-	for _, match := range typeMember.FindAllSubmatch(data, -1) {
-		// The last two segments of `Namespace.Type.Method`.
-		chain := strings.Split(strings.TrimSuffix(string(match[0]), "${"), ".")
-		s.names = append(s.names, chain[len(chain)-2])
-		member := chain[len(chain)-1]
-		if len(match[1]) > 0 {
-			member += "*"
+	runs := bytes.Contains(data, []byte("-executeMethod"))
+	if !runs && !fullName.Match(data) {
+		return
+	}
+	for _, match := range typeMethod.FindAllSubmatch(data, -1) {
+		qualifier := strings.Split(strings.TrimSuffix(string(match[1]), "."), ".")
+		if !runs && len(qualifier) < 2 {
+			continue
 		}
-		s.members = append(s.members, member)
+		name, method := qualifier[len(qualifier)-1]+".", string(match[2])
+		switch {
+		case method != "" && len(match[3]) > 0:
+			s.members = append(s.members, name+method+"*")
+		case method != "":
+			s.members = append(s.members, name+method)
+		case runs:
+			// The variable holds a name the file writes somewhere.
+			for _, word := range capitalized.FindAll(data, -1) {
+				s.members = append(s.members, name+string(word))
+			}
+		}
 	}
 }

@@ -1,11 +1,24 @@
 package rules_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/frontend"
 	"github.com/veksa/shallowlint/internal/rules"
 )
+
+// TestCSharpMethodsABuildStartsAreAlive: a config, a comment and a shell variable name the methods of a class no code
+// calls; the one they do not name is reported.
+func TestCSharpMethodsABuildStartsAreAlive(t *testing.T) {
+	var got []string
+	for _, finding := range caseFindings(t, frontend.CSharp, "dead-export", "fires", rules.DeadMember) {
+		got = append(got, finding.Message)
+	}
+	if want := []string{"Shipping.Nobody is never called"}; !slices.Equal(got, want) {
+		t.Errorf("findings %q, want %q", got, want)
+	}
+}
 
 // TestCSharpDeadMember: a package calls the members that implement its interface explicitly, though nothing in the
 // repository tells what the interface has; the private members of the same class are of no interface.

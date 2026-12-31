@@ -182,8 +182,8 @@ func (d *liveness) deadMemberCandidate(member *model.Item) bool {
 		return false
 	}
 	// The compiler binds some C# members by name; a Unity event or animation in a serialized file calls one by its
-	// name too.
-	if language == "csharp" && (csharpCalledByName[member.Name] || d.calledByAsset(member.Name)) {
+	// name too, and a build starts a static method.
+	if language == "csharp" && (csharpCalledByName[member.Name] || d.calledFromAssets[member.Name] || d.startedByName(member)) {
 		return false
 	}
 	class := f.items[*member.Parent]
@@ -221,16 +221,15 @@ func shortFile(file string) string {
 	return file[strings.LastIndex(file, "/")+1:]
 }
 
-// calledByAsset: a serialized file or a Unity command line calls the member by its name, or by a name it builds from
-// this one's start (`Run*`).
-func (d *liveness) calledByAsset(name string) bool {
-	if d.calledFromAssets[name] {
-		return true
+// startedByName: a build starts the static method by its full name (`Build.Run`), or by a name it builds from this
+// one's start (`Build.Run*`).
+func (d *liveness) startedByName(member *model.Item) bool {
+	if member.Parent == nil || member.Kind != "method" || !member.Static || len(d.started) == 0 {
+		return false
 	}
-	for called := range d.calledFromAssets {
-		if prefix, ok := strings.CutSuffix(called, "*"); ok && strings.HasPrefix(name, prefix) {
-			return true
-		}
-	}
-	return false
+	class := d.f.items[*member.Parent]
+	return class != nil && slices.ContainsFunc(d.started[class.Name], func(method string) bool {
+		start, built := strings.CutSuffix(method, "*")
+		return member.Name == method || built && strings.HasPrefix(member.Name, start)
+	})
 }

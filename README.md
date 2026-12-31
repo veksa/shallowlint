@@ -426,9 +426,10 @@ npm install --save-dev shallowlint @veksa/shallowlint-csharp   # the same versio
 - **Unity is a preset of entry points.** Unity calls a `MonoBehaviour`'s messages (`Awake`, `Update`, `OnGUI` …), a
   script a scene or prefab attaches (by the GUID in its `.meta` file), a handler a `UnityEvent` names
   (`m_MethodName`), an animation event's function, a method with `[MenuItem]`, `[InitializeOnLoadMethod]`,
-  `[RuntimeInitializeOnLoadMethod]` and the like, a class an `AndroidJavaProxy` hands to Java, and a method a script
-  runs with `-executeMethod`. A `.csproj` with a `PackageId` (or `IsPackable`) and a Unity package that no
-  `Packages/manifest.json` of the repository uses are libraries: their public API is alive.
+  `[RuntimeInitializeOnLoadMethod]` and the like, a class an `AndroidJavaProxy` hands to Java, and a static method a
+  script runs with `-executeMethod` or the config of a build names in full (`Tools.Build.Run`). A `.csproj` with a
+  `PackageId` (or `IsPackable`) and a Unity package that no `Packages/manifest.json` of the repository uses are
+  libraries: their public API is alive.
 - **Names resolve within the repository and .NET.** References into NuGet packages, Unity packages and Unity's API
   beyond the stub are left out; `SHALLOWLINT_CSHARP_REFERENCES` names a file of assemblies for a fuller model.
 - `SHALLOWLINT_CSHARP` points at a binary instead of the package. Without the frontend, C# is skipped with one

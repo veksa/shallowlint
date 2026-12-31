@@ -162,8 +162,10 @@ type liveness struct {
 	api map[string]bool
 	// libs are the project configs read as libraries.
 	libs map[string]bool
-	// calledFromAssets are the member names a serialized file calls by name (model.Entries.Members).
+	// calledFromAssets are the member names a serialized file calls by name, and started the static methods a build
+	// starts by their full names, by type (model.Entries.Members).
 	calledFromAssets map[string]bool
+	started          map[string][]string
 }
 
 func newLiveness(c *context) *liveness {
@@ -295,9 +297,13 @@ func (d *liveness) run() {
 	for _, name := range entries.Names {
 		names[name] = true
 	}
-	d.calledFromAssets = map[string]bool{}
+	d.calledFromAssets, d.started = map[string]bool{}, map[string][]string{}
 	for _, name := range entries.Members {
-		d.calledFromAssets[name] = true
+		if class, method, ok := strings.Cut(name, "."); ok {
+			d.started[class] = append(d.started[class], method)
+		} else {
+			d.calledFromAssets[name] = true
+		}
 	}
 	annotations := map[string]bool{}
 	for _, name := range d.cfg.Annotations {
@@ -347,6 +353,9 @@ func (d *liveness) run() {
 			continue
 		}
 		csharp := d.f.languageOf(item.Module) == "csharp"
+		if csharp && d.startedByName(item) {
+			d.mark(top)
+		}
 		for _, decorator := range item.Decorators {
 			if startsIt(decorator, annotations) || csharp && csharpEntryAnnotations[lastSegment(decorator)] {
 				d.mark(top)

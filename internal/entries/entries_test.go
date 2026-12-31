@@ -215,12 +215,36 @@ func TestUnityExecuteMethodNamesTheClassAndMethod(t *testing.T) {
 		"docs/notes.md":   "Run `Building.Other` by hand.\n",
 	})
 	entries := Scan(root, files, nil)
-	// `Demo.Tools.$1` adds a pair that names nothing: harmless.
-	if want := []string{"Building", "Demo", "Store"}; !slices.Equal(entries.Names, want) {
-		t.Errorf("names = %v, want %v", entries.Names, want)
+	if len(entries.Names) != 0 {
+		t.Errorf("names = %v, want none: a method is kept with its class", entries.Names)
 	}
-	if want := []string{"Export", "Export*", "Run", "Tools"}; !slices.Equal(entries.Members, want) {
+	// `Demo.Tools.$1` adds pairs that name nothing: harmless.
+	if want := []string{"Building.Export", "Building.Run", "Store.Export*", "Tools.Building", "Tools.Demo", "Tools.Export", "Tools.Tools"}; !slices.Equal(entries.Members, want) {
 		t.Errorf("members = %v, want %v", entries.Members, want)
+	}
+}
+
+// A config names the methods to the tool that runs `-executeMethod`, and a script may hold the method in a variable.
+func TestFullNamesOfUnityMethodsAreKeptWhereverABuildWritesThem(t *testing.T) {
+	texts := map[string]string{
+		"game/ProjectSettings/ProjectVersion.txt": "m_EditorVersion: 6000.0.0f1\n",
+		"release.config.mjs":                      "export default {methods: {android: 'Demo.Tools.Shipping.Android'}};\n",
+		"stand.py":                                "# Demo.Tools.Shipping.Stand makes the build this script starts.\n",
+		"mac.sh":                                  "[ \"$1\" = build ] && method=Mac || method=Remake\nunity -executeMethod Demo.Tools.Shipping.$method\n",
+		"notes.md":                                "`Shipping.Nobody` is of no use; `Json.Parse` and `Demo.Tools` neither.\n",
+		"web/src/keys.ts":                         "export const text = (key: string) => `Demo.Tools.Text.${key}`; // Nobody\n",
+		// C# code is full of such names: only the command a comment gives to run by hand counts.
+		"game/Assets/Editor/Album.cs": "/// <c>unity -executeMethod Demo.Tools.Album.Shoot -into out</c>, not Demo.Tools.Album.Nobody\n",
+	}
+	root, files := writeAll(t, texts)
+	want := []string{"Album.Shoot", "Shipping.Android", "Shipping.Demo", "Shipping.Mac", "Shipping.Remake", "Shipping.Shipping", "Shipping.Stand", "Shipping.Tools"}
+	if got := Scan(root, files, nil).Members; !slices.Equal(got, want) {
+		t.Errorf("members = %v, want %v", got, want)
+	}
+	delete(texts, "game/ProjectSettings/ProjectVersion.txt")
+	root, files = writeAll(t, texts)
+	if got := Scan(root, files, nil).Members; len(got) != 0 {
+		t.Errorf("members with no Unity project = %v, want none", got)
 	}
 }
 

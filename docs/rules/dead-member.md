@@ -49,7 +49,9 @@ A member is not reported when something other than a direct call may reach it:
   (`Awake`, `Update`, `OnValidate` …) of a class that derives from Unity's, and the methods of a class an
   `AndroidJavaProxy` hands to Java.
 - **A Unity file calls it by its name**: a `UnityEvent` handler a scene or prefab names (`m_MethodName`), an
-  animation event's function, a method a script runs with `-executeMethod`.
+  animation event's function.
+- **A Unity build starts it by its name**: a static method a script runs with `-executeMethod`, or a script, a config or
+  a doc names in full (`Tools.Build.Run`); see `dead-export`.
 - **A name the frontend could not resolve may be it**: a Kotlin call on a value whose type comes from a library off the
   classpath, or a TypeScript read off a value of type `any` (`error.toError` in a `catch`). Any member of that name in
   the same language is left alone.

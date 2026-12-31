@@ -116,11 +116,16 @@ The walk starts from:
   Kotlin or Swift type that extends an outside class whose name ends in `Activity`, `Service`, `Worker`, `Receiver`,
   `Provider` or `Application` is one too.
 - **Unity** (C#): a script a scene, prefab or asset attaches (the GUID in its `.meta` file), a `UnityEvent` handler
-  (`m_MethodName`) and its type, an animation event's function, a method a script, a doc or a config runs with
-  `-executeMethod` (also passed to a shell function or built from a template: `Build.Run${suffix}` keeps `Run…`
-  alive), `[MenuItem]`, `[InitializeOnLoad]`, `[RuntimeInitializeOnLoadMethod]`, `[CustomEditor]`, `[PostProcessBuild]`
-  and the other hooks the editor finds by attribute, and the subclasses Unity builds by itself (`Editor`,
-  `EditorWindow`, `AssetPostprocessor`, `IPreprocessBuildWithReport` …).
+  (`m_MethodName`) and its type, an animation event's function, `[MenuItem]`, `[InitializeOnLoad]`,
+  `[RuntimeInitializeOnLoadMethod]`, `[CustomEditor]`, `[PostProcessBuild]` and the other hooks the editor finds by
+  attribute, and the subclasses Unity builds by itself (`Editor`, `EditorWindow`, `AssetPostprocessor`,
+  `IPreprocessBuildWithReport` …).
+- **A method a Unity build starts** (C#): a static method that a script, a doc or a config runs with `-executeMethod`,
+  also one passed to a shell function, built from a template (`Build.Run${suffix}` keeps `Run…` alive) or held in a
+  variable (`Tools.Build.$method` keeps the methods of `Build` whose names the file writes), and one a comment of the
+  C# code gives that command for. In a repository with a Unity project, any script, doc or config keeps a static method
+  it names in full, `Tools.Build.Run`, with the type's namespace: the config of a build tool does not say
+  `-executeMethod`.
 - **.NET** (C#): ASP.NET controllers and hubs, hosted services, Roslyn analyzers and generators (`[Generator]`,
   `[DiagnosticAnalyzer]`), and a type of a `System.*` namespace written into the repository (a polyfill the compiler
   uses by name).
