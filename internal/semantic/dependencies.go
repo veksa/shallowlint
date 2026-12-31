@@ -21,7 +21,7 @@ func (p *Project) Dependencies(file string, listed func(file string) bool) []str
 		next := queue[len(queue)-1]
 		queue = queue[:len(queue)-1]
 		for _, dependency := range p.imported(next) {
-			if dependency == file || found[dependency] {
+			if dependency == "" || dependency == file || found[dependency] {
 				continue
 			}
 			found[dependency] = true
@@ -47,7 +47,7 @@ func (p *Project) manifestsOf(file string) (manifests []string) {
 	}
 }
 
-// imported are the Dependencies of a file alone.
+// imported are the Dependencies of a file alone, "" for each that is in a package.
 func (p *Project) imported(file string) []string {
 	if known, ok := p.imports[file]; ok {
 		return known
@@ -58,11 +58,7 @@ func (p *Project) imported(file string) []string {
 	if sourceFile == nil {
 		return found
 	}
-	add := func(fileName string) {
-		if relative := p.fileOf(fileName); relative != "" {
-			found = append(found, relative)
-		}
-	}
+	add := func(fileName string) { found = append(found, p.fileOf(fileName)) }
 	literals := slices.Clone(sourceFile.Imports())
 	for _, augmentation := range sourceFile.ModuleAugmentations {
 		if ast.IsStringLiteralLike(augmentation) {
