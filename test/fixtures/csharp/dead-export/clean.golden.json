@@ -6,7 +6,7 @@
     {
       "config": "ProjectSettings/ProjectVersion.txt",
       "dir": "",
-      "files": 12
+      "files": 13
     },
     {
       "config": "DotNet/Tests/Game.Tests.csproj",
@@ -86,6 +86,14 @@
       "parent": "Assets/Scripts",
       "files": [
         "Assets/Scripts/Boot.cs"
+      ],
+      "project": "ProjectSettings/ProjectVersion.txt"
+    },
+    {
+      "id": "Assets/Scripts/Codec",
+      "parent": "Assets/Scripts",
+      "files": [
+        "Assets/Scripts/Codec.cs"
       ],
       "project": "ProjectSettings/ProjectVersion.txt"
     },
@@ -585,6 +593,44 @@
       "decorators": [
         "RuntimeInitializeOnLoadMethod"
       ],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "Assets/Scripts/Codec.cs:82",
+      "name": "Codec",
+      "kind": "class",
+      "module": "Assets/Scripts/Codec",
+      "file": "Assets/Scripts/Codec.cs",
+      "line": 4,
+      "column": 25,
+      "parent": null,
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
+      "forwardsTo": null,
+      "constructorLogic": false,
+      "constant": false,
+      "extends": null
+    },
+    {
+      "key": "Assets/Scripts/Codec.cs:123",
+      "name": "Pack",
+      "kind": "method",
+      "module": "Assets/Scripts/Codec",
+      "file": "Assets/Scripts/Codec.cs",
+      "line": 6,
+      "column": 30,
+      "parent": "Assets/Scripts/Codec.cs:82",
+      "exported": true,
+      "visibility": "public",
+      "static": true,
+      "readonly": false,
+      "decorators": [],
       "forwardsTo": null,
       "constructorLogic": false,
       "constant": false,
@@ -1408,5 +1454,16 @@
   "tests": [
     "Assets/Tests/SpeedsTests.cs",
     "DotNet/Tests/GreetingTests.cs"
+  ],
+  "generated": {
+    "Assets/Scripts/Wire.g.cs": "generated name"
+  },
+  "leftOutUses": [
+    {
+      "target": "Assets/Scripts/Codec.cs:123"
+    },
+    {
+      "target": "Assets/Scripts/Codec.cs:82"
+    }
   ]
 }

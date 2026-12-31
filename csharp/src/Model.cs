@@ -55,6 +55,9 @@ public sealed class Model
     /// <summary>The files left out as generated, with the reason.</summary>
     public IReadOnlyList<(string File, string Reason)> Generated { get; init; } = [];
 
+    /// <summary>The keys of the items those files use.</summary>
+    public IReadOnlyList<string> LeftOutUses { get; init; } = [];
+
     public void Write(Stream output, string frontend)
     {
         using var json = new Utf8JsonWriter(output, new JsonWriterOptions
@@ -100,6 +103,7 @@ public sealed class Model
             foreach (var (file, reason) in Generated) json.WriteString(file, reason);
             json.WriteEndObject();
         }
+        if (LeftOutUses.Count > 0) Array(json, "leftOutUses", LeftOutUses, target => json.WriteString("target", target));
         json.WriteEndObject();
     }
 

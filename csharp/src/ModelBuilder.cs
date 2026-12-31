@@ -430,11 +430,17 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         // references from it and its file in a module are left out, as the other frontends leave theirs.
         var generated = files.Select(file => (File: file, Reason: GeneratedReason(file))).Where(pair => pair.Reason is not null)
             .OrderBy(pair => pair.File, StringComparer.Ordinal).ToList();
+        // But a program runs it, so what it uses is in use; a test keeps nothing in use, whoever wrote it.
+        var uses = new SortedSet<string>(StringComparer.Ordinal);
         if (generated.Count > 0)
         {
             var left = generated.Select(pair => pair.File).ToHashSet();
             foreach (var key in items.Where(pair => left.Contains(pair.Value.File)).Select(pair => pair.Key).ToList()) items.TryRemove(key, out _);
-            foreach (var reference in references.Keys.Where(reference => left.Contains(reference.File)).ToList()) references.TryRemove(reference, out _);
+            foreach (var reference in references.Keys.Where(reference => left.Contains(reference.File)).ToList())
+            {
+                references.TryRemove(reference, out _);
+                if (items.ContainsKey(reference.Target) && !testFiles.Contains(reference.File)) uses.Add(reference.Target);
+            }
             files = files.Where(file => !left.Contains(file)).ToList();
         }
         // A module is a file without its extension, joined with the other files of its partial types.
@@ -485,6 +491,7 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
             UnresolvedNames = unresolved.Keys.Order(StringComparer.Ordinal).ToList(),
             Tests = testFiles.Where(moduleOf.ContainsKey).Order(StringComparer.Ordinal).ToList(),
             Generated = generated.Select(pair => (pair.File, pair.Reason!)).ToList(),
+            LeftOutUses = uses.ToList(),
         };
 
         (string? Parent, string Project, List<string> Files) Add(string id, string project)
