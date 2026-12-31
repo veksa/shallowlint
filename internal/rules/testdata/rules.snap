@@ -965,6 +965,24 @@ warning[dead-export]: Down is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:commands/drop/drop.go#Down
 
+warning[dead-export]: Knock is exported but never used
+  --> door/door.go:15:2
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:door/door.go#Knock
+
+warning[dead-export]: Locked is exported but never used
+  --> door/door.go:11:2
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:door/door.go#Locked
+
+warning[dead-export]: Paused is exported but never used
+  --> door/door.go:8:2
+   = help: put _ in its place: Closed after it counts from iota, and has another value once the line is gone
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:door/door.go#Paused
+
 warning[dead-export]: Whisper is used only by tests
   --> greet/greet.go:16:6
    = note: used by greet/greet_test.go
@@ -1030,7 +1048,7 @@ warning[dead-export]: Suffix is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:winapi/winapi.go#Suffix
 
-shallowlint: 0 errors, 13 warnings
+shallowlint: 0 errors, 16 warnings
 "
 `;
 

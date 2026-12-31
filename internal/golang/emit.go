@@ -111,8 +111,17 @@ func (l *loader) emit(p *pkg, sources []*source, info *types.Info) {
 			switch d := decl.(type) {
 			case *ast.GenDecl:
 				if d.Tok == token.VAR || d.Tok == token.CONST {
+					numbered := 0
 					for _, spec := range d.Specs {
-						e.declareValues(s, spec.(*ast.ValueSpec), d.Tok == token.CONST)
+						spec := spec.(*ast.ValueSpec)
+						// A constant without a value repeats the one above.
+						if len(spec.Values) > 0 {
+							numbered = 0
+							if e.usesIota(spec) {
+								numbered, _, _ = s.position(d.Pos())
+							}
+						}
+						e.declareValues(s, spec, d.Tok == token.CONST, numbered)
 					}
 				}
 			case *ast.FuncDecl:
@@ -459,13 +468,25 @@ func unstar(expr ast.Expr) ast.Expr {
 	}
 }
 
-func (e *emitter) declareValues(s *source, spec *ast.ValueSpec, constant bool) {
+func (e *emitter) declareValues(s *source, spec *ast.ValueSpec, constant bool, numbered int) {
 	for _, name := range spec.Names {
 		if name.Name == "_" {
 			continue
 		}
-		e.add(s, name, model.Item{Kind: "variable", Exported: token.IsExported(name.Name), Constant: constant, Readonly: constant})
+		e.add(s, name, model.Item{Kind: "variable", Exported: token.IsExported(name.Name), Constant: constant, Readonly: constant, Numbered: numbered})
 	}
+}
+
+func (e *emitter) usesIota(spec *ast.ValueSpec) bool {
+	found := false
+	for _, value := range spec.Values {
+		ast.Inspect(value, func(n ast.Node) bool {
+			id, ok := n.(*ast.Ident)
+			found = found || ok && e.info.Uses[id] == types.Universe.Lookup("iota")
+			return !found
+		})
+	}
+	return found
 }
 
 func (e *emitter) declareFunc(s *source, d *ast.FuncDecl, typeKeys, handed map[string]string) {

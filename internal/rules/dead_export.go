@@ -625,6 +625,21 @@ type deadItem struct {
 	tests []string
 	dead  []string
 	unit  *deadUnit
+	// moves is a live Go constant that counts from `iota` after this one: its value changes when this one goes.
+	moves string
+}
+
+// movedBy is the first live constant whose place in an `iota` group depends on the item's.
+func (d *liveness) movedBy(item *model.Item) string {
+	if item.Numbered == 0 {
+		return ""
+	}
+	for _, other := range d.byModule[item.Module] {
+		if other.File == item.File && other.Numbered == item.Numbered && other.Line > item.Line && d.alive[other.Key] {
+			return other.Name
+		}
+	}
+	return ""
 }
 
 // deadUnit is one thing to delete: a dead item in a file that keeps other, live items, or a whole dead file. Dead
@@ -662,7 +677,7 @@ func (d *liveness) findings() []Finding {
 			slices.Contains(item.Decorators, "extension") {
 			continue
 		}
-		entry := &deadItem{item: item}
+		entry := &deadItem{item: item, moves: d.movedBy(item)}
 		dead = append(dead, entry)
 		index[item.Key] = entry
 		byFile[item.File] = append(byFile[item.File], entry)
@@ -1050,7 +1065,11 @@ func deadItemFinding(entry *deadItem, alone bool) Finding {
 				"it into a test helper, or delete it with its tests"))
 		}
 	default:
-		notes = append(notes, help("delete it"), help(entryHelp))
+		advice := "delete it"
+		if entry.moves != "" {
+			advice = fmt.Sprintf("put _ in its place: %s after it counts from iota, and has another value once the line is gone", entry.moves)
+		}
+		notes = append(notes, help(advice), help(entryHelp))
 	}
 	return Finding{
 		Rule:     DeadExport,

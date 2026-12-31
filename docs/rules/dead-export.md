@@ -274,7 +274,8 @@ file for a whole file; the metric is the number of dead items.
 
 ## How to fix
 
-- Delete it. When it is used only by dead code, delete that code too: the notes name it.
+- Delete it. When it is used only by dead code, delete that code too: the notes name it. A Go constant with live ones
+  after it in its `iota` group leaves a `_` in its place, or theirs would change value.
 - Used only by tests: test the public path that should use it, move it into a test helper, or delete it with its
   tests. A test hook (`…ForTest`, `__…`): move the state it reaches into a test helper the tests import, or test the
   public path instead.
