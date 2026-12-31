@@ -33,8 +33,9 @@ func resolve(s *sources, declared *declarations, previous *State) (passes, int) 
 		for _, platform := range project.Platforms {
 			id := model.Platform(platform).Key()
 			var ask []string
-			for _, file := range s.of(project) {
-				if !discover.VisibleOn(file, platform) {
+			for _, file := range slices.Concat(project.Files, project.Generated) {
+				// A generated file that imports nothing uses nothing of the repository's.
+				if entry := s.files[file]; !discover.VisibleOn(file, platform) || entry.generated && len(entry.facts.Imports) == 0 {
 					continue
 				}
 				if stale != nil && !stale[file] {

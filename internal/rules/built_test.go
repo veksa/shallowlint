@@ -270,6 +270,25 @@ func TestALoadedModuleKeepsWhatItsPlaceReads(t *testing.T) {
 	}
 }
 
+// TestWhatAGeneratedFileUsesIsUsed: a generated file, by its name, its folder or its header, is no code of the
+// repository, but a program runs it: a client calls the function that sends its requests, a table of routes takes in the
+// pages. What stands beside that is still reported, and a generated test keeps nothing in use.
+func TestWhatAGeneratedFileUsesIsUsed(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/generated") {
+		keys = append(keys, finding.Key)
+	}
+	want := []string{
+		"dead-export:src/http.ts#upload",
+		"dead-export:src/pages/about.ts#title",
+		"dead-export:src/retry.ts#forTests",
+		"dead-member:src/http.ts#Client",
+	}
+	if !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}
+
 // TestAnExportReadUnderAnotherNameIsUsed: an item exported under another name (`export {openDialog as open}`, a named
 // default) and read off its module by that name is used; the ones beside it are not.
 func TestAnExportReadUnderAnotherNameIsUsed(t *testing.T) {

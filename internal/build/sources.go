@@ -24,10 +24,9 @@ import (
 // sources are the files of a workspace, each read alone: no name in them has a meaning yet.
 type sources struct {
 	workspace *discover.Workspace
-	// files are the ones in the model, order the one they were read in.
-	files map[string]*fileEntry
-	order []string
-	// hashes and texts are those of every file that was read, the generated ones too.
+	// files are the ones that were read, order the one they were read in, hashes and texts what is in them.
+	files         map[string]*fileEntry
+	order         []string
 	hashes, texts map[string]string
 	// globals are the files that may declare names for every other one.
 	globals map[string]bool
@@ -45,7 +44,10 @@ type sources struct {
 type fileEntry struct {
 	project *discover.Project
 	facts   syntax.FileFacts
-	module  string
+	// generated: the file is no code of the repository, so it has no module and nothing of it is in the model. But a
+	// program runs it, so what it uses is in use.
+	generated bool
+	module    string
 }
 
 type moduleDraft struct {
@@ -67,7 +69,7 @@ func readSources(workspace *discover.Workspace, version string, previous *State)
 		for _, diagnostic := range project.Diagnostics {
 			s.diagnostics = append(s.diagnostics, project.Config+": "+diagnostic)
 		}
-		for _, file := range project.Files {
+		for _, file := range slices.Concat(project.Files, project.Generated) {
 			s.read(file, project, previous, inputs)
 		}
 	}
@@ -95,8 +97,12 @@ func (s *sources) read(file string, project *discover.Project, previous *State, 
 	if !ok || earlier.Hash != hash {
 		facts = syntax.ReadFacts(file, text)
 	}
-	if facts.GeneratedHeader {
+	if facts.GeneratedHeader && s.generated[file] == "" {
 		s.generated[file] = "generated header"
+	}
+	s.order = append(s.order, file)
+	s.files[file] = &fileEntry{project: project, facts: facts, generated: s.generated[file] != ""}
+	if s.files[file].generated {
 		return
 	}
 	if len(facts.ParseErrors) > 0 {
@@ -106,8 +112,7 @@ func (s *sources) read(file string, project *discover.Project, previous *State, 
 		line, column := syntax.Locate(facts.LineStarts, e.Position)
 		s.unparsed = append(s.unparsed, model.NewUnparsed(file, text, line, column, e.Message))
 	}
-	s.order = append(s.order, file)
-	s.files[file] = &fileEntry{project: project, facts: facts, module: s.addToModule(file, project)}
+	s.files[file].module = s.addToModule(file, project)
 }
 
 // addToModule puts a file in its module, which it makes if need be, with those above it up to the project's folder.
@@ -120,17 +125,6 @@ func (s *sources) addToModule(file string, project *discover.Project) string {
 	}
 	s.modules[module].files = append(s.modules[module].files, file)
 	return module
-}
-
-// of are the files of a project that are in the model.
-func (s *sources) of(project *discover.Project) []string {
-	var list []string
-	for _, file := range project.Files {
-		if s.files[file] != nil {
-			list = append(list, file)
-		}
-	}
-	return list
 }
 
 func (s *sources) hashOutside(file string) string {
@@ -167,7 +161,7 @@ func (s *sources) state(version string, found passes) *State {
 func unowned(workspace *discover.Workspace) []string {
 	owned, found := map[string]bool{}, map[string]bool{}
 	for _, project := range workspace.Projects {
-		for _, file := range project.Files {
+		for _, file := range slices.Concat(project.Files, project.Generated) {
 			owned[file] = true
 		}
 	}

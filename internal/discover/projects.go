@@ -50,8 +50,10 @@ type Project struct {
 	// programFiles is every file of the program, absolute.
 	programFiles []string
 	// Files are the source files this project owns, relative to the root, sorted.
-	Files   []string
-	Package *PackageInfo
+	Files []string
+	// Generated are the ones it includes that are left out as generated, sorted: only what they use counts.
+	Generated []string
+	Package   *PackageInfo
 	// Presets, sorted: "expo", "nest", "react", "react-native".
 	Presets     []string
 	Platforms   []Platform

@@ -171,6 +171,28 @@ func TestCacheFindsAReadOffAnyOfANameAMemberGetsLater(t *testing.T) {
 	}
 }
 
+func TestCacheFollowsWhatAGeneratedFileUses(t *testing.T) {
+	root := copyFixture(t, "rules/dead-export/generated")
+	uses := func(m *model.Model, name string) bool {
+		return slices.ContainsFunc(m.Items, func(item model.Item) bool {
+			return item.Name == name && slices.ContainsFunc(m.LeftOutUses, func(use model.LeftOutUse) bool { return use.Target == item.Key })
+		})
+	}
+	first := build.Load(discoverAt(t, root), version, "", true)
+	if !uses(first.Model, "request") || uses(first.Model, "upload") {
+		t.Fatalf("the generated files use %+v", first.Model.LeftOutUses)
+	}
+	if again := build.Load(discoverAt(t, root), version, "", true); again.Resolved != 0 || !reflect.DeepEqual(canon(t, again.Model), canon(t, first.Model)) {
+		t.Errorf("no edit: %d resolved, uses %+v", again.Resolved, again.Model.LeftOutUses)
+	}
+	writeFile(t, filepath.Join(root, "src/api.generated.ts"), "import { upload } from './http';\n\nexport const loadUser = (id: string) => upload('/users/', id);\n")
+	changed := build.Load(discoverAt(t, root), version, "", true)
+	// The client and what imports it.
+	if uses(changed.Model, "request") || !uses(changed.Model, "upload") || changed.Resolved != 2 {
+		t.Errorf("after an edit: %d resolved, uses %+v", changed.Resolved, changed.Model.LeftOutUses)
+	}
+}
+
 // TestFactsOfAnotherSchemaAreReadAgain: a state written under another schema — what a file's facts hold changed with
 // the same package version — gives no facts to reuse, even for files whose text is the same.
 func TestFactsOfAnotherSchemaAreReadAgain(t *testing.T) {

@@ -25,11 +25,10 @@ type sourceFiles struct {
 	owners map[string]*draft
 }
 
-// draft is a config with the source files it includes, before each file has one owner.
+// draft is a config, before each file has one owner.
 type draft struct {
 	config        *parsedConfig
 	relative, dir string
-	sources       []string
 }
 
 func newSourceFiles(repository RepositoryFiles, options Options) *sourceFiles {
@@ -65,16 +64,14 @@ func (s *sourceFiles) include(config *parsedConfig, relative string) {
 		if reason == "" && s.marked(file) {
 			reason = "config"
 		}
-		if reason != "" {
-			if !declaration.MatchString(file) {
-				s.generated[file] = reason
-			}
+		switch {
+		case reason != "" && declaration.MatchString(file):
 			continue
-		}
-		if !s.known[file] && s.repository.Git {
+		case reason != "":
+			s.generated[file] = reason
+		case !s.known[file] && s.repository.Git:
 			continue // Ignored by git: build output, vendored code.
 		}
-		d.sources = append(d.sources, file)
 		if current := s.owners[file]; current == nil || better(file, owner{d.dir, d.relative}, owner{current.dir, current.relative}) {
 			s.owners[file] = d
 		}
@@ -101,14 +98,14 @@ func (s *sourceFiles) projects(packages map[string]*PackageInfo) []*Project {
 		files = append(files, file)
 	}
 	slices.SortFunc(files, textorder.CodeUnits)
-	for file := range s.dropMarked(files) {
-		delete(s.owners, file)
-	}
-	owned := map[*draft][]string{}
+	s.dropMarked(slices.DeleteFunc(slices.Clone(files), func(file string) bool { return s.generated[file] != "" }))
+	owned, generated := map[*draft][]string{}, map[*draft][]string{}
 	for _, file := range files {
-		if d := s.owners[file]; d != nil {
-			owned[d] = append(owned[d], file)
+		of := owned
+		if s.generated[file] != "" {
+			of = generated
 		}
+		of[s.owners[file]] = append(of[s.owners[file]], file)
 	}
 	var projects []*Project
 	for d, files := range owned {
@@ -125,6 +122,7 @@ func (s *sourceFiles) projects(packages map[string]*PackageInfo) []*Project {
 			Parsed:       d.config.parsed,
 			programFiles: programFiles,
 			Files:        files,
+			Generated:    generated[d],
 			Package:      info,
 			Presets:      presets,
 			Platforms:    platformsOf(presets, info),

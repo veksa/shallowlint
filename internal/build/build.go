@@ -5,6 +5,7 @@ package build
 import (
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/discover"
@@ -29,7 +30,7 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 	g := newGraph(files, declared)
 	for _, project := range workspace.Projects {
 		for _, platform := range project.Platforms {
-			for _, file := range files.of(project) {
+			for _, file := range slices.Concat(project.Files, project.Generated) {
 				if pass, ok := found[file][model.Platform(platform).Key()]; ok {
 					g.take(file, model.Platform(platform), pass)
 				}

@@ -59,6 +59,9 @@ func declKey(file string, position int) string { return file + ":" + strconv.Ito
 func declarationsOf(s *sources) *declarations {
 	d := &declarations{items: newOrdered[*declaration](), names: map[string]bool{"default": true}, members: map[string]bool{}}
 	for _, file := range s.order {
+		if s.files[file].generated {
+			continue
+		}
 		facts := &s.files[file].facts
 		for _, name := range facts.Renamed {
 			d.names[name] = true
@@ -81,6 +84,8 @@ type graph struct {
 	*declarations
 	references ordered[*model.Reference]
 	imports    ordered[*model.ImportEdge]
+	// leftOut are what the generated files use.
+	leftOut ordered[*model.LeftOutUse]
 	// implements are the members reached through another type, messages the message factories.
 	implements, messages map[string]bool
 	// meaning is the item the name at a place was first found to mean.
@@ -93,7 +98,7 @@ type graph struct {
 
 func newGraph(s *sources, declared *declarations) *graph {
 	return &graph{sources: s, declarations: declared, references: newOrdered[*model.Reference](), imports: newOrdered[*model.ImportEdge](),
-		implements: map[string]bool{}, messages: map[string]bool{}, meaning: map[string]string{}, lost: map[string]bool{}, led: map[string]bool{}, untyped: map[string]bool{}, shapes: map[string][]string{}}
+		leftOut: newOrdered[*model.LeftOutUse](), implements: map[string]bool{}, messages: map[string]bool{}, meaning: map[string]string{}, lost: map[string]bool{}, led: map[string]bool{}, untyped: map[string]bool{}, shapes: map[string][]string{}}
 }
 
 // take adds what a pass found in a file on a platform.
@@ -117,14 +122,35 @@ func (g *graph) take(file string, platform model.Platform, pass Pass) {
 			g.shapes[strings.Join(names, " ")] = names
 		}
 	}
+	entry := g.files[file]
+	if entry.generated {
+		g.leaveOut(file, pass)
+		return
+	}
 	for _, target := range pass.Targets {
 		g.refer(file, platform, target, slices.Contains(pass.Calls, target.Index))
 	}
-	entry := g.files[file]
 	erased := erasedImports(entry)
 	for index, fact := range entry.facts.Imports {
 		if index < len(pass.Imports) {
 			g.link(file, platform, fact, pass.Imports[index], erased)
+		}
+	}
+}
+
+// leaveOut notes what a generated file uses of the model's code. A test keeps nothing in use, whoever wrote it.
+func (g *graph) leaveOut(file string, pass Pass) {
+	if discover.IsTestFile(file) {
+		return
+	}
+	for _, target := range pass.Targets {
+		if g.items.at[target.Key] != nil {
+			g.leftOut.set(target.Key, &model.LeftOutUse{Target: target.Key})
+		}
+	}
+	for _, target := range pass.Imports {
+		if module, ok := g.moduleAt(target); ok && g.modules[module] != nil {
+			g.leftOut.set("module "+module, &model.LeftOutUse{Import: module})
 		}
 	}
 }
@@ -227,7 +253,7 @@ func (g *graph) moduleAt(target semantic.ModuleTarget) (string, bool) {
 	switch target.Kind {
 	case "file":
 		if entry := g.files[target.File]; entry != nil {
-			return entry.module, true
+			return entry.module, !entry.generated
 		}
 		return ModuleOf(target.File), g.generated[target.File] == ""
 	case "package":
@@ -274,7 +300,7 @@ func reexported(names []string, fact syntax.ImportFact) []string {
 func (g *graph) model(version string) *model.Model {
 	m := &model.Model{
 		Version: version, Backend: semantic.Name, Root: g.workspace.Root, Projects: g.projects(), Modules: g.moduleList(),
-		Items: g.itemList(), References: valuesOf(g.references), Imports: valuesOf(g.imports), Generated: g.generatedList(),
+		Items: g.itemList(), References: valuesOf(g.references), Imports: valuesOf(g.imports), Generated: g.generatedList(), LeftOutUses: valuesOf(g.leftOut),
 		UnresolvedImports: []string{}, UnresolvedNames: slices.SortedFunc(maps.Keys(g.untyped), textorder.CodeUnits),
 		QuotedNames: g.quoted(), Diagnostics: g.diagnostics, Unparsed: g.unparsed,
 	}
@@ -328,7 +354,12 @@ func (g *graph) projects() []model.ProjectSummary {
 	list := make([]model.ProjectSummary, 0, len(g.workspace.Projects))
 	for _, project := range g.workspace.Projects {
 		summary := model.ProjectSummary{Config: project.Config, Dir: project.Dir, Presets: project.Presets,
-			Platforms: make([]model.Platform, len(project.Platforms)), Files: len(g.of(project))}
+			Platforms: make([]model.Platform, len(project.Platforms))}
+		for _, file := range project.Files {
+			if !g.files[file].generated {
+				summary.Files++
+			}
+		}
 		if project.Package != nil {
 			summary.Package = project.Package.Name
 		}
@@ -374,7 +405,7 @@ func byName(a, b string) int {
 func (g *graph) quoted() []string {
 	names := map[string]bool{}
 	for file, entry := range g.files {
-		if discover.IsTestFile(file) {
+		if entry.generated || discover.IsTestFile(file) {
 			continue
 		}
 		for _, name := range entry.facts.Quoted {
