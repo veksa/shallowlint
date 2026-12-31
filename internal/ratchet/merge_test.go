@@ -10,7 +10,7 @@ import (
 
 func TestTheBaselinesOfTwoBranchesMerge(t *testing.T) {
 	t.Parallel()
-	recorded := func(pairs ...any) string { return string(FormatBaseline(baselineOf(pairs...))) }
+	recorded := func(pairs ...any) string { return string(FormatBaseline(baselineOf(pairs...), "  ")) }
 	tests := map[string]struct {
 		before, ours, theirs string
 		want                 map[string]float64
@@ -59,7 +59,7 @@ func TestTheBaselinesOfTwoBranchesMerge(t *testing.T) {
 }
 
 func TestMendedLeavesWhatWasNotMergedAlone(t *testing.T) {
-	for _, text := range []string{string(FormatBaseline(baselineOf("a", 1, "b\"c", 2))), string(FormatBaseline(NewBaseline())),
+	for _, text := range []string{string(FormatBaseline(baselineOf("a", 1, "b\"c", 2), "\t")), string(FormatBaseline(NewBaseline(), "  ")),
 		`{"shallowlint": 1, "findings": {"a": 1}}`, "[]", ""} {
 		if got := string(mended([]byte(text))); got != text {
 			t.Errorf("%q became %q", text, got)

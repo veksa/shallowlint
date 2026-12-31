@@ -99,7 +99,12 @@ func (a Agent) Install(root string) ([]string, error) {
 		return nil, nil
 	}
 	settings.Set("hooks", hooks)
-	out, err := jsjson.MarshalLike(before, settings)
+	like := before
+	if len(like) == 0 {
+		// A new file is indented as the repository's own are, so that its formatter leaves it alone.
+		like, _ = os.ReadFile(filepath.Join(root, "package.json"))
+	}
+	out, err := jsjson.MarshalLike(like, settings)
 	if err != nil {
 		return nil, err
 	}

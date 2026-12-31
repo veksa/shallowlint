@@ -129,6 +129,25 @@ func TestBaselineFileIsWrittenCheckedAndShrunk(t *testing.T) {
 	}
 }
 
+// A formatter that checks the JSON of the repository has nothing to change in the file.
+func TestANewBaselineIsIndentedAsThePackageIs(t *testing.T) {
+	folder := t.TempDir()
+	file := filepath.Join(folder, BaselineFile)
+	want := "{\n\t\"shallowlint\": 1,\n\t\"findings\": {\n\t\t\"field-leak:a\": 1\n\t}\n}\n"
+	for _, indent := range []string{"\t", "    "} {
+		if err := os.WriteFile(filepath.Join(folder, "package.json"), []byte("{\n"+indent+"\"name\": \"app\"\n}\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// The second time the file is there, and keeps what it has.
+		if _, _, err := UseBaseline(file, Update, Found{Findings: []rules.Finding{finding("field-leak:a", 1)}}); err != nil {
+			t.Fatal(err)
+		}
+		if data, _ := os.ReadFile(file); string(data) != want {
+			t.Errorf("with a package indented by %q:\n%s", indent, data)
+		}
+	}
+}
+
 // The findings of a language whose frontend is not installed are neither there nor gone.
 func TestWhatASkippedLanguageHasOnRecordStays(t *testing.T) {
 	file := filepath.Join(t.TempDir(), BaselineFile)

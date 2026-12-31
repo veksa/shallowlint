@@ -16,13 +16,15 @@ func Marshal(value any) ([]byte, error) { return encode(value, "", "") }
 // MarshalIndent is JSON.stringify(value, null, 2); every line after the first starts with prefix.
 func MarshalIndent(value any, prefix string) ([]byte, error) { return encode(value, prefix, "  ") }
 
-// MarshalLike is JSON.stringify(value, null, indent) with the indent of another JSON text, two spaces when it has none.
-func MarshalLike(other []byte, value any) ([]byte, error) {
-	indent := "  "
-	if found := indented.FindSubmatch(other); found != nil {
-		indent = string(found[1])
+// MarshalLike is JSON.stringify(value, null, indent) with the indent of another JSON text.
+func MarshalLike(other []byte, value any) ([]byte, error) { return encode(value, "", IndentOf(other)) }
+
+// IndentOf is what a JSON text is indented with, two spaces when nothing in it is.
+func IndentOf(text []byte) string {
+	if found := indented.FindSubmatch(text); found != nil {
+		return string(found[1])
 	}
-	return encode(value, "", indent)
+	return "  "
 }
 
 var indented = regexp.MustCompile(`(?m)^([ \t]+)\S`)

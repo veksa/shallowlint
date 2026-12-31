@@ -108,6 +108,20 @@ func TestInstallKeepsWhatIsThereAndBringsItsOwnOldCommandUpToDate(t *testing.T) 
 	}
 }
 
+// A formatter that checks the JSON of the repository has nothing to change in the file.
+func TestANewSettingsFileIsIndentedAsThePackageIs(t *testing.T) {
+	folder := newProject(t, map[string]string{"package.json": "{\n\t\"name\": \"app\"\n}\n"}).folder
+	for _, agent := range Agents {
+		if _, err := agent.Install(folder); err != nil {
+			t.Fatal(err)
+		}
+		data, err := os.ReadFile(filepath.Join(folder, filepath.FromSlash(agent.File)))
+		if err != nil || !strings.HasPrefix(string(data), "{\n\t\"hooks\": {\n\t\t\"SessionStart\": [\n\t\t\t{\n") {
+			t.Errorf("%s: %v\n%s", agent.File, err, data)
+		}
+	}
+}
+
 // Codex does not tell a hook where the project is: the command finds the folder from the root of the repository.
 func TestTheCodexCommandEntersTheFolderTheGateIsFor(t *testing.T) {
 	p := newProject(t, map[string]string{"web app/package.json": "{}", "docs/readme.md": ""})

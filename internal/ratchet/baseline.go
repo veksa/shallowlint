@@ -319,12 +319,12 @@ func Shrink(baseline *Baseline, findings []rules.Finding) *Baseline {
 	return shrunk
 }
 
-// FormatBaseline is the baseline file's text: keys sorted by UTF-16 code units, two-space JSON, a final newline.
-func FormatBaseline(baseline *Baseline) []byte {
+// FormatBaseline is the baseline file's text: keys sorted by UTF-16 code units, one on a line, a final newline.
+func FormatBaseline(baseline *Baseline, indent string) []byte {
 	keys := baseline.Keys()
 	slices.SortStableFunc(keys, textorder.CodeUnits)
 	var b bytes.Buffer
-	fmt.Fprintf(&b, "{\n  \"shallowlint\": %d,\n  \"findings\": ", format)
+	fmt.Fprintf(&b, "{\n%s\"shallowlint\": %d,\n%s\"findings\": ", indent, format, indent)
 	if len(keys) == 0 {
 		b.WriteString("{}")
 	} else {
@@ -334,16 +334,22 @@ func FormatBaseline(baseline *Baseline) []byte {
 				b.WriteByte(',')
 			}
 			quoted, _ := jsjson.Marshal(key)
-			fmt.Fprintf(&b, "\n    %s: %s", quoted, jsjson.FormatNumber(baseline.metrics[key]))
+			fmt.Fprintf(&b, "\n%s%s%s: %s", indent, indent, quoted, jsjson.FormatNumber(baseline.metrics[key]))
 		}
-		b.WriteString("\n  }")
+		b.WriteString("\n" + indent + "}")
 	}
 	b.WriteString("\n}\n")
 	return b.Bytes()
 }
 
+// writeBaseline keeps the indent the file has. A new one takes that of the package.json beside it, so that the
+// repository's formatter leaves it alone.
 func writeBaseline(file string, baseline *Baseline) error {
-	return os.WriteFile(file, FormatBaseline(baseline), 0o666)
+	like, err := os.ReadFile(file)
+	if err != nil {
+		like, _ = os.ReadFile(filepath.Join(filepath.Dir(file), "package.json"))
+	}
+	return os.WriteFile(file, FormatBaseline(baseline, jsjson.IndentOf(like)), 0o666)
 }
 
 // Action is what to do with the baseline file.
