@@ -832,7 +832,14 @@ warning[dead-export]: politeGreeter is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:Sources/Demo/PoliteGreeter.swift#politeGreeter
 
-shallowlint: 0 errors, 3 warnings
+warning[dead-export]: Siren is exported but never used
+  --> Sources/Demo/Siren.swift:2:13
+   = note: nothing else in Sources/Demo/Siren.swift is used: the file can go
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:Sources/Demo/Siren.swift#Siren
+
+shallowlint: 0 errors, 4 warnings
 "
 `;
 

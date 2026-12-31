@@ -103,8 +103,9 @@ The walk starts from:
   - Rust: `main.rs`, `build.rs`, `bin/`, `examples/`, `benches/`.
   - Swift: `main.swift`, and a file with code at its top level.
   - C#: `Program.cs` and a file with top-level statements.
-- **Names in manifests**: classes that `AndroidManifest.xml`, `Info.plist`, storyboards and XIBs,
-  `expo-module.config.json` and podspecs name; fully qualified class names in JVM resources
+- **Names in manifests**: classes that `AndroidManifest.xml`, `Info.plist` (under the keys the system reads, and as
+  `$(PRODUCT_MODULE_NAME).Relay` under any key), storyboards and XIBs, `expo-module.config.json` and podspecs name;
+  fully qualified class names in JVM resources
   (`src/main/resources/*.properties`, `.yaml`, `.xml`, `META-INF` imports); classes Java code builds or names
   (`new Registrar(…)`, `Registrar.class`), since Java itself is not read.
 - **Annotations and decorators** frameworks find by themselves: Spring stereotypes and mappings, JPA, NestJS

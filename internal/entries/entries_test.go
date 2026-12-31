@@ -248,6 +248,27 @@ func TestFullNamesOfUnityMethodsAreKeptWhereverABuildWritesThem(t *testing.T) {
 	}
 }
 
+func TestAPlistNamesTheClassesOfItsModuleUnderAnyKey(t *testing.T) {
+	root, files := writeAll(t, map[string]string{
+		"App/Info.plist": `<dict>
+	<key>UISceneDelegateClassName</key>
+	<string>SceneDelegate</string>
+	<key>SomeLibraryDelegateClass</key>
+	<string>$(PRODUCT_MODULE_NAME).Relay</string>
+	<key>OtherLibrary</key>
+	<array><string>${PRODUCT_MODULE_NAME}.Beacon</string></array>
+	<key>CFBundleDisplayName</key>
+	<string>Greeter</string>
+	<key>SomeLibraryGroup</key>
+	<string>$(PRODUCT_BUNDLE_IDENTIFIER).Group</string>
+</dict>
+`,
+	})
+	if got, want := Scan(root, files, nil).Names, []string{"Beacon", "Relay", "SceneDelegate"}; !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+}
+
 func TestPackedCSharpProjectsAndUnconsumedUnityPackagesAreLibraries(t *testing.T) {
 	root, files := writeAll(t, map[string]string{
 		"lib/Lib.csproj":                            "<Project><PropertyGroup><PackageId>Demo.Lib</PackageId></PropertyGroup></Project>",

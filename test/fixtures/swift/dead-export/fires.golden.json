@@ -1,5 +1,5 @@
 {"protocol":1,"frontend":"shallowlint-swift 0.0.0","backend":"swift-syntax 604.0.0","projects":[
-{"config":"Package.swift","dir":"","files":5}
+{"config":"Package.swift","dir":"","files":7}
 ],"modules":[
 {"id":"","parent":null,"files":[],"project":"Package.swift"},
 {"id":"Sources","parent":"","files":[],"project":"Package.swift"},
@@ -8,6 +8,8 @@
 {"id":"Sources/Demo/Legacy","parent":"Sources/Demo","files":["Sources/Demo/Legacy.swift"],"project":"Package.swift"},
 {"id":"Sources/Demo/LoudGreeter","parent":"Sources/Demo","files":["Sources/Demo/LoudGreeter.swift"],"project":"Package.swift"},
 {"id":"Sources/Demo/PoliteGreeter","parent":"Sources/Demo","files":["Sources/Demo/PoliteGreeter.swift"],"project":"Package.swift"},
+{"id":"Sources/Demo/Relay","parent":"Sources/Demo","files":["Sources/Demo/Relay.swift"],"project":"Package.swift"},
+{"id":"Sources/Demo/Siren","parent":"Sources/Demo","files":["Sources/Demo/Siren.swift"],"project":"Package.swift"},
 {"id":"Sources/Demo/main","parent":"Sources/Demo","files":["Sources/Demo/main.swift"],"project":"Package.swift"},
 {"id":"Tests","parent":"","files":[],"project":"Package.swift"},
 {"id":"Tests/DemoTests","parent":"Tests","files":[],"project":"Package.swift"},
@@ -24,6 +26,10 @@
 {"key":"Sources/Demo/PoliteGreeter.swift:41","name":"greet","kind":"method","module":"Sources/Demo/PoliteGreeter","file":"Sources/Demo/PoliteGreeter.swift","line":2,"column":10,"parent":"Sources/Demo/PoliteGreeter.swift:7","exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"Sources/Demo/PoliteGreeter.swift:105","name":"politeGreeter","kind":"function","module":"Sources/Demo/PoliteGreeter","file":"Sources/Demo/PoliteGreeter.swift","line":5,"column":6,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"Sources/Demo/PoliteGreeter.swift:247","name":"politeGreeter","kind":"function","module":"Sources/Demo/PoliteGreeter","file":"Sources/Demo/PoliteGreeter.swift","line":8,"column":6,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"Sources/Demo/Relay.swift:92","name":"Relay","kind":"class","module":"Sources/Demo/Relay","file":"Sources/Demo/Relay.swift","line":2,"column":13,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"Sources/Demo/Relay.swift:109","name":"start","kind":"method","module":"Sources/Demo/Relay","file":"Sources/Demo/Relay.swift","line":3,"column":10,"parent":"Sources/Demo/Relay.swift:92","exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"Sources/Demo/Siren.swift:85","name":"Siren","kind":"class","module":"Sources/Demo/Siren","file":"Sources/Demo/Siren.swift","line":2,"column":13,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
+{"key":"Sources/Demo/Siren.swift:102","name":"howl","kind":"method","module":"Sources/Demo/Siren","file":"Sources/Demo/Siren.swift","line":3,"column":10,"parent":"Sources/Demo/Siren.swift:85","exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"Sources/Demo/main.swift:84","name":"greeter","kind":"variable","module":"Sources/Demo/main","file":"Sources/Demo/main.swift","line":2,"column":5,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":true,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null},
 {"key":"Tests/DemoTests/GreeterTests.swift:49","name":"GreeterTests","kind":"class","module":"Tests/DemoTests/GreeterTests","file":"Tests/DemoTests/GreeterTests.swift","line":4,"column":13,"parent":null,"exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":"XCTestCase","supertypes":["XCTestCase"]},
 {"key":"Tests/DemoTests/GreeterTests.swift:85","name":"testWhispers","kind":"method","module":"Tests/DemoTests/GreeterTests","file":"Tests/DemoTests/GreeterTests.swift","line":5,"column":10,"parent":"Tests/DemoTests/GreeterTests.swift:49","exported":true,"visibility":"internal","static":false,"readonly":false,"decorators":[],"forwardsTo":null,"constructorLogic":false,"constant":false,"extends":null}

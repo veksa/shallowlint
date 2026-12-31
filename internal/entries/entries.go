@@ -495,6 +495,9 @@ var (
 	androidComponent = regexp.MustCompile(`<(?:application|activity|activity-alias|service|receiver|provider|instrumentation)\b[^>]*?\sandroid:name\s*=\s*"([^"]+)"`)
 	androidStartup   = regexp.MustCompile(`<meta-data\b[^>]*?\sandroid:name\s*=\s*"([^"]+)"[^>]*?android:value\s*=\s*"androidx\.startup"`)
 	plistClass       = regexp.MustCompile(`<key>(?:NSExtensionPrincipalClass|NSPrincipalClass|UISceneDelegateClassName|WKExtensionDelegateClassName|WKApplicationDelegateClassName|CLKComplicationPrincipalClass|NSApplicationDelegateClass)</key>\s*<string>([^<]+)</string>`)
+	// plistModuleClass is a class a plist names with its module (`$(PRODUCT_MODULE_NAME).Relay`): a library reads it
+	// under a key of its own.
+	plistModuleClass = regexp.MustCompile(`<string>\s*\$[({]PRODUCT_MODULE_NAME[)}]\.([\w.]+)\s*</string>`)
 	customClass      = regexp.MustCompile(`\scustomClass="([^"]+)"`)
 )
 
@@ -520,8 +523,11 @@ func (s *scanner) manifest(file string) {
 			}
 		}
 	case strings.HasSuffix(base, ".plist"):
-		for _, match := range plistClass.FindAllSubmatch(s.read(file), -1) {
-			s.name(string(match[1]))
+		data := s.read(file)
+		for _, pattern := range []*regexp.Regexp{plistClass, plistModuleClass} {
+			for _, match := range pattern.FindAllSubmatch(data, -1) {
+				s.name(string(match[1]))
+			}
 		}
 	case strings.HasSuffix(base, ".storyboard") || strings.HasSuffix(base, ".xib"):
 		for _, match := range customClass.FindAllSubmatch(s.read(file), -1) {
