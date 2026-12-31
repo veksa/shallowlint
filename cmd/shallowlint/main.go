@@ -222,6 +222,12 @@ func mainCommand(argv []string, io Io) int {
 				}
 			}
 		}
+		if wrote, err := ratchet.SetMerge(root); err != nil {
+			io.Err("shallowlint: " + err.Error() + "\n")
+			return 2
+		} else if wrote {
+			io.Out("shallowlint: told git in .gitattributes to merge the baselines of two branches line by line\n")
+		}
 		return 0
 	}
 	if command == "model" {

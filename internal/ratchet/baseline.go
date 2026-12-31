@@ -103,7 +103,11 @@ func ReadBaseline(file string) (*Baseline, error) {
 	if err != nil {
 		return nil, fail("%s: %s", file, config.NodeErrorMessage(err, file))
 	}
-	value, err := jsjson.Parse(data)
+	if bytes.Contains(data, []byte("\n<<<<<<< ")) {
+		return nil, fail("%s has merge conflicts: keep the lines of both sides, then run shallowlint --shrink. \"%s\" in .gitattributes has git do the first",
+			file, mergeAttribute)
+	}
+	value, err := jsjson.Parse(mended(data))
 	if err != nil {
 		return nil, fail("%s: %s", file, err.Error())
 	}

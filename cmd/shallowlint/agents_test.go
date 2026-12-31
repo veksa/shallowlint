@@ -26,7 +26,8 @@ func TestExplainPrintsARuleDocsPage(t *testing.T) {
 func TestInitWritesTheHooksOfTheAgentsAskedForOnce(t *testing.T) {
 	folder := t.TempDir()
 	equal(t, "init without a target", runCLI("init", folder), outcome{2, "", "init needs a target: --claude, --codex or both\n"})
-	equal(t, "claude", runCLI("init", "--claude", folder).out, "shallowlint: wrote the SessionStart and Stop hooks to .claude/settings.json\n")
+	equal(t, "claude", runCLI("init", "--claude", folder).out, "shallowlint: wrote the SessionStart and Stop hooks to .claude/settings.json\n"+
+		"shallowlint: told git in .gitattributes to merge the baselines of two branches line by line\n")
 	equal(t, "both", runCLI("init", "--claude", "--codex", folder).out, "shallowlint: the hooks are already in .claude/settings.json\n"+
 		"shallowlint: wrote the SessionStart and Stop hooks to .codex/hooks.json\n"+
 		"Codex runs them once you trust them: open the project in Codex and type /hooks.\n")

@@ -99,7 +99,7 @@ npx shallowlint model            # print the modules, items and imports shallowl
 | `shallowlint model [path] [--json]` | Print the projects, modules, items and references shallowlint sees, and the imports that did not resolve; `--json` prints the whole model. |
 | `shallowlint explain <rule>` | Print a rule's docs. |
 | `shallowlint agents-md` | Print the block for `AGENTS.md` or `CLAUDE.md` (see [For agents](#for-agents)). |
-| `shallowlint init --claude --codex [path]` | Add the gate's hooks to `.claude/settings.json`, to `.codex/hooks.json`, or to both (see [A gate for Claude Code and Codex](#a-gate-for-claude-code-and-codex)). |
+| `shallowlint init --claude --codex [path]` | Add the gate's hooks to `.claude/settings.json`, to `.codex/hooks.json`, or to both, and have git merge baselines by itself (see [A gate for Claude Code and Codex](#a-gate-for-claude-code-and-codex)). |
 | `shallowlint hook session-start\|stop [path]` | The gate itself, run by the hooks of Claude Code and Codex with the hook's JSON on stdin. |
 | `shallowlint mcp` | Serve the check and explain tools over MCP on stdio (see [MCP](#mcp)). |
 
@@ -180,6 +180,13 @@ worse. With a baseline the text output lists only the new and worse findings (`-
 that no longer fire. `--base` checks the revision out into a temporary git worktree under `.git/shallowlint/`, links
 the installed packages into it and remembers its findings, so the next check against the same code is quick. New and
 worse warnings fail the check as errors do; the ones recorded never do.
+
+Two branches that both change the baseline need not conflict. With this line in `.gitattributes`, which `init` writes
+too, git keeps the lines of both, and shallowlint reads the result:
+
+```gitattributes
+.shallowlint-baseline.json merge=union
+```
 
 ### In CI
 
