@@ -37,10 +37,12 @@ A member is not reported when something other than a direct call may reach it:
   interface comes from a package. A C# method with a parameter of a type nothing resolves (a package's, Unity's `Rect`)
   meets the interface's method of the same name and number of parameters.
 - **TypeScript checks types by shape**: a class whose instance goes where another type is expected — an argument, an
-  initializer, a returned value, a property or an array element, an assigned value — meets that type without naming
-  it, and the members the type has are called through it. A constructor handed where `Type<T>` is expected meets what
-  it builds; one handed where it builds an untyped value (a dependency container's `useExisting`) may have any member
-  called.
+  initializer, a returned value, a property or an array element, an assigned value, an `as` — meets that type without
+  naming it, and the members the type has are called through it. So does one inside what goes there (a list, a map, a
+  promise, an object, a function that returns it), and one given to a type parameter, which has what its constraint
+  has. A constructor handed where `Type<T>` is expected meets what it builds; one handed where it builds an untyped
+  value (a dependency container's `useClass`) may have any member called. One a container lists under its own name
+  (`providers: [Store]`) may not: the code that asks for it names it.
 - **It is abstract**, or **carries an annotation or a decorator**: a framework finds it by itself.
 - **A language or a framework calls it by its name**: Kotlin operators and conventions (`invoke`, `getValue`,
   `iterator`, `compareTo`, `close`, `toString`), JavaScript `toJSON`, `valueOf` and `then`, React's static

@@ -10,8 +10,8 @@ export function lazy<T>(load: () => Promise<{default: T}>): () => Promise<T> {
     return async () => (await load()).default;
 }
 
-export function createRouter(routes: {path: string; component: () => Promise<{default: unknown}>}[]): void {
-    console.log(routes);
+export function createRouter(options: {routes: {path: string; component: () => Promise<{default: unknown}>}[]}): void {
+    console.log(options.routes);
 }
 
 export function register(plugin: Plugin): void {

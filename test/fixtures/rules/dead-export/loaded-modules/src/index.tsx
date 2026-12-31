@@ -11,7 +11,7 @@ const Profile = lazy(async () => {
 });
 const About = lazy(async () => import('./pages/about'));
 const routes = [{path: '/cart', component: () => import('./pages/cart')}];
-createRouter(routes);
+createRouter({routes});
 
 const screens: Record<string, () => Promise<Screen>> = {inbox: () => import('./screens/inbox')};
 register(await import('./plugins/audit'));

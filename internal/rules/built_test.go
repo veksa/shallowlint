@@ -324,3 +324,30 @@ func TestANamespaceUsedAsAValueKeepsWhatIsRead(t *testing.T) {
 		t.Errorf("got %v, want %v", keys, want)
 	}
 }
+
+// TestAClassMeetsAnInterfaceByShape: a class that never names the interface it is used through keeps the members the
+// interface has, by whatever route its instance gets there; the others beside them are still reported, and so is a
+// class that only code knowing nothing of it takes.
+func TestAClassMeetsAnInterfaceByShape(t *testing.T) {
+	var got []string
+	for _, finding := range checkBuilt(t, "dead-member/by-shape") {
+		got = append(got, finding.Message)
+	}
+	want := []string{
+		"SystemClock.reset is never called",
+		"OpenedStore.purge is never called",
+		"RetypedStore.purge is never called",
+		"AuditPlugin.stop is never called",
+		"LimitsPlugin.stop is never called",
+		"MetricsPlugin.stop is never called",
+		"TracePlugin.setup is never called",
+		"ListedQueue.push is never called",
+		"FileStore.purge is never called",
+		"MemoryStore.purge is never called",
+		"ProxyStore.purge is never called",
+		"SharedStore.purge is never called",
+	}
+	if !slices.Equal(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

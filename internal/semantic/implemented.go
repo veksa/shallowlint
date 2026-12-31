@@ -39,42 +39,41 @@ func (p *Project) Reached(file string) (reached Reached) {
 	}
 	seen := map[DeclKey]bool{}
 	named := map[string]bool{}
-	add := func(symbol *ast.Symbol) {
+	member := func(symbol *ast.Symbol) {
 		if key := p.keyOf(symbol, false); key != "" && !seen[key] {
 			seen[key] = true
 			reached.Implemented = append(reached.Implemented, key)
 		}
 	}
-	// use records the exports that find gives for a place where a module object goes on.
-	use := func(place *ast.Node, find func(add func(*ast.Symbol))) {
-		defer func() { _ = recover() }() // What fails here must not lose the class members the file reaches.
+	// at records what find finds at a place where a value goes on.
+	at := func(expression *ast.Node, find func(found reach)) {
+		defer func() { _ = recover() }() // What fails at one place must not lose what the others reach.
 		var exports []DeclKey
-		find(func(export *ast.Symbol) {
+		find(reach{member: member, export: func(export *ast.Symbol) {
 			if key := p.keyOf(export, false); key != "" && !slices.Contains(exports, key) {
 				exports = append(exports, key)
 			}
-		})
+		}})
 		if len(exports) > 0 {
-			reached.Modules = append(reached.Modules, ModuleUse{Position: p.anchorOf(place), Exports: exports})
+			reached.Modules = append(reached.Modules, ModuleUse{Position: p.anchorOf(expression), Exports: exports})
 		}
 	}
 	var visit func(node *ast.Node) bool
 	visit = func(node *ast.Node) bool {
 		if ast.IsClassLike(node) {
-			p.inherited(node, add)
+			p.inherited(node, member)
 		}
-		if handed(node) && mayBeInstance(node) {
-			// The value's own type first: most values are no class or module of the repository and need no expected type.
-			if actual := p.checker.GetTypeAtLocation(node); actual != nil {
-				p.matched(node, actual, add)
-				use(node, func(add func(*ast.Symbol)) { p.handedModules(node, actual, add) })
+		if handed(node) && mayHold(node) {
+			// The value's own type first: most values hold no class or module of the repository and need no expected type.
+			if actual := p.checker.GetTypeAtLocation(node); p.holds(actual) {
+				at(node, func(found reach) { p.through(actual, p.placeOf(node), throughDepth, found) })
 			}
 		}
 		if ast.IsCallExpression(node) {
-			use(node, func(add func(*ast.Symbol)) { p.calledBack(node, add) })
+			at(node, func(found reach) { p.calledBack(node, found) })
 		}
 		if object := wholeObject(node); object != nil {
-			use(object, func(add func(*ast.Symbol)) { p.readWhole(node, object, add) })
+			at(object, func(found reach) { p.readWhole(node, object, found) })
 		}
 		if ast.IsPropertyAccessExpression(node) {
 			access := node.AsPropertyAccessExpression()
@@ -123,7 +122,7 @@ func (p *Project) inherited(class *ast.Node, add func(*ast.Symbol)) {
 
 // handed: an expression in a place that gives it a type of its own — a call's argument, a variable's or a
 // property's initializer, a returned or yielded value, an object literal's property, an array element, an assigned
-// value.
+// value, one an `as` retypes — or one that gives its value to such a place (passesOn).
 func handed(node *ast.Node) bool {
 	parent := node.Parent
 	if parent == nil || !ast.IsExpression(node) {
@@ -142,70 +141,32 @@ func handed(node *ast.Node) bool {
 		return parent.Name() == node
 	case ast.IsArrayLiteralExpression(parent):
 		return true
-	case ast.IsBinaryExpression(parent):
-		binary := parent.AsBinaryExpression()
-		return binary.OperatorToken.Kind == ast.KindEqualsToken && binary.Right == node
-	case ast.IsJsxExpression(parent) || ast.IsYieldExpression(parent):
+	case ast.IsBinaryExpression(parent) && parent.AsBinaryExpression().OperatorToken.Kind == ast.KindEqualsToken:
+		return parent.AsBinaryExpression().Right == node
+	case ast.IsJsxExpression(parent) || ast.IsYieldExpression(parent) || ast.IsAssertionExpression(parent):
 		return true
 	}
-	return false
+	return passesOn(parent, node)
 }
 
-// mayBeInstance: an expression whose value may be a class's instance or constructor, by its syntax alone — not a
-// literal, a function, a unary operator's result or JSX.
-func mayBeInstance(node *ast.Node) bool {
+// mayHold: an expression whose value may be a class's instance or constructor or a module object, or have one inside,
+// by its syntax alone — not a literal, a unary operator's result or JSX, nor an expression whose own parts are looked
+// at in its place: an object, a list, a function written there, parentheses, `?:` and the like.
+func mayHold(node *ast.Node) bool {
 	switch node.Kind {
 	case ast.KindStringLiteral, ast.KindNumericLiteral, ast.KindBigIntLiteral, ast.KindNoSubstitutionTemplateLiteral,
 		ast.KindTemplateExpression, ast.KindTrueKeyword, ast.KindFalseKeyword, ast.KindNullKeyword,
 		ast.KindRegularExpressionLiteral, ast.KindObjectLiteralExpression, ast.KindArrayLiteralExpression,
 		ast.KindArrowFunction, ast.KindFunctionExpression, ast.KindPrefixUnaryExpression,
 		ast.KindPostfixUnaryExpression, ast.KindTypeOfExpression, ast.KindVoidExpression, ast.KindDeleteExpression,
-		ast.KindJsxElement, ast.KindJsxSelfClosingElement, ast.KindJsxFragment, ast.KindTaggedTemplateExpression:
+		ast.KindJsxElement, ast.KindJsxSelfClosingElement, ast.KindJsxFragment, ast.KindTaggedTemplateExpression,
+		ast.KindParenthesizedExpression, ast.KindNonNullExpression, ast.KindSatisfiesExpression,
+		ast.KindConditionalExpression:
 		return false
+	case ast.KindBinaryExpression:
+		return node.AsBinaryExpression().OperatorToken.Kind == ast.KindEqualsToken
 	}
 	return true
-}
-
-// matched marks the members of the class an expression's value is an instance or the constructor of, that the type
-// the place expects also has: the expected type itself for an instance, what its construct signatures build for a
-// constructor (`metrics: BillingMetricsService` where `Type<BillingMetrics>` is expected), and every member of a
-// class whose constructor goes where what it builds is untyped.
-func (p *Project) matched(expression *ast.Node, actual *checker.Type, add func(*ast.Symbol)) {
-	// `cache: Store | null` takes a `RedisStore | null`: the class meets the interface either way.
-	actual = p.checker.GetNonNullableType(actual)
-	class := actual.Symbol()
-	if class == nil || class.Flags&ast.SymbolFlagsClass == 0 || p.keyOf(class, false) == "" {
-		return
-	}
-	expected := p.checker.GetContextualType(expression, checker.ContextFlagsNone)
-	if expected == nil {
-		return
-	}
-	expected = p.checker.GetNonNullableType(expected)
-	instance := actual
-	targets := []*checker.Type{expected}
-	if actual == p.checker.GetTypeOfSymbol(class) {
-		instance = p.checker.GetDeclaredTypeOfSymbol(class)
-		targets = nil
-		for _, signature := range p.checker.GetSignaturesOfType(expected, checker.SignatureKindConstruct) {
-			targets = append(targets, p.checker.GetReturnTypeOfSignature(signature))
-		}
-	}
-	for _, target := range targets {
-		if target == nil || target.Symbol() == class {
-			continue
-		}
-		// A constructor handed where `Type<unknown>` is expected goes to code that builds it and says nothing of
-		// what it calls — a dependency container's `useExisting`: any member may be called.
-		if instance != actual && target.Flags()&(checker.TypeFlagsAny|checker.TypeFlagsUnknown) != 0 {
-			target = instance
-		}
-		for _, property := range p.checker.GetPropertiesOfType(target) {
-			if member := p.checker.GetPropertyOfType(instance, property.Name); member != nil {
-				add(member)
-			}
-		}
-	}
 }
 
 // Messages gives the message factories the file declares: a variable, at the top level or exported from a namespace,
