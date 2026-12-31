@@ -1,13 +1,12 @@
 package door
 
+// State is used, and with it all its values: Paused and Locked, which nothing names, too.
 type State int
 
 const (
 	Open State = iota
-	// Paused is used by nothing, but Closed has its value by standing after it.
 	Paused
 	Closed
-	// Locked is used by nothing, and nothing stands after it.
 	Locked
 )
 

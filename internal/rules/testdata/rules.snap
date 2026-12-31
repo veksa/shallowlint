@@ -966,25 +966,13 @@ warning[dead-export]: Down is exported but never used
    = key: dead-export:commands/drop/drop.go#Down
 
 warning[dead-export]: Knock is exported but never used
-  --> door/door.go:22:2
+  --> door/door.go:21:2
    = help: delete it
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:door/door.go#Knock
 
-warning[dead-export]: Locked is exported but never used
-  --> door/door.go:11:2
-   = help: delete it
-   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
-   = key: dead-export:door/door.go#Locked
-
-warning[dead-export]: Paused is exported but never used
-  --> door/door.go:8:2
-   = help: put _ in its place: Closed after it counts from iota, and has another value once the line is gone
-   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
-   = key: dead-export:door/door.go#Paused
-
 warning[dead-export]: Width is exported but never used
-  --> door/door.go:16:2
+  --> door/door.go:15:2
    = help: put _ in its place: Near after it counts from iota, and has another value once the line is gone
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:door/door.go#Width
@@ -1029,11 +1017,30 @@ warning[dead-export]: nothing in legacy/legacy.go is used: its 2 exports are dea
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:legacy/legacy.go
 
-warning[dead-export]: Off is exported but never used
+warning[dead-export]: Angry is exported but never used
+  --> level/level.go:24:2
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:level/level.go#Angry
+
+warning[dead-export]: Calm is exported but never used
+  --> level/level.go:23:2
+   = note: only it keeps 1 more dead export: Mood (level/level.go) — they go with it
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:level/level.go#Calm
+
+warning[dead-export]: Loudest is exported but never used
   --> level/level.go:9:2
    = help: delete it
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
-   = key: dead-export:level/level.go#Off
+   = key: dead-export:level/level.go#Loudest
+
+warning[dead-export]: Middle is exported but never used
+  --> level/level.go:15:2
+   = help: put _ in its place: Noisy after it counts from iota, and has another value once the line is gone
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:level/level.go#Middle
 
 warning[dead-export]: Start is exported but never used
   --> spare/spare.go:4:6
@@ -1054,7 +1061,7 @@ warning[dead-export]: Suffix is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:winapi/winapi.go#Suffix
 
-shallowlint: 0 errors, 17 warnings
+shallowlint: 0 errors, 18 warnings
 "
 `;
 
@@ -1078,8 +1085,20 @@ warning[dead-export]: banner is used only by tests
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:demo/banner.py#banner
 
+warning[dead-export]: NORTH is exported but never used
+  --> demo/greet.py:19:1
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:demo/greet.py#NORTH
+
+warning[dead-export]: SOUTH is exported but never used
+  --> demo/greet.py:19:8
+   = help: delete it
+   = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
+   = key: dead-export:demo/greet.py#SOUTH
+
 warning[dead-export]: whisper is used only by tests
-  --> demo/greet.py:19:5
+  --> demo/greet.py:23:5
    = note: used by tests/test_greet.py
    = help: a test does not keep code alive: test the public path that should use it, move it into a test helper, or delete it with its tests
    = key: dead-export:demo/greet.py#whisper
@@ -1121,7 +1140,7 @@ warning[dead-export]: title is exported but never used
    = help: if a framework, the platform or a script starts it, list it in rules.dead-export (entry, annotations, baseTypes)
    = key: dead-export:kit/src/demo_kit/text.py#title
 
-shallowlint: 0 errors, 10 warnings
+shallowlint: 0 errors, 12 warnings
 "
 `;
 

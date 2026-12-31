@@ -9,11 +9,12 @@ func _() {
 	var x [1]struct{}
 	_ = x[Low-0]
 	_ = x[High-1]
+	_ = x[Off-2]
 }
 
-const names = "LowHigh"
+const names = "LowHighOff"
 
-var ends = [...]uint8{0, 3, 7}
+var ends = [...]uint8{0, 3, 7, 10}
 
 func (i Level) String() string {
 	if i < 0 || i >= Level(len(ends)-1) {

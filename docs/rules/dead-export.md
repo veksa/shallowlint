@@ -35,6 +35,12 @@ Only top-level items are reported: functions, classes, interfaces, types, enums,
 namespaces. Members are not reported here: a member keeps its type alive, and a live type keeps all its members
 alive. [`dead-member`](dead-member.md) reports the methods of a live class that nothing calls.
 
+A closed set is whole or not there, so its values live and die together:
+
+- in Go, the constants of a type of their package, `Off State = "off"` or `Low Level = iota`, live with the type, as the
+  members of an enum do in the other languages. One made of the others, `All = Read | Write`, is none of the set;
+- in Python, the names of one unpacking, `RED, GREEN, BLUE = range(3)`.
+
 ### Liveness
 
 - **A module's code runs when the module loads.** In TypeScript, JavaScript, Python and Go, a live module loads what it

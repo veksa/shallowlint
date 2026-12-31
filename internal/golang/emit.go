@@ -476,8 +476,39 @@ func (e *emitter) declareValues(s *source, spec *ast.ValueSpec, constant bool, n
 		if name.Name == "_" {
 			continue
 		}
-		e.add(s, name, model.Item{Kind: "variable", Exported: token.IsExported(name.Name), Constant: constant, Readonly: constant, Numbered: numbered})
+		item := model.Item{Kind: "variable", Exported: token.IsExported(name.Name), Constant: constant, Readonly: constant, Numbered: numbered}
+		if constant {
+			item.Set = e.setOf(name, spec)
+		}
+		e.add(s, name, item)
 	}
+}
+
+// setOf is the type of the package a constant is a value of, as an enum has them. A constant made of the type's other
+// values (`All = Read | Write`) is none of its own.
+func (e *emitter) setOf(name *ast.Ident, spec *ast.ValueSpec) string {
+	constant, ok := e.info.Defs[name].(*types.Const)
+	if !ok {
+		return ""
+	}
+	named, ok := types.Unalias(constant.Type()).(*types.Named)
+	if !ok || named.Obj().Pkg() != constant.Pkg() {
+		return ""
+	}
+	made := false
+	for _, value := range spec.Values {
+		ast.Inspect(value, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				other, ok := e.info.Uses[id].(*types.Const)
+				made = made || ok && types.Identical(other.Type(), constant.Type())
+			}
+			return !made
+		})
+	}
+	if made {
+		return ""
+	}
+	return named.Obj().Name()
 }
 
 func (e *emitter) usesIota(spec *ast.ValueSpec) bool {

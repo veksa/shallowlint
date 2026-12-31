@@ -18,5 +18,5 @@ func main() {
 	var greeter greet.Greeter = greet.Polite()
 	fmt.Println(shell.Command("run"), tables.Rows())
 	fmt.Println(door.Open, door.Closed, door.Near, door.Far, door.Ring)
-	fmt.Println(greeter.Greet("world"), registry.Run("migrate"), setup().Run(), level.Low, level.High)
+	fmt.Println(greeter.Greet("world"), registry.Run("migrate"), setup().Run(), level.Low, level.High, level.Quiet, level.Noisy)
 }

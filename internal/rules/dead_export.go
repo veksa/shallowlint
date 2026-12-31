@@ -152,12 +152,14 @@ type liveness struct {
 	implementers map[string][]*model.Item
 	variants     map[string][]*model.Item
 	byModule     map[string][]*model.Item
-	importsFrom  map[string][]model.ImportEdge
-	projectOf    map[string]string
-	moduleFiles  map[string][]string
-	tops         []*model.Item
-	entryFiles   map[string]bool
-	surface      map[string]bool
+	// sets are the values of each closed set (model.Item.Set), by module and the set's name.
+	sets        map[string][]*model.Item
+	importsFrom map[string][]model.ImportEdge
+	projectOf   map[string]string
+	moduleFiles map[string][]string
+	tops        []*model.Item
+	entryFiles  map[string]bool
+	surface     map[string]bool
 	// api are the classes whose public members are called from outside the code: ones an entry file declares, and
 	// ones an entry annotation starts.
 	api map[string]bool
@@ -180,7 +182,7 @@ func newLiveness(c *context) *liveness {
 		c: c, f: c.facts, cfg: c.config.Rules.DeadExport, alive: map[string]bool{}, loaded: map[string]bool{},
 		out: map[string][]*model.Reference{}, moduleLevel: map[string][]*model.Reference{},
 		implementers: map[string][]*model.Item{}, variants: map[string][]*model.Item{},
-		byModule: map[string][]*model.Item{}, importsFrom: map[string][]model.ImportEdge{},
+		byModule: map[string][]*model.Item{}, sets: map[string][]*model.Item{}, importsFrom: map[string][]model.ImportEdge{},
 		projectOf: map[string]string{}, moduleFiles: map[string][]string{}, entryFiles: map[string]bool{},
 		surface: map[string]bool{}, api: map[string]bool{}, named: map[string]map[string]bool{},
 	}
@@ -195,6 +197,9 @@ func newLiveness(c *context) *liveness {
 		}
 		d.tops = append(d.tops, item)
 		d.byModule[item.Module] = append(d.byModule[item.Module], item)
+		if item.Set != "" {
+			d.sets[item.Module+"\x00"+item.Set] = append(d.sets[item.Module+"\x00"+item.Set], item)
+		}
 		language := d.f.languageOf(item.Module)
 		for _, super := range item.Supertypes {
 			name := lastSegment(super)
@@ -526,6 +531,9 @@ func (d *liveness) drain() {
 			for _, variant := range d.variantsOf(item) {
 				d.mark(variant)
 			}
+			for _, value := range d.setOf(item) {
+				d.mark(value)
+			}
 		}
 		for len(d.modQueue) > 0 {
 			module := d.modQueue[0]
@@ -564,6 +572,15 @@ func (d *liveness) variantsOf(item *model.Item) []*model.Item {
 	return slices.DeleteFunc(slices.Clone(all), func(variant *model.Item) bool {
 		return variant.File == item.File && variant != item
 	})
+}
+
+// setOf are the values of the closed set an item is a value or the type of: a use of one is a use of them all.
+func (d *liveness) setOf(item *model.Item) []*model.Item {
+	name := item.Set
+	if name == "" {
+		name = item.Name
+	}
+	return d.sets[item.Module+"\x00"+name]
 }
 
 func (d *liveness) isSurface(module string) bool {

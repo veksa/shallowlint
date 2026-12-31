@@ -102,6 +102,10 @@ type Item struct {
 	// Numbered is, for a Go constant that takes its value from `iota`, the line its group starts on: with a constant
 	// between the two gone, it has another value.
 	Numbered int `json:"numbered,omitempty"`
+	// Set names the closed set the item is a value of, one that is whole or not there: for a Go constant, the type of
+	// its package it is a value of (`Off State = "off"`, `Low Level = iota`); for a Python name, the line of the
+	// unpacking that declares it with others (`RED, GREEN = range(2)`).
+	Set string `json:"set,omitempty"`
 }
 
 // Option is what a caller may leave out: a parameter, or a member of the object a parameter takes.

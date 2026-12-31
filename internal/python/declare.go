@@ -2,6 +2,7 @@ package python
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/veksa/shallowlint/internal/model"
@@ -265,15 +266,24 @@ func (b *builder) declareTarget(f *file, target parser.Expr, src source, path []
 		src.path = path
 		b.declareName(f, t, []source{src}, makeItems)
 	case *parser.Tuple:
-		for i, elt := range t.Elts {
-			b.declareTarget(f, elt, src, append(slices.Clone(path), i), makeItems)
-		}
+		b.declareUnpacking(f, t.Elts, src, path, makeItems)
 	case *parser.List:
-		for i, elt := range t.Elts {
-			b.declareTarget(f, elt, src, append(slices.Clone(path), i), makeItems)
-		}
+		b.declareUnpacking(f, t.Elts, src, path, makeItems)
 	case *parser.Starred:
 		b.declareTarget(f, t.Value, source{}, nil, makeItems)
+	}
+}
+
+// declareUnpacking binds the names of `a, b = …`. As many are taken as the value gives, so none of them can go alone.
+func (b *builder) declareUnpacking(f *file, targets []parser.Expr, src source, path []int, makeItems bool) {
+	before := len(f.items)
+	for i, target := range targets {
+		b.declareTarget(f, target, src, append(slices.Clone(path), i), makeItems)
+	}
+	if names := f.items[before:]; len(names) > 1 {
+		for _, it := range names {
+			it.model.Set = strconv.Itoa(names[0].model.Line)
+		}
 	}
 }
 
