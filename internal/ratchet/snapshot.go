@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/veksa/shallowlint/internal/git"
 )
@@ -37,8 +38,8 @@ func Snapshot(root string) (string, error) {
 	defer os.RemoveAll(scratch)
 	own := filepath.Join(scratch, "index")
 	// A repository where nothing was ever staged has no index.
-	if data, err := os.ReadFile(index); err == nil {
-		if err := os.WriteFile(own, data, 0o600); err != nil {
+	if info, err := os.Stat(index); err == nil {
+		if err := copyIndex(index, own, info.ModTime()); err != nil {
 			return "", err
 		}
 	}
@@ -75,6 +76,18 @@ func Snapshot(root string) (string, error) {
 		return "", fail("%s", err)
 	}
 	return string(bytes.TrimSpace(sha)), nil
+}
+
+// copyIndex keeps the time the index was written: git reads the files written since, whose size and time may tell no edit.
+func copyIndex(from, to string, written time.Time) error {
+	data, err := os.ReadFile(from)
+	if err != nil {
+		return err
+	}
+	if err := os.WriteFile(to, data, 0o600); err != nil {
+		return err
+	}
+	return os.Chtimes(to, written, written)
 }
 
 // signature is whose commit a snapshot is, and when: nobody's, at one moment, so that it depends on the files alone.

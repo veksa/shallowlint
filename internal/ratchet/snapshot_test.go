@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/veksa/shallowlint/internal/git"
 	"github.com/veksa/shallowlint/internal/rules"
@@ -95,6 +96,31 @@ func TestSnapshotTakesTheWorkingTreeAndLeavesTheIndexAlone(t *testing.T) {
 	}
 	if same, err := SameFiles(repo, head, commit); err != nil || same {
 		t.Errorf("the same files: %v, %v", same, err)
+	}
+}
+
+// Git tells an edit from the size and the time of a file, and reads the file only when it may have been written after the
+// index was. An edit in the very second of the index must be read, though it keeps the size.
+func TestSnapshotSeesAnEditInTheSecondOfTheIndex(t *testing.T) {
+	t.Parallel()
+	repo, write := repository(t)
+	gitIn(t, repo, "config", "core.trustCtime", "false")
+	second := time.Now().Add(-time.Hour).Truncate(time.Second)
+	at := func(name string) {
+		t.Helper()
+		if err := os.Chtimes(filepath.Join(repo, name), second, second); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("a.ts", "one")
+	at("a.ts")
+	gitIn(t, repo, "add", ".")
+	gitIn(t, repo, "commit", "--quiet", "-m", "start")
+	at(".git/index")
+	write("a.ts", "two")
+	at("a.ts")
+	if got := gitIn(t, repo, "show", snapshotOf(t, repo)+":a.ts"); got != "two" {
+		t.Errorf("a.ts is %q", got)
 	}
 }
 
