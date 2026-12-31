@@ -64,7 +64,7 @@ func ReadFacts(fileName string, source string) FileFacts {
 			}
 		}
 	}
-	imports, localExports := moduleRecord(text, recorded)
+	imports, localExports, renamed := moduleRecord(text, recorded)
 	if len(fatal) > 0 {
 		statements = nil
 	}
@@ -125,6 +125,7 @@ func ReadFacts(fileName string, source string) FileFacts {
 		References:      references,
 		LineStarts:      lineStartsOf(text, positions),
 		LocalExports:    localExports,
+		Renamed:         renamed,
 		GeneratedHeader: hasGeneratedHeader(text, firstStatement, positions),
 		ParseErrors:     parseErrors,
 		Quoted:          w.quotedNames(),
@@ -243,9 +244,9 @@ type reexportEntry struct {
 	name string
 }
 
-// moduleRecord reads the static imports and re-exports of the top-level statements, and the local names the module
-// exports without a source, in source order.
-func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) {
+// moduleRecord reads the static imports and re-exports of the top-level statements, the local names the module exports
+// without a source, and the names it exports something under that is declared by another, in source order.
+func moduleRecord(text string, statements []*ast.Node) (imports []ImportFact, local, renamed []string) {
 	facts := []ImportFact{}
 	start := func(n *ast.Node) int { return skipTrivia(text, n.Pos()) }
 	imported := map[string]importedBinding{}
@@ -340,6 +341,7 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 					entry.name = element.Name().Text()
 					if property := element.AsExportSpecifier().PropertyName; property != nil {
 						entry.name = property.Text()
+						renamed = append(renamed, element.Name().Text())
 					}
 					reexports = append(reexports, entry)
 				}
@@ -352,6 +354,8 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 				local := element.AsExportSpecifier().PropertyName
 				if local == nil {
 					local = element.Name()
+				} else {
+					renamed = append(renamed, element.Name().Text())
 				}
 				if local.Kind != ast.KindIdentifier {
 					continue
@@ -426,7 +430,7 @@ func moduleRecord(text string, statements []*ast.Node) ([]ImportFact, []string) 
 			facts[index].Kind = ImportValue
 		}
 	}
-	return facts, localExports
+	return facts, localExports, renamed
 }
 
 func dynamicImports(text string, root *ast.Node, facts []ImportFact, stopsAt int) []ImportFact {

@@ -269,3 +269,22 @@ func TestALoadedModuleKeepsWhatItsPlaceReads(t *testing.T) {
 		t.Errorf("got %v, want %v", keys, want)
 	}
 }
+
+// TestAnExportReadUnderAnotherNameIsUsed: an item exported under another name (`export {openDialog as open}`, a named
+// default) and read off its module by that name is used; the ones beside it are not.
+func TestAnExportReadUnderAnotherNameIsUsed(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "dead-export/renamed-exports") {
+		keys = append(keys, finding.Key)
+	}
+	want := []string{
+		"dead-export:src/dialog.ts#closeDialog",
+		"dead-export:src/later.ts#laterTitle",
+		"dead-export:src/loaded.ts#loadedTitle",
+		"dead-export:src/motor-parts.ts#stopMotor",
+		"dead-export:src/page.ts#pageTitle",
+	}
+	if !slices.Equal(keys, want) {
+		t.Errorf("got %v, want %v", keys, want)
+	}
+}

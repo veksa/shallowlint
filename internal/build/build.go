@@ -130,7 +130,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 10
+const stateSchema = 11
 
 // State is what a build hands the next one.
 type State struct {
@@ -447,7 +447,14 @@ func Build(workspace *discover.Workspace, version string, previous *State) *Resu
 		}
 	}
 
-	itemNames := map[string]bool{}
+	// itemNames are the names a reference may name an item by: its own, and the ones a module exports it under
+	// (`export {openDialog as open}`, `export default openDialog`), which code reads off the module's object.
+	itemNames := map[string]bool{"default": true}
+	for _, entry := range files {
+		for _, name := range entry.facts.Renamed {
+			itemNames[name] = true
+		}
+	}
 	// memberNames: the names a read off `any` may be a member of.
 	memberNames := map[string]bool{}
 	for _, item := range items {

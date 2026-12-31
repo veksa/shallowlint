@@ -105,8 +105,11 @@ type FileFacts struct {
 	Items      []ItemFact      `json:"items"`
 	References []ReferenceFact `json:"references"`
 	// LineStarts are the UTF-16 offsets where each line starts.
-	LineStarts      []int    `json:"lineStarts"`
-	LocalExports    []string `json:"localExports"`
+	LineStarts   []int    `json:"lineStarts"`
+	LocalExports []string `json:"localExports"`
+	// Renamed are the names the module exports something under that is declared by another: `open` of
+	// `export {openDialog as open}`, with or without a source.
+	Renamed         []string `json:"renamed,omitempty"`
 	GeneratedHeader bool     `json:"generatedHeader"`
 	ParseErrors     []string `json:"parseErrors"`
 	// Quoted are the names written as strings where a property's name may stand: `state['total']`, `pick(state, 'total')`,
