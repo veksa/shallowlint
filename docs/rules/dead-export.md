@@ -142,7 +142,8 @@ The walk starts from:
   - Rust: `main.rs`, `build.rs`, `bin/`, `examples/`, `benches/`.
   - Swift: `main.swift`, and a file with code at its top level.
   - C#: `Program.cs` and a file with top-level statements.
-- **Names in manifests**: classes that `AndroidManifest.xml`, `Info.plist` (under the keys the system reads, and as
+- **Names in manifests**: classes that `AndroidManifest.xml` (its components, and a class it hands a library in the value of a
+  `<meta-data>`), Android layouts and other XML resources, `Info.plist` (under the keys the system reads, and as
   `$(PRODUCT_MODULE_NAME).Relay` under any key), storyboards and XIBs, `expo-module.config.json` and podspecs name;
   fully qualified class names in JVM resources
   (`src/main/resources/*.properties`, `.yaml`, `.xml`, `META-INF` imports); classes Java code builds or names

@@ -497,7 +497,11 @@ func (s *scanner) add(list *[]string, dir, target string) {
 var (
 	androidComponent = regexp.MustCompile(`<(?:application|activity|activity-alias|service|receiver|provider|instrumentation)\b[^>]*?\sandroid:name\s*=\s*"([^"]+)"`)
 	androidStartup   = regexp.MustCompile(`<meta-data\b[^>]*?\sandroid:name\s*=\s*"([^"]+)"[^>]*?android:value\s*=\s*"androidx\.startup"`)
-	plistClass       = regexp.MustCompile(`<key>(?:NSExtensionPrincipalClass|NSPrincipalClass|UISceneDelegateClassName|WKExtensionDelegateClassName|WKApplicationDelegateClassName|CLKComplicationPrincipalClass|NSApplicationDelegateClass)</key>\s*<string>([^<]+)</string>`)
+	// androidMetaClass is a class a manifest hands a library, which reads the value under a key of its own and loads the class.
+	androidMetaClass = regexp.MustCompile(`<meta-data\b[^>]*?\sandroid:value\s*=\s*"((?:[a-z_]\w*)?(?:\.[a-z_]\w*)*\.[A-Z][\w$]*)"`)
+	// androidResource is a resource that may name classes: a layout its views, a screen of settings its fragments.
+	androidResource = regexp.MustCompile(`/src/[\w-]+/res/(?:layout|menu|navigation|transition|values|xml)[\w-]*/[^/]+\.xml$`)
+	plistClass      = regexp.MustCompile(`<key>(?:NSExtensionPrincipalClass|NSPrincipalClass|UISceneDelegateClassName|WKExtensionDelegateClassName|WKApplicationDelegateClassName|CLKComplicationPrincipalClass|NSApplicationDelegateClass)</key>\s*<string>([^<]+)</string>`)
 	// plistModuleClass is a class a plist names with its module (`$(PRODUCT_MODULE_NAME).Relay`): a library reads it
 	// under a key of its own.
 	plistModuleClass = regexp.MustCompile(`<string>\s*\$[({]PRODUCT_MODULE_NAME[)}]\.([\w.]+)\s*</string>`)
@@ -523,7 +527,7 @@ func (s *scanner) manifest(file string) {
 		s.namedFiles(path.Dir(file), string(s.read(file)))
 	case base == "AndroidManifest.xml":
 		data := s.read(file)
-		for _, pattern := range []*regexp.Regexp{androidComponent, androidStartup} {
+		for _, pattern := range []*regexp.Regexp{androidComponent, androidStartup, androidMetaClass} {
 			for _, match := range pattern.FindAllSubmatch(data, -1) {
 				s.name(string(match[1]))
 			}
@@ -568,9 +572,9 @@ func (s *scanner) manifest(file string) {
 				}
 			}
 		}
-	case strings.Contains("/"+file, "/src/main/resources/") && jvmConfig[path.Ext(base)]:
-		// `serializer=com.demo.json.LegacySerializer`, `customizer: com.demo.logging.Customizer`: a framework loads the
-		// class by its name.
+	case strings.Contains("/"+file, "/src/main/resources/") && jvmConfig[path.Ext(base)] || androidResource.MatchString("/"+file):
+		// `serializer=com.demo.json.LegacySerializer`, `customizer: com.demo.logging.Customizer`, `<com.demo.ui.RingView …>`: a
+		// framework loads the class by its name.
 		for _, match := range qualifiedClass.FindAll(s.read(file), -1) {
 			s.name(string(match))
 		}

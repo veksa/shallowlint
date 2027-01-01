@@ -139,6 +139,39 @@ func TestClassesJavaCodeAndJVMResourcesNameAreEntries(t *testing.T) {
 	}
 }
 
+func TestClassesAnAndroidManifestAndResourcesNameAreEntries(t *testing.T) {
+	root := t.TempDir()
+	write := func(name, text string) {
+		if err := os.MkdirAll(filepath.Join(root, filepath.Dir(name)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write("app/src/main/AndroidManifest.xml", `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <application android:name=".DemoApplication">
+    <activity
+        android:name="com.demo.MainActivity"
+        android:exported="true" />
+    <meta-data android:name="com.demo.startup.Logging" android:value="androidx.startup" />
+    <meta-data android:name="dev.ring.art" android:value="com.demo.art.RingArt" />
+    <meta-data android:value=".DeepArt" android:name="dev.ring.depth" />
+    <meta-data android:name="dev.ring.version" android:value="2.1.Final" />
+    <meta-data android:name="dev.ring.title" android:value="@string/Title" />
+  </application>
+</manifest>
+`)
+	write("app/src/main/res/layout/screen.xml", "<LinearLayout>\n  <com.demo.ui.RingView android:id=\"@+id/ring\" />\n</LinearLayout>\n")
+	write("app/src/main/res/drawable/ring.xml", "<!-- com.demo.ui.Drawn -->\n<vector />\n")
+	files := []string{"app/src/main/AndroidManifest.xml", "app/src/main/res/layout/screen.xml", "app/src/main/res/drawable/ring.xml"}
+	got := Scan(root, files, nil).Names
+	want := []string{"DeepArt", "DemoApplication", "Logging", "MainActivity", "RingArt", "RingView"}
+	if !slices.Equal(got, want) {
+		t.Errorf("names = %v, want %v", got, want)
+	}
+}
+
 func TestFilesALoaderLoadsByAPatternAreLoaded(t *testing.T) {
 	root := t.TempDir()
 	write := func(name, text string) {
