@@ -114,9 +114,10 @@ fixing it is one change in one place — an operation on the type that the modul
 
 - `internal` counts as public, as Kotlin's `internal` does, and so does `private protected`; a `protected` or
   `protected internal` member is the API of a class for its subclasses and is not reported.
-- **Properties.** An auto-property others may set (`{ get; set; }`, `{ get; init; }` counts as read-only) and any
-  static stored property are fields; a property with code, one others can only read, and an input only set from
-  outside (`{ private get; set; }`) are accessors, whose reads are the type's API.
+- **Properties.** An auto-property others may set (`{ get; set; }`, `{ get; init; }` counts as read-only) and a static
+  one that hands out a collection (`static List<string> Names { get; }`) are fields; a property with code, one others
+  can only read, a static one too, and an input only set from outside (`{ private get; set; }`) are accessors, whose
+  reads are the type's API.
 - **A property or field nothing writes reads like a `readonly` one**: when no code assigns or mutates it after the
   object initializer that built it, its reads do not count. One write anywhere, in its own type too, and they count
   again.

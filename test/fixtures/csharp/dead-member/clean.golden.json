@@ -698,7 +698,7 @@
     {
       "key": "src/Warmup.cs:232",
       "name": "Done",
-      "kind": "field",
+      "kind": "accessor",
       "module": "src/Warmup",
       "file": "src/Warmup.cs",
       "line": 8,

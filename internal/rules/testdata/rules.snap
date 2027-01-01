@@ -1695,7 +1695,7 @@ shallowlint: 4 errors, 0 warnings
 
 exports[`csharp shared-mutable-state > fires where it should, with a stable message 1`] = `
 "error[shared-mutable-state]: State.Clock is global state changed at runtime and shared by 3 modules: 1 write
-  --> src/State/State.cs:8:34
+  --> src/State/State.cs:10:34
    = note: A.Run writes it at src/A/A.cs:9:21
    = note: read by src/B/B
    = help: keep Clock inside src/State/State and give it operations for the changes, or pass the state to the code that needs it
@@ -1704,7 +1704,7 @@ exports[`csharp shared-mutable-state > fires where it should, with a stable mess
 error[shared-mutable-state]: State.Counter is global state changed at runtime and shared by 3 modules: 2 writes
   --> src/State/State.cs:6:23
    = note: A.Run writes it at src/A/A.cs:7:21
-   = note: State.Bump writes it at src/State/State.cs:11:34
+   = note: State.Bump writes it at src/State/State.cs:13:34
    = note: read by src/B/B
    = help: keep Counter inside src/State/State and give it operations for the changes, or pass the state to the code that needs it
    = key: shared-mutable-state:src/State/State.cs#State.Counter
@@ -1716,7 +1716,14 @@ error[shared-mutable-state]: State.Hooks is global state changed at runtime and 
    = help: keep Hooks inside src/State/State and give it operations for the changes, or pass the state to the code that needs it
    = key: shared-mutable-state:src/State/State.cs#State.Hooks
 
-shallowlint: 3 errors, 0 warnings
+error[shared-mutable-state]: State.Names is global state changed at runtime and shared by 3 modules: 1 write
+  --> src/State/State.cs:9:32
+   = note: A.Run mutates it at src/A/A.cs:10:21
+   = note: read by src/B/B
+   = help: keep Names inside src/State/State and give it operations for the changes, or pass the state to the code that needs it
+   = key: shared-mutable-state:src/State/State.cs#State.Names
+
+shallowlint: 4 errors, 0 warnings
 "
 `;
 

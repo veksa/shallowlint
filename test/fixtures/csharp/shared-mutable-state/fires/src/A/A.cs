@@ -7,6 +7,7 @@ public static class A
         State.State.Counter = 2;
         State.State.Hooks.Add("a");
         State.State.Clock = () => DateTime.MinValue;
+        State.State.Names.Add("a");
         return 0;
     }
 }

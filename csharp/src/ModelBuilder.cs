@@ -178,8 +178,9 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
     };
 
     /// <summary>
-    /// A property is a field when it only stores a value: an auto-property others may set, or any static one (a
-    /// singleton's `Instance`). One others can only read, or one with code, is an accessor.
+    /// A property is a field when it only stores a value others can change: an auto-property they may set, or a static one
+    /// that hands out a collection. One others can only read, or one with code, is an accessor, a static one too:
+    /// `static bool IsOpen { get; private set; }` is a question to its type, as `static bool IsOpen => isOpen` is.
     /// </summary>
     private static string PropertyKind(IPropertySymbol property)
     {
@@ -187,8 +188,13 @@ public sealed partial class ModelBuilder(Workspace workspace, IReadOnlyDictionar
         // `{ private get; set; }` is an input others hand in, as a method would take it: not state they share.
         if (property.GetMethod is { } getter && getter.DeclaredAccessibility < property.DeclaredAccessibility) return "accessor";
         var settable = property.SetMethod is { } setter && setter.DeclaredAccessibility >= property.DeclaredAccessibility;
-        return property.IsStatic || settable ? "field" : "accessor";
+        return settable || property.IsStatic && IsCollection(property.Type) ? "field" : "accessor";
     }
+
+    /// <summary>A collection whoever holds it can change: an array, a `List`, an `ICollection`; not an `IReadOnlyList` or an immutable one.</summary>
+    private static bool IsCollection(ITypeSymbol type) => type is IArrayTypeSymbol ||
+        type.ContainingNamespace?.ToString() is not ("System.Collections.Immutable" or "System.Collections.Frozen") &&
+        type.AllInterfaces.Append(type).Any(one => one.Name == "ICollection");
 
     private static bool HasConstantValue(IFieldSymbol field) =>
         field.DeclaringSyntaxReferences.FirstOrDefault()?.GetSyntax() is VariableDeclaratorSyntax { Initializer.Value: LiteralExpressionSyntax };

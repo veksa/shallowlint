@@ -29,7 +29,9 @@ A global that code changes while the program runs is shared by more than one mod
   (`lock().push`, `store`, `fetch_add`). A lock makes the change safe, but the modules still depend on each other
   through it. `thread_local!` statics are not read: each thread has its own.
 - **C#**: `static` fields and static auto-properties that are not `readonly` or `const`, written outside their
-  initializer or changed in place. A `static readonly` collection changed through a mutating call counts too.
+  initializer or changed in place. A `static readonly` collection changed through a mutating call counts too. A
+  property only its own type sets (`IsOpen { get; private set; }`) is the operation this rule asks for: the value is
+  private, and the others ask its type; one that hands out a collection still counts once something changes that.
 - **Go**: package `var`s written, or changed through their fields or keys at any depth (`Current.Server.Port = 1`), or
   through a pointer: one a call gets (`json.Unmarshal(data, &settings)`) or a local variable writes through
   (`hit := &hits[i]; hit.visits++`). A pointer a function only returns (`return &plans[i]`) changes nothing, and
