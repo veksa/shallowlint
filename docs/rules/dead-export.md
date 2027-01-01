@@ -81,8 +81,8 @@ A closed set is whole or not there, so its values live and die together:
 - **Test helpers are left alone**: a module that only tests and other helpers import (a fixture, a fake, a test
   server) is test code when it says so — by its path or name (`fixtures/`, `mocks/`, `testing/`, `testutil/`,
   `conftest.py`, `test-utils.ts`, `testing.go`, `test-harness.ts`, `fakeClock.ts`, `store_mock.py`, `*.fixture.ts`,
-  `*.contract.ts`) or by importing a test framework itself (`vitest`, `jest`, `@nestjs/testing`, Go `testing`,
-  `pytest`, a package's `/testing` entry). Its uses count as test uses. A product file only its own test imports is
+  `orderFixtures.ts`, `*.contract.ts`) or by importing a test framework itself (`vitest`, `jest`, `@nestjs/testing`, Go
+  `testing`, `pytest`, a package's `/testing` entry). Its uses count as test uses. A product file only its own test imports is
   not a helper: nothing alive uses it, so it is reported as used only by tests. A module whose top-level code calls
   its own `main`, `run` or `start` is a program run by its path (`tsx server.ts`), not a helper, even when only tests
   import it.

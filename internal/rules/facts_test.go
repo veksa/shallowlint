@@ -104,6 +104,9 @@ func TestAProductFileOnlyItsTestImportsIsNoTestHelper(t *testing.T) {
 			{ID: "src/fixtures/user", Files: []string{"src/fixtures/user.ts"}},
 			{ID: "pkg/storetest", Files: []string{"pkg/storetest/store.go"}},
 			{ID: "src/worker.fixture", Files: []string{"src/worker.fixture.ts"}},
+			{ID: "src/orderFixtures", Files: []string{"src/orderFixtures.ts"}},
+			{ID: "src/fixtures", Files: []string{"src/fixtures.ts"}},
+			{ID: "src/fixtureTable", Files: []string{"src/fixtureTable.ts"}},
 			{ID: "src/testPosts", Files: []string{"src/testPosts.ts"}},
 			{ID: "src/testimony", Files: []string{"src/testimony.ts"}},
 			{ID: "src/gifts.contract", Files: []string{"src/gifts.contract.ts"}},
@@ -119,6 +122,9 @@ func TestAProductFileOnlyItsTestImportsIsNoTestHelper(t *testing.T) {
 			{From: "src/catcher.test", To: "src/server", File: "src/catcher.test.ts"},
 			{From: "src/catcher.test", To: "src/fixtures/user", File: "src/catcher.test.ts"},
 			{From: "src/catcher.test", To: "src/worker.fixture", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/orderFixtures", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/fixtures", File: "src/catcher.test.ts"},
+			{From: "src/catcher.test", To: "src/fixtureTable", File: "src/catcher.test.ts"},
 			{From: "src/catcher.test", To: "src/testPosts", File: "src/catcher.test.ts"},
 			{From: "src/catcher.test", To: "src/testimony", File: "src/catcher.test.ts"},
 			{From: "src/catcher.test", To: "src/gifts.contract", File: "src/catcher.test.ts"},
@@ -133,7 +139,8 @@ func TestAProductFileOnlyItsTestImportsIsNoTestHelper(t *testing.T) {
 	for module, want := range map[string]bool{
 		"demo/legacy": false, "src/catcher": false, "src/test-utils": true, "src/fakeClock": true, "src/server": true,
 		"src/fixtures/user": true, "pkg/storetest": true, "src/worker.fixture": true, "src/__evals/lib/checks": true,
-		"src/testPosts": true, "src/testimony": false, "src/gifts.contract": true,
+		"src/testPosts": true, "src/testimony": false, "src/gifts.contract": true, "src/orderFixtures": true, "src/fixtures": true,
+		"src/fixtureTable": false,
 	} {
 		if got := f.isTestHelper(module); got != want {
 			t.Errorf("isTestHelper(%s) = %v, want %v", module, got, want)

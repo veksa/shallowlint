@@ -418,12 +418,14 @@ func (f *facts) isTestHelper(module string) bool {
 
 // helperPath names test support by its folder or file: fixtures/, __mocks__/, testing/, testutil/, __evals/,
 // conftest.py, test-utils.ts, testing.go, turn-test-harness.ts, test-versions.ts, testPosts.ts, fakeClock.ts,
-// store_mock.py, worker.fixture.ts, and gifts.contract.ts — the interface tests are written against.
+// store_mock.py, worker.fixture.ts, fixtures.ts, orderFixtures.ts, and gifts.contract.ts — the interface tests are written
+// against.
 var helperPath = regexp.MustCompile(`(?i)(?:^|/)_*(?:tests?|testing|fixtures?|mocks|fakes|stubs|evals?|e2e|testutils?|` +
 	`testhelpers?|testkit|testdata|test-?support)_*/|(?:^|/)conftest\.py$|` +
 	`(?:^|/)[^/]*(?:testing|test-?utils?|test-?helpers?|test-?kit|test-?support|test-?harness)[^/]*$|` +
 	`(?:^|/)(?:test[-_]|(?-i:test[A-Z]))[^/]*$|` +
 	`(?:^|/)(?:fake|mock|stub)[^/]*$|(?:^|/)[^/]*[-_.](?:fake|mock|stub|fixture)s?(?:\.[^/]*)?$|` +
+	`(?:^|/)(?:fixtures?|[^/]*(?-i:[a-z0-9]Fixtures?))(?:\.[^/]*)?$|` +
 	`(?:^|/)[^/]*\.contract\.[^/]*$`)
 
 // testFrameworks are packages only test code imports: a module importing one is test support whatever its name.
