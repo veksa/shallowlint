@@ -12,14 +12,15 @@ One finding for each family of modules that copy each other, listing the modules
   Python's `__dunder__` methods, …) are left out. Generic verbs (`get`, `start`, `stop`, `update`, `handle`, …) and
   names many modules declare (more than 8, or more than one module in a hundred) are compared too, but they do not
   make two modules a pair.
-- The bodies of each name the two share are compared once names are made one and literals made one, as
-  `duplicate-code` reads them: keywords, punctuation and names after a dot stay as written. How alike two bodies are
-  is twice the longest run of tokens they have in common, in order, over the tokens of both.
+- The bodies of each name the two share are compared once names are made one: keywords, punctuation, names after a dot,
+  strings and numbers stay as written. How alike two bodies are is twice the longest run of tokens they have in common,
+  in order, over the tokens of both.
 - Two modules are near copies when at least 4 of their shared functions (`minFunctions`, which can only be raised)
   are 70% alike or more, those functions have 300 tokens or more together, and at least half of the names the two
   share are alike. Each body needs 25 tokens or more: a one-line getter or a call passed on is alike in every module.
 - Two modules that use the same names for different work stay clean: a thin layer that passes each call on to the
-  same-named function of another module, two implementations of one interface or trait with their own bodies.
+  same-named function of another module, two implementations of one interface or trait with their own bodies, two
+  shapes drawn by the same calls with other numbers.
 - An exact copy of a body (`duplicate-code`'s, 60 tokens or more) is not counted here: `duplicate-code` reports it.
   The finding names such copies in a note. A pair of modules whose only common part is exact copies is
   `duplicate-code`'s alone.
@@ -48,7 +49,7 @@ compare them side by side to learn which differences are meant and which are for
 warning[cloned-module]: 3 modules are near copies of each other: 5 functions alike, 344 tokens
   --> src/daemons/indexer.ts:22:1
    = note: the modules: src/daemons/indexer, src/daemons/mailer, src/daemons/thumbnailer
-   = note: alike: startService (100%), tailLog (96%), waitReady (96%), installService (92%), stopService (75%)
+   = note: alike: tailLog (96%), startService (94%), waitReady (91%), installService (89%), stopService (73%)
    = note: copied exactly, as duplicate-code reports: killOrphans, statusLine
    = help: keep what they have in common once, in a module each can use, and pass in what differs
    = key: cloned-module:src/daemons/indexer+src/daemons/mailer+src/daemons/thumbnailer

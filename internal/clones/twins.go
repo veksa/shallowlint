@@ -23,7 +23,7 @@ const (
 type function struct {
 	file, unit, language, name string
 	line                       int
-	hash                       string
+	hash, literals             string
 	shape                      []uint32
 }
 
@@ -57,18 +57,13 @@ func common(name string) bool {
 	return commonNames[name] || strings.HasPrefix(name, "__") && strings.HasSuffix(name, "__")
 }
 
-// shapeOf is a body's tokens as the comparison reads them: every name that is not a keyword or a member made one,
-// literals made one per kind, each token hashed to a number.
+// shapeOf is a body's tokens as the comparison reads them: every name that is not a keyword or a member made one, and
+// each token hashed to a number. Literals stay as written: two shapes drawn by other numbers are not near copies.
 func shapeOf(tokens []token) []uint32 {
 	shape := make([]uint32, len(tokens))
 	for i, t := range tokens {
 		value := t.value
-		switch t.kind {
-		case text:
-			value = "\x00S"
-		case number:
-			value = "\x00N"
-		case name:
+		if t.kind == name {
 			member := i > 0 && tokens[i-1].kind == punct && (tokens[i-1].value == "." || tokens[i-1].value == "?.")
 			if !member && !keywords[t.value] {
 				value = "\x00$"
@@ -149,7 +144,7 @@ func bestTwin(name string, as, bs []*function) model.Twin {
 			if similarity <= best.Similarity {
 				continue
 			}
-			best = model.Twin{Name: name, Similarity: similarity, Exact: a.hash == b.hash,
+			best = model.Twin{Name: name, Similarity: similarity, Exact: a.hash == b.hash && Copies(a.literals, b.literals),
 				A: model.TwinSide{Module: a.unit, File: a.file, Line: a.line, Tokens: len(a.shape)},
 				B: model.TwinSide{Module: b.unit, File: b.file, Line: b.line, Tokens: len(b.shape)}}
 		}

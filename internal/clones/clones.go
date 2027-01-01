@@ -213,7 +213,7 @@ func scanFile(root, file string) scanned {
 		}
 		if len(span.tokens) >= twinFloor && span.name != "" {
 			result.functions = append(result.functions, function{file: file, language: language, name: span.name,
-				line: span.line, hash: hash, shape: shapeOf(span.tokens)})
+				line: span.line, hash: hash, literals: literalsOf(span.tokens), shape: shapeOf(span.tokens)})
 		}
 	}
 	return result

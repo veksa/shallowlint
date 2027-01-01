@@ -350,7 +350,7 @@ type LongFunction struct {
 }
 
 // Twin is a function name two modules of one language both declare, among several names they share, and how alike
-// the two bodies are once names are made one and literals made one.
+// the two bodies are once names are made one.
 type Twin struct {
 	Name string   `json:"name"`
 	A    TwinSide `json:"a"`
@@ -358,7 +358,7 @@ type Twin struct {
 	// Similarity is in percent: twice the longest run of tokens the bodies have in common, in order, over the tokens
 	// of both.
 	Similarity int `json:"similarity"`
-	// Exact: the bodies have one fingerprint, as duplicate-code reads them.
+	// Exact: the bodies are copies, as duplicate-code reads them.
 	Exact bool `json:"exact,omitempty"`
 }
 

@@ -2,6 +2,7 @@ package clones
 
 import (
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -265,5 +266,36 @@ func TestCopiesShareMostOfTheirLiterals(t *testing.T) {
 		if got := Copies(values(c.same, c.others, "one"), values(c.same, c.others, "other")); got != c.copies {
 			t.Errorf("%d literals the same and %d not: copies = %v", c.same, c.others, got)
 		}
+	}
+}
+
+// Two bodies of one form with other numbers are neither exact copies nor wholly alike.
+func TestTwinsReadLiteralsAsWritten(t *testing.T) {
+	root := t.TempDir()
+	src := func(numbers ...int) string {
+		var b strings.Builder
+		for _, name := range []string{"drawTrunk", "drawCrown", "drawRoots", "drawFruit"} {
+			b.WriteString("export function " + name + "(brush) {\n")
+			for _, n := range numbers {
+				fmt.Fprintf(&b, "  brush.ball(%d, %d, %d)\n", n, n+1, n+2)
+			}
+			b.WriteString("}\n")
+		}
+		return b.String()
+	}
+	for name, text := range map[string]string{"oak.ts": src(10, 20, 30), "pine.ts": src(40, 50, 60), "fir.ts": src(10, 20, 30)} {
+		if err := os.WriteFile(filepath.Join(root, name), []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	m := &model.Model{Modules: []model.Module{{ID: "fir", Files: []string{"fir.ts"}}, {ID: "oak", Files: []string{"oak.ts"}},
+		{ID: "pine", Files: []string{"pine.ts"}}}}
+	got := map[string]string{}
+	for _, twin := range Scan(root, m).Twins {
+		got[twin.A.Module+"+"+twin.B.Module] = fmt.Sprintf("%d%% exact %v", twin.Similarity, twin.Exact)
+	}
+	want := map[string]string{"fir+oak": "100% exact true", "fir+pine": "70% exact false", "oak+pine": "70% exact false"}
+	if !maps.Equal(got, want) {
+		t.Errorf("got %v, want %v", got, want)
 	}
 }
