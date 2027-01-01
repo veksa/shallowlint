@@ -45,7 +45,8 @@ names kept in two modules is one thing to fix, however long it is.
   `type Subject string` with `AboutRefund Subject = "paid_back"` in another are not reported, and neither are members of two
   enums. Each type lists its own values. Two types that share more than one, or have one name, are copies.
 - **A union type** that lists the value (`type Stage = 'draft:open' | 'draft:sent'`) is the side's home for it, and the
-  compiler checks every place the type reaches: the side is left alone.
+  compiler checks every place the type reaches: the side is left alone. So is the list a union type of the same file is made
+  of: `const stages = ['draft:open', 'draft:sent'] as const; type Stage = (typeof stages)[number]`.
 - Tests, test support (`fixtures/`, `testing/`, `__evals__/`, …), TypeScript helpers only tests import, generated and
   excluded files are left out, and so is Rust test code inside a source file. Each file declares its own Next.js
   route options (`export const dynamic = 'force-static'`): those are not constants to share.

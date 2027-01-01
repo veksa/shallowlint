@@ -123,7 +123,10 @@ var frameworkExports = map[string]bool{"dynamic": true, "revalidate": true, "run
 // stringUses lists the identifier-like string literals of a file: the values of its constants with their names, and
 // every other literal written inline. Specifiers of imports are not literals a program reads.
 func stringUses(tokens []token, language string) []stringUse {
-	declared := constants(tokens, language)
+	declared, listed := constants(tokens, language), map[int]bool{}
+	if language == "ts" {
+		listed = unionLists(tokens)
+	}
 	var uses []stringUse
 	for i, t := range tokens {
 		value, ok := stringValue(t, language)
@@ -132,7 +135,7 @@ func stringUses(tokens []token, language string) []stringUse {
 			continue
 		}
 		uses = append(uses, stringUse{value: value, constant: declared[i], line: t.line, column: t.col + 1,
-			typed: language == "ts" && inUnion(tokens, i)})
+			typed: listed[i] || language == "ts" && inUnion(tokens, i)})
 	}
 	return uses
 }
@@ -141,6 +144,35 @@ func stringUses(tokens []token, language string) []stringUse {
 // else.
 func inUnion(tokens []token, i int) bool {
 	return i > 0 && tokens[i-1].value == "|" || i+1 < len(tokens) && tokens[i+1].value == "|"
+}
+
+// unionLists are the members of the lists a union type is made of, by the index of the literal: `const stages =
+// ['draft:open', 'sent-off'] as const` where the same file has `(typeof stages)[number]`.
+func unionLists(tokens []token) map[int]bool {
+	at := func(i int, words ...string) bool {
+		for k, word := range words {
+			if i+k >= len(tokens) || tokens[i+k].value != word {
+				return false
+			}
+		}
+		return true
+	}
+	lists := map[string]bool{}
+	for i := 0; i+1 < len(tokens); i++ {
+		if at(i, "typeof") && (at(i+2, "[", "number", "]") || at(i+2, ")", "[", "number", "]")) {
+			lists[tokens[i+1].value] = true
+		}
+	}
+	members := map[int]bool{}
+	for i := 0; i+1 < len(tokens); i++ {
+		if !at(i, "const") || !lists[tokens[i+1].value] || !at(i+2, "=", "[") {
+			continue
+		}
+		for i += 4; i < len(tokens) && tokens[i].value != "]"; i++ {
+			members[i] = tokens[i].kind == text
+		}
+	}
+	return members
 }
 
 // styleClasses are the words of the class lists a TypeScript file writes: what stands in `className="…"` or in

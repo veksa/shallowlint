@@ -384,7 +384,8 @@ type StringUse struct {
 	Constant string `json:"constant,omitempty"`
 	// Type is the type that lists the constant among others: the enum it is a member of, the named type of a Go constant.
 	Type string `json:"type,omitempty"`
-	// Typed: the literal is a member of a TypeScript union type, so the compiler checks the value where the type reaches.
+	// Typed: the literal is a member of a TypeScript union type, or of the list one is made of, so the compiler checks the value
+	// where the type reaches.
 	Typed bool `json:"typed,omitempty"`
 }
 
