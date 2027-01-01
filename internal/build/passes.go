@@ -50,7 +50,7 @@ func resolve(s *sources, declared *declarations, previous *State) (passes, int) 
 				continue
 			}
 			asked += len(ask)
-			program := session.OpenProject(project, platform, ask)
+			program := session.OpenProject(project, platform, ask, s.required(ask))
 			for _, file := range ask {
 				found.set(file, id, s.passOf(program, file, declared))
 			}
@@ -58,6 +58,19 @@ func resolve(s *sources, declared *declarations, previous *State) (passes, int) 
 		}
 	}
 	return found, asked
+}
+
+// required are the `require(…)` calls of the files.
+func (s *sources) required(files []string) map[string][]semantic.Import {
+	required := map[string][]semantic.Import{}
+	for _, file := range files {
+		for _, fact := range s.files[file].facts.Imports {
+			if fact.Kind == syntax.ImportRequire {
+				required[file] = append(required[file], semantic.Import{Specifier: fact.Specifier, Position: fact.Position})
+			}
+		}
+	}
+	return required
 }
 
 // passOf asks a program about one of its files.

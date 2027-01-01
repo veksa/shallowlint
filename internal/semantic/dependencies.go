@@ -73,6 +73,13 @@ func (p *Project) imported(file string) []string {
 			found = append(found, p.lookedFor(literal.Text(), sourceFile.FileName(), mode)...)
 		}
 	}
+	for _, literal := range p.requires(file) {
+		if resolved := p.requiredFile(literal); resolved != "" {
+			add(resolved)
+		} else if !isAsset(literal.Text()) {
+			found = append(found, p.lookedFor(literal.Text(), sourceFile.FileName(), p.program.GetModeForUsageLocation(sourceFile, literal))...)
+		}
+	}
 	for _, reference := range sourceFile.ReferencedFiles {
 		referenced := filepath.Join(filepath.Dir(sourceFile.FileName()), reference.FileName)
 		if in := p.program.GetSourceFile(referenced); in != nil {

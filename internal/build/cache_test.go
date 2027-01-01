@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/veksa/shallowlint/internal/build"
@@ -263,6 +264,46 @@ func TestCacheFindsAReadOffAnyOfANameAMemberGetsLater(t *testing.T) {
 	}
 	if !slices.Equal(cached.Model.UnresolvedNames, fresh.UnresolvedNames) {
 		t.Errorf("the cached build has %v, a fresh one %v", cached.Model.UnresolvedNames, fresh.UnresolvedNames)
+	}
+}
+
+// A TypeScript file's `require('./lazy')` is a call like any other to the compiler: it does not load the module, so a
+// build that asks about that file alone has to.
+func TestCacheFollowsARequire(t *testing.T) {
+	root := copyFixture(t, "rules/dead-export/clean")
+	lazy := filepath.Join(root, "src/lazy.ts")
+	text, err := os.ReadFile(lazy)
+	if err != nil {
+		t.Fatal(err)
+	}
+	build.Load(discoverAt(t, root), version, "", true)
+	for _, step := range []struct {
+		name string
+		edit func()
+	}{
+		{"the file that requires", func() { appendTo(t, filepath.Join(root, "src/render.ts"), "\n// Edited.\n") }},
+		{"the module it requires", func() { appendTo(t, lazy, "\nexport const other = 1;\n") }},
+		{"a name it reads is gone", func() {
+			writeFile(t, lazy, strings.ReplaceAll(string(text), "lazyFrame", "lazyBorder"))
+		}},
+		{"and is back", func() { writeFile(t, lazy, string(text)) }},
+		{"the module is gone", func() {
+			if err := os.Remove(lazy); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"the module is back", func() { writeFile(t, lazy, string(text)) }},
+	} {
+		step.edit()
+		cached := build.Load(discoverAt(t, root), version, "", true)
+		fresh := build.Build(discoverAt(t, root), version, nil).Model
+		if got, want := canon(t, cached.Model), canon(t, fresh); !reflect.DeepEqual(got, want) {
+			for key := range want {
+				if !reflect.DeepEqual(got[key], want[key]) {
+					t.Errorf("%s: %s of the cached model\n got %v\nwant %v", step.name, key, got[key], want[key])
+				}
+			}
+		}
 	}
 }
 

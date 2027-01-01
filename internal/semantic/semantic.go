@@ -208,8 +208,10 @@ func platformOptions(options *core.CompilerOptions, platform discover.Platform) 
 }
 
 // OpenProject builds the program of a project on a platform. files: the files, relative to the root, that will be
-// asked about; the program takes them and every program file that declares global names.
-func (w *Workspace) OpenProject(project *discover.Project, platform discover.Platform, files []string) *Project {
+// asked about; the program takes them and every program file that declares global names. required: what each of them
+// takes by a `require(…)`. In a TypeScript file that is a call like any other to the compiler, which does not load the
+// module by itself.
+func (w *Workspace) OpenProject(project *discover.Project, platform discover.Platform, files []string, required map[string][]Import) *Project {
 	options := platformOptions(project.Options(), platform)
 	roots := make([]string, 0, len(files))
 	seen := map[string]bool{}
@@ -227,6 +229,26 @@ func (w *Workspace) OpenProject(project *discover.Project, platform discover.Pla
 			roots = append(roots, fileName)
 		}
 	}
+	p := w.open(project, options, roots, required)
+	var missing []string
+	for _, file := range files {
+		for _, literal := range p.requires(file) {
+			name := p.requiredFile(literal)
+			if name != "" && !seen[name] && p.repositoryFile(name) != "" && p.program.GetSourceFile(name) == nil {
+				seen[name] = true
+				missing = append(missing, name)
+			}
+		}
+	}
+	if len(missing) == 0 {
+		return p
+	}
+	p.Close()
+	return w.open(project, options, append(roots, missing...), required)
+}
+
+// open builds the program of the roots, whole file names.
+func (w *Workspace) open(project *discover.Project, options *core.CompilerOptions, roots []string, required map[string][]Import) *Project {
 	config := project.Parsed.WithFileNames(roots)
 	config.SetCompilerOptions(options)
 	base := compiler.NewCompilerHost(w.cwd, w.fs, bundled.LibPath(), w.extended, nil, nil)
@@ -234,7 +256,8 @@ func (w *Workspace) OpenProject(project *discover.Project, platform discover.Pla
 	program := compiler.NewProgram(compiler.ProgramOptions{Host: h, Config: config, UseSourceOfProjectReference: true})
 	c, done := program.GetTypeChecker(context.Background())
 	return &Project{
-		workspace: w, program: program, checker: c, done: done, options: options, host: h, imports: map[string][]string{},
+		workspace: w, program: program, checker: c, done: done, options: options, host: h, required: required,
+		imports: map[string][]string{},
 		holders: map[*checker.Type]bool{}, together: map[*ast.Node]*checker.Type{},
 		takers: map[*checker.Type][]taker{}, unnamed: map[*checker.Type]bool{},
 	}
@@ -250,8 +273,9 @@ type Project struct {
 	host      *host
 	resolver  *module.Resolver
 
-	// imports are the files already asked for imported.
-	imports map[string][]string
+	// required are the `require(…)` of the files asked about, imports the files already asked for imported.
+	required map[string][]Import
+	imports  map[string][]string
 
 	lastFile  string
 	lastTable map[int]*ast.Node
@@ -469,20 +493,36 @@ func (p *Project) requiredModule(call *ast.Node) *ast.Symbol {
 		ast.IsSourceFile(module.ValueDeclaration) {
 		return module
 	}
-	// A TypeScript file's require is not bound to a module: resolve the string as an import would.
-	containing := ast.GetSourceFileOfNode(call)
-	if containing == nil {
-		return nil
-	}
-	resolved := p.resolveModule(arguments[0].Text(), containing.FileName(),
-		p.program.GetModeForUsageLocation(containing, arguments[0]))
-	if resolved == "" {
-		return nil
-	}
-	if target := p.program.GetSourceFile(resolved); target != nil {
-		return target.Symbol
+	if resolved := p.requiredFile(arguments[0]); resolved != "" {
+		if target := p.program.GetSourceFile(resolved); target != nil {
+			return target.Symbol
+		}
 	}
 	return nil
+}
+
+// requiredFile is the file the string of a `require(…)` leads to, or "". A TypeScript file's require is not bound to a
+// module: the string is resolved as an import would be.
+func (p *Project) requiredFile(literal *ast.Node) string {
+	containing := ast.GetSourceFileOfNode(literal)
+	if containing == nil {
+		return ""
+	}
+	return p.resolveModule(literal.Text(), containing.FileName(), p.program.GetModeForUsageLocation(containing, literal))
+}
+
+// requires are the strings of the `require(…)` calls in a file that was asked about.
+func (p *Project) requires(file string) (literals []*ast.Node) {
+	if len(p.required[file]) == 0 {
+		return nil
+	}
+	table := p.table(file)
+	for _, one := range p.required[file] {
+		if node := table[one.Position]; node != nil && ast.IsStringLiteralLike(node) {
+			literals = append(literals, node)
+		}
+	}
+	return literals
 }
 
 // keyOf is the declaration a symbol leads to through its aliases. An import of a type and a value the file declares
