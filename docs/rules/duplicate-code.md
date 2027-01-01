@@ -6,16 +6,16 @@ A function body is copied into another file, or written again in the same one.
 
 - Each function body is cut into tokens, comments left out. Names are renamed in the order they first appear,
   strings and numbers become one token each, and the result is fingerprinted. Two bodies with the same fingerprint
-  are copies, whatever their names, their local variables and their constants.
+  are copies, whatever their names and their local variables.
 - Names after a dot stay as they are written: `row.price` and `line.price` match, `row.price` and `row.cost` do not.
   Two bodies that call the same members on things named differently are copies; two that only share a shape, like
   two request handlers with the same steps over different fields, are not.
 - Keywords stay as they are: an `if` matches an `if`, never a `while`.
 - A body needs 60 tokens or more (`minTokens`, which can only be raised): shorter ones, like a clamp or a getter, are
   copied freely and are cheap to keep in step.
-- Copies inside one file count when they differ in at most four literals: those are what a caller could pass in. With
-  more, two functions stand side by side as tables do, the names and the labels of the same states or a text in two
-  languages, and only their form is the same.
+- Copies may differ in up to four literals, or in fewer than a third of them: those are what a caller could pass in.
+  With more, two functions stand side by side as tables do, the names and the labels of the same states, a text in two
+  languages or a shape drawn by numbers, and only their form is the same.
 - The copies must be able to share code. A file belongs to the package root it is in: the nearest folder with a
   `package.json`, or the repository when there is none. Two files can share code when they are in one package root,
   or when one root depends on the other, or both depend on a third package of the repository. A dependency counts as

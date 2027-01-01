@@ -243,3 +243,27 @@ func TestTwinsPairModulesByTheDistinctiveNamesTheyShare(t *testing.T) {
 		t.Errorf("got %v", got)
 	}
 }
+
+// Up to four other literals are what a caller could pass in, and so are more of them in a long body; from a third on,
+// two bodies of one form are two tables.
+func TestCopiesShareMostOfTheirLiterals(t *testing.T) {
+	values := func(same, others int, mark string) string {
+		var b strings.Builder
+		for i := range same + others {
+			value := fmt.Sprintf("same %d", i)
+			if i >= same {
+				value = fmt.Sprintf("%s %d", mark, i)
+			}
+			b.WriteString("  use('" + value + "')\n")
+		}
+		return literalsOf(lex(b.String(), "ts"))
+	}
+	for _, c := range []struct {
+		same, others int
+		copies       bool
+	}{{0, 0, true}, {0, 4, true}, {0, 5, false}, {10, 5, false}, {11, 5, true}, {40, 20, false}, {41, 20, true}} {
+		if got := Copies(values(c.same, c.others, "one"), values(c.same, c.others, "other")); got != c.copies {
+			t.Errorf("%d literals the same and %d not: copies = %v", c.same, c.others, got)
+		}
+	}
+}

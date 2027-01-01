@@ -12,8 +12,8 @@ import (
 )
 
 // duplicateCode reports function bodies copied into other files or within one: one finding for each set of bodies with
-// the same tokens once names are renamed in order of first use and literals made one. Tests and test helpers are left
-// out, and a copy inside a bigger copy already reported is not reported again.
+// the same tokens once names are renamed in order of first use and literals made one, and with most of the literals the
+// same. Tests and test helpers are left out, and a copy inside a bigger copy already reported is not reported again.
 func duplicateCode(c *context) []Finding {
 	minTokens := max(c.config.Rules.DuplicateCode.MinTokens, clones.Floor)
 	moduleOf := map[string]string{}
@@ -38,11 +38,7 @@ func duplicateCode(c *context) []Finding {
 			slices.SortFunc(bodies, func(a, b model.Body) int {
 				return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line)
 			})
-			if bodies[0].File == bodies[len(bodies)-1].File {
-				sets = append(sets, sameLiterals(bodies)...)
-			} else {
-				sets = append(sets, bodies)
-			}
+			sets = append(sets, copiesOf(bodies)...)
 		}
 	}
 	// The biggest first, so that the copies inside it are seen as covered.
@@ -77,16 +73,11 @@ func duplicateCode(c *context) []Finding {
 	return findings
 }
 
-// maxOtherLiterals is how many literals two copies in one file may differ in: those are what a caller could pass in. With
-// more, the functions are tables that stand side by side — the names and the labels of the same states, a text in two
-// languages — and only their form is the same.
-const maxOtherLiterals = 4
-
-// sameLiterals cuts the bodies of one file with the same tokens into the sets whose literals are nearly the same.
-func sameLiterals(bodies []model.Body) [][]model.Body {
+// copiesOf cuts the bodies with the same tokens into the sets that are copies of one another.
+func copiesOf(bodies []model.Body) [][]model.Body {
 	var sets [][]model.Body
 	for _, body := range bodies {
-		at := slices.IndexFunc(sets, func(set []model.Body) bool { return otherLiterals(set[0], body) <= maxOtherLiterals })
+		at := slices.IndexFunc(sets, func(set []model.Body) bool { return clones.Copies(set[0].Literals, body.Literals) })
 		if at < 0 {
 			sets = append(sets, []model.Body{body})
 		} else {
@@ -94,16 +85,6 @@ func sameLiterals(bodies []model.Body) [][]model.Body {
 		}
 	}
 	return slices.DeleteFunc(sets, func(set []model.Body) bool { return len(set) < 2 })
-}
-
-func otherLiterals(one, other model.Body) int {
-	count := 0
-	for i := 0; i+1 < min(len(one.Literals), len(other.Literals)); i += 2 {
-		if one.Literals[i:i+2] != other.Literals[i:i+2] {
-			count++
-		}
-	}
-	return count
 }
 
 // sharing tells which files could share code: those of one package root, or of two package roots where one depends

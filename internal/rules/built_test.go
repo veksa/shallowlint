@@ -113,6 +113,15 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 		}
 	})
 
+	// Five of its twenty values are its own: a caller could pass them in.
+	t.Run("a long body copied with a few other values", func(t *testing.T) {
+		findings := checkBuilt(t, "duplicate-code/values")
+		if len(findings) != 1 || findings[0].Key != "duplicate-code:src/mobile/keys.ts+src/web/keys.ts" ||
+			findings[0].Message != "the body of actionOf is copied in 2 files: 24 lines, 65 tokens" {
+			t.Errorf("findings %+v", findings)
+		}
+	})
+
 	t.Run("a forwarder counts as its target", func(t *testing.T) {
 		findings := checkBuilt(t, "shallow-module/fires")
 		if len(findings) == 0 || findings[0].Key != "shallow-module:src/store<-src/app" ||

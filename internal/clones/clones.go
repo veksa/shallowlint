@@ -283,6 +283,22 @@ func fingerprint(tokens []token) string {
 	return hex.EncodeToString(sum[:8])
 }
 
+// maxOther is how many literals two copies may differ in: those are what a caller could pass in.
+const maxOther = 4
+
+// Copies tells two bodies of one fingerprint that are copies, by their literals, from two tables that stand side by
+// side: the names and the labels of the same states, a text in two languages, a shape drawn by numbers. In those a third
+// of the literals or more are others, and only their form is the same.
+func Copies(one, other string) bool {
+	all, others := min(len(one), len(other))/2, 0
+	for i := range all {
+		if one[2*i:2*i+2] != other[2*i:2*i+2] {
+			others++
+		}
+	}
+	return others <= maxOther || 3*others < all
+}
+
 // literalsOf is a byte of each literal's own hash, as two digits.
 func literalsOf(tokens []token) string {
 	var digits []byte
