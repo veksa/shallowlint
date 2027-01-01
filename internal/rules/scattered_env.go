@@ -35,7 +35,7 @@ var envTooling = regexp.MustCompile(`(?i)(?:^|/)[._]?(?:scripts?|tools?|webpack|
 // place to rename and to give a default. Reads that fall back to different defaults are reported from two modules up,
 // as they disagree on what an unset variable means; reads that agree, from minModules (3).
 func scatteredEnv(c *context) []Finding {
-	share := newSharing(c.model.PackageRoots)
+	share := c.sharing()
 	minModules := max(c.config.Rules.ScatteredEnv.MinModules, 2)
 	type group struct {
 		root, key, language string

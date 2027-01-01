@@ -1,0 +1,1 @@
+{ "name": "@acme/panel", "private": true, "peerDependencies": { "@acme/kit": "*" } }

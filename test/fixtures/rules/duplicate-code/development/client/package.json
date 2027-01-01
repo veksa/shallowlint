@@ -1,0 +1,1 @@
+{ "name": "@acme/client", "private": true, "devDependencies": { "@acme/kit": "*" } }

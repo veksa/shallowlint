@@ -232,7 +232,11 @@ func readPackages(repository RepositoryFiles) (map[string]*PackageInfo, []string
 	return packages, order
 }
 
+// get is the value of a key; nil where there is none, or no object at all.
 func get(object *jsjson.Object, key string) any {
+	if object == nil {
+		return nil
+	}
 	value, _ := object.Get(key)
 	return value
 }

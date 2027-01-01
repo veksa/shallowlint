@@ -43,7 +43,7 @@ var (
 // dependency's does: the compiler checks it. What two modules both write is one finding: a list kept twice is one thing to
 // fix, however long it is.
 func twinConstant(c *context) []Finding {
-	share := newSharing(c.model.PackageRoots)
+	share := c.sharing()
 	byValue := map[string][]model.StringUse{}
 	for _, use := range c.model.Strings {
 		if !c.facts.isTest(use.File) && !c.testHelper(use.Module) && !helperPath.MatchString(use.File) {

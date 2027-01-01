@@ -301,6 +301,9 @@ type PackageRoot struct {
 	Dir string `json:"dir"`
 	// Uses are the folders of the repository's own packages it depends on, as its package manager resolves them.
 	Uses []string `json:"uses,omitempty"`
+	// ForTests are those of Uses, by their names, that only a development dependency or an optional peer stands for: the package
+	// may be installed without them.
+	ForTests map[string]string `json:"forTests,omitempty"`
 	// Declares are the packages its package.json names as a dependency of any kind.
 	Declares []string `json:"declares,omitempty"`
 	// Idle are the repository's own packages its package.json names and nothing in the folder uses.

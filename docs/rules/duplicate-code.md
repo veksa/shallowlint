@@ -20,7 +20,9 @@ A function body is copied into another file, or written again in the same one.
   `package.json`, or the repository when there is none. Two files can share code when they are in one package root,
   or when one root depends on the other, or both depend on a third package of the repository. A dependency counts as
   the package manager resolves it: by a folder spec (`file:`, `link:`, `portal:`), or by name among the packages of
-  the same workspace (`workspaces` of the nearest `package.json` above that lists the folder). Two apps that each
+  the same workspace (`workspaces` of the nearest `package.json` above that lists the folder). One that stands only in
+  `devDependencies`, or is an optional peer, counts once the package's own code imports it: until then only its tests
+  have it, as they have the emulator of a service, and what ships could not find it. Two apps that each
   have their own `package.json` and lockfile are independent even when each has a package of the same name: a copy
   between them has nowhere to go that both could import, and is not reported. A set of copies is cut into the groups
   whose files can share code, linked through any pair that can; a group of one file is not reported.

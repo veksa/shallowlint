@@ -31,7 +31,7 @@ func duplicateCode(c *context) []Finding {
 		}
 		classes[body.Hash] = append(classes[body.Hash], body)
 	}
-	share := newSharing(c.model.PackageRoots)
+	share := c.sharing()
 	var sets [][]model.Body
 	for _, class := range classes {
 		for _, bodies := range split(share, class, func(body model.Body) string { return body.File }) {
@@ -106,6 +106,31 @@ func newSharing(roots []model.PackageRoot) sharing {
 		}
 	}
 	slices.SortFunc(s.dirs, func(a, b string) int { return cmp.Or(len(b)-len(a), strings.Compare(a, b)) })
+	return s
+}
+
+// sharing tells which files of the model could share code. A package that has another one only for its tests, as the emulator
+// of a service it is tried against, shares with it once its own code imports it: what ships could not find it otherwise.
+func (c *context) sharing() sharing {
+	s := newSharing(c.model.PackageRoots)
+	imported := map[[2]string]bool{}
+	for _, edge := range c.model.Imports {
+		if c.facts.isTest(edge.File) || helperPath.MatchString(edge.File) || c.testHelper(edge.From) {
+			continue
+		}
+		to := edge.To
+		if !strings.HasPrefix(to, "package:") {
+			to = s.rootOf(to + "/")
+		}
+		imported[[2]string{s.rootOf(edge.File), to}] = true
+	}
+	for _, root := range c.model.PackageRoots {
+		for name, dir := range root.ForTests {
+			if !imported[[2]string{root.Dir, dir}] && !imported[[2]string{root.Dir, "package:" + name}] {
+				delete(s.uses[root.Dir], dir)
+			}
+		}
+	}
 	return s
 }
 

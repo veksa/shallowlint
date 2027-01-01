@@ -69,15 +69,18 @@ func (w *Workspace) idle(own map[string]map[string]string, imports []model.Impor
 
 // installs: the package is one the code of p needs to run or to be built, and no promise to those who use p.
 func (p *PackageInfo) installs(name string) bool {
-	in := func(field string) bool {
-		entries, ok := get(p.fields, field).(*jsjson.Object)
-		if !ok {
-			return false
-		}
-		_, listed := entries.Get(name)
-		return listed
+	return (p.lists("dependencies", name) || p.lists("devDependencies", name)) && !p.lists("peerDependencies", name) &&
+		!p.lists("optionalDependencies", name)
+}
+
+// lists: a field of the package.json names the package.
+func (p *PackageInfo) lists(field, name string) bool {
+	entries, ok := get(p.fields, field).(*jsjson.Object)
+	if !ok {
+		return false
 	}
-	return (in("dependencies") || in("devDependencies")) && !in("peerDependencies") && !in("optionalDependencies")
+	_, listed := entries.Get(name)
+	return listed
 }
 
 // isPlainCode: the package has code, and nothing a native build would link it by with no code naming it.

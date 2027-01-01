@@ -83,3 +83,34 @@ func TestAPackageNothingUsesIsIdle(t *testing.T) {
 		})
 	}
 }
+
+// TestPackageRootsTellWhatOnlyTestsCountOn: what only a development dependency or an optional peer stands for may be missing where the
+// package is installed.
+func TestPackageRootsTellWhatOnlyTestsCountOn(t *testing.T) {
+	files := map[string]string{"package.json": `{"workspaces": ["*"]}`, "tsconfig.json": "{}",
+		"app/package.json": `{"name": "@acme/app",
+			"dependencies": {"@acme/bound": "*", "left-pad": "*"}, "optionalDependencies": {"@acme/extra": "*"},
+			"peerDependencies": {"@acme/peer": "*", "@acme/spare": "*"}, "peerDependenciesMeta": {"@acme/spare": {"optional": true}},
+			"devDependencies": {"@acme/peer": "*", "@acme/spare": "*", "@acme/tool": "*", "@acme/bound": "*"}}`}
+	for _, name := range []string{"bound", "peer", "extra", "tool", "spare"} {
+		files[name+"/package.json"] = `{"name": "@acme/` + name + `"}`
+	}
+	workspace, err := Discover(written(t, files), Options{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, packageRoot := range workspace.PackageRoots(nil) {
+		if packageRoot.Dir != "app" {
+			if len(packageRoot.ForTests) != 0 {
+				t.Errorf("%s has %v for its tests", packageRoot.Dir, packageRoot.ForTests)
+			}
+			continue
+		}
+		if want := []string{"bound", "extra", "peer", "spare", "tool"}; !slices.Equal(packageRoot.Uses, want) {
+			t.Errorf("app uses %v, want %v", packageRoot.Uses, want)
+		}
+		if want := map[string]string{"@acme/spare": "spare", "@acme/tool": "tool"}; !maps.Equal(packageRoot.ForTests, want) {
+			t.Errorf("app has %v for its tests, want %v", packageRoot.ForTests, want)
+		}
+	}
+}

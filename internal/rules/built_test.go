@@ -195,6 +195,20 @@ func TestFindingKeysAreUniqueOnBuiltFixtures(t *testing.T) {
 	}
 }
 
+// TestDuplicateCodeOfWhatOnlyTestsHave: a package that has the kit for its tests alone, as a development dependency or an optional
+// peer, could not ship what it would take from it. One that has it so and whose own code imports it, as a bundled page does, could.
+func TestDuplicateCodeOfWhatOnlyTestsHave(t *testing.T) {
+	var keys []string
+	for _, finding := range checkBuilt(t, "duplicate-code/development") {
+		if finding.Rule == rules.DuplicateCode {
+			keys = append(keys, finding.Key)
+		}
+	}
+	if want := []string{"duplicate-code:kit/src/total.ts+panel/src/total.ts+shop/src/total.ts"}; !reflect.DeepEqual(keys, want) {
+		t.Errorf("keys = %v, want %v", keys, want)
+	}
+}
+
 // TestDuplicateCodeOnlyBetweenRootsThatCanShare: a copy is reported only between files that could share code — one
 // package root, or roots where one depends on the other or both depend on a third. Independent projects, and two
 // workspaces that each have a package of one name, are left alone.

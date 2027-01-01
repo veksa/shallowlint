@@ -80,7 +80,9 @@ func (w *Workspace) PackageRoots(imports []model.ImportEdge) []model.PackageRoot
 	roots := make([]model.PackageRoot, 0, len(own))
 	for _, dir := range slices.SortedFunc(maps.Keys(own), textorder.CodeUnits) {
 		uses := slices.SortedFunc(maps.Values(own[dir]), textorder.CodeUnits)
-		roots = append(roots, model.PackageRoot{Dir: dir, Uses: slices.Compact(uses),
+		forTests := maps.Clone(own[dir])
+		maps.DeleteFunc(forTests, func(name, _ string) bool { return w.packages[dir].comesWith(name) })
+		roots = append(roots, model.PackageRoot{Dir: dir, Uses: slices.Compact(uses), ForTests: forTests,
 			Declares: slices.SortedFunc(maps.Keys(w.packages[dir].Dependencies), textorder.CodeUnits), Idle: idle[dir]})
 	}
 	return roots
@@ -121,6 +123,16 @@ func ownDependencies(packages map[string]*PackageInfo) map[string]map[string]str
 		}
 	}
 	return own
+}
+
+// comesWith: whoever installs p has the package too, as a dependency or a peer p cannot do without.
+func (p *PackageInfo) comesWith(name string) bool {
+	if p.lists("dependencies", name) || p.lists("optionalDependencies", name) {
+		return true
+	}
+	meta, _ := get(p.fields, "peerDependenciesMeta").(*jsjson.Object)
+	peer, _ := get(meta, name).(*jsjson.Object)
+	return p.lists("peerDependencies", name) && get(peer, "optional") != true
 }
 
 // workspaces are the folders the packages are installed from, by the packages' folders: the nearest one above whose

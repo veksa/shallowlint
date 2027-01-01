@@ -26,7 +26,7 @@ const (
 func clonedModule(c *context) []Finding {
 	minFunctions := max(c.config.Rules.ClonedModule.MinFunctions, minFunctionsFloor)
 	minExact := max(c.config.Rules.DuplicateCode.MinTokens, clones.Floor)
-	share := newSharing(c.model.PackageRoots)
+	share := c.sharing()
 	type pair struct{ a, b string }
 	byPair := map[pair][]model.Twin{}
 	var order []pair
