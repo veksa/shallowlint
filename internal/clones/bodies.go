@@ -201,7 +201,11 @@ walk:
 		// Before the loop: a generic method's constraint (`where T : class`, `: new()`) names control words.
 		return start, csharpMethod(head)
 	}
-	for _, t := range head {
+	for i, t := range head {
+		if language == "go" && i > 0 && t.value == "func" && head[i-1].value == "]" {
+			// The element type of a table: in `map[string]func() string{` the braces hold the table.
+			continue
+		}
 		if t.kind == name && functionWords[t.value] {
 			// Kotlin's and Swift's `init {` and `init(…) {`, a function, a closure-typed parameter aside.
 			return start, true

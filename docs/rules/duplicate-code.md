@@ -41,7 +41,8 @@ body is:
   regular expressions are read, so braces in them do not count.
 - **Kotlin**: the braces of a `fun` and of `init`. Lambdas are not bodies: they are a part of the function they are in.
 - **Swift**: the braces of a `func`, an `init` and a `deinit`. Closures and computed properties are not bodies.
-- **Go**: the braces of a `func`, a method or a function literal.
+- **Go**: the braces of a `func`, a method or a function literal. The braces of a table of functions
+  (`map[string]func() string{…}`) are not a body; each function in it is.
 - **Rust**: the braces of an `fn`. Closures are not bodies, and neither is test code in a file that is not a test: an
   item under an attribute that names `test` (`#[cfg(test)] mod tests`, `#[test]`, `#[tokio::test]`).
 - **C#**: the braces of a method, a constructor and a local function, and of a lambda with a block body;
