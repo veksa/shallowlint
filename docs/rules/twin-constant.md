@@ -22,9 +22,10 @@ names kept in two modules is one thing to fix, however long it is.
   (`_ - . : /`) between its parts, and no spaces, brackets, quotes or commas. That keeps `app:ready`, `API_TOKEN`,
   `jobs-default`, `/legal/terms`, `model.onnx`, `com.example.app`, and leaves out words and property names
   (`password`, `stopLoss`, `TakeProfit`), prose and labels (`Saved, thanks!`), markup and class lists. Values a
-  standard names are left out too: media types (`image/png`), time zones (`Europe/Paris`), locales (`en-US`), CSS
-  lengths (`12px`, `-2deg`) and CSS keywords (`flex-start`, `ew-resize`). So are a word of a text with a hyphen of its
-  own (`Sign-in`, `E-mail`) and a style: what a `className="…"` of the repository lists.
+  standard or a tool names are left out too: media types, whole or up to the slash (`image/png`, `image/`), time zones
+  (`Europe/Paris`), locales (`en-US`), CSS lengths (`12px`, `-2deg`) and CSS keywords (`flex-start`, `ew-resize`), files a
+  tool looks for by name (`package.json`, `index.html`). So are a word of a text with a hyphen of its own (`Sign-in`,
+  `E-mail`), a text in another alphabet (`déjà-vu`) and a style: what a `className="…"` of the repository lists.
 - **Written again**: the same value in another module, as a literal or as another constant. Places in the constant's
   own module are fine. Import specifiers are not values, and neither is an id a screen gives an element for its tests
   (`testID="…"`, `data-testid="…"`).
@@ -48,7 +49,7 @@ names kept in two modules is one thing to fix, however long it is.
 - **A union type** that lists the value (`type Stage = 'draft:open' | 'draft:sent'`) is the side's home for it, and the
   compiler checks every place the type reaches: the side is left alone. So is the list a union type of the same file is made
   of: `const stages = ['draft:open', 'draft:sent'] as const; type Stage = (typeof stages)[number]`.
-- Tests, test support (`fixtures/`, `testing/`, `__evals__/`, …), TypeScript helpers only tests import, generated and
+- Tests, test support (`fixtures/`, `fixtures.ts`, `testing/`, `__evals__/`, …), TypeScript helpers only tests import, generated and
   excluded files are left out, and so is Rust test code inside a source file. Each file declares its own Next.js
   route options (`export const dynamic = 'force-static'`): those are not constants to share.
 

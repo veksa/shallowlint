@@ -74,7 +74,8 @@ func stringValue(t token, language string) (string, bool) {
 // identifierLike: a value that reads as a name a program gives something — an event, a key, a file, a variable — and
 // not as prose, markup or a word: at least 4 characters and 3 letters, a separator (`_ - . : /`) between its parts,
 // and no spaces, brackets, quotes or commas. A value with no separator is a word or a property's name (`password`,
-// `stopLoss`, `TakeProfit`), which code writes freely and the type checker already follows.
+// `stopLoss`, `TakeProfit`), which code writes freely and the type checker already follows; one with a letter of another
+// alphabet is a text.
 func identifierLike(value string) bool {
 	if len(value) > 200 || len(value) < 4 || strings.ContainsAny(value, " \t()[]{}<>,;'\"`\\|*!^~") ||
 		!strings.ContainsAny(value, "_-.:/") {
@@ -83,35 +84,40 @@ func identifierLike(value string) bool {
 	letters := 0
 	for _, r := range value {
 		switch {
+		case unicode.IsSpace(r), unicode.IsLetter(r) && r > unicode.MaxASCII:
+			return false
 		case unicode.IsLetter(r):
 			letters++
-		case unicode.IsSpace(r):
-			return false
 		}
 	}
-	return letters >= 3 && !standardValue.MatchString(value) && !compoundWord.MatchString(value) && !cssWords[value]
+	return letters >= 3 && !standardValue.MatchString(value) && !compoundWord.MatchString(value) && !givenNames[value]
 }
 
 // compoundWord matches a word of a text that has a hyphen of its own: `Sign-in`, `E-mail`. A name with a capital has one
 // in each part (`Content-Type`, `Inter-Bold`).
 var compoundWord = regexp.MustCompile(`^[A-Z][a-z]*(?:-[a-z]+)+$`)
 
-// standardValue matches values a standard names, which every program writes as they are: media types
-// (`image/png`), time zones (`Europe/Paris`), locales (`en-US`, `ru_RU`), CSS lengths and angles (`-2deg`, `12px`).
-var standardValue = regexp.MustCompile(`^(?:(?:application|audio|font|image|message|model|multipart|text|video)/[\w.+-]+|` +
+// standardValue matches values a standard names, which every program writes as they are: media types, whole or up to the
+// slash (`image/png`, `image/`), time zones (`Europe/Paris`), locales (`en-US`, `ru_RU`), CSS lengths and angles (`-2deg`,
+// `12px`).
+var standardValue = regexp.MustCompile(`^(?:(?:application|audio|font|image|message|model|multipart|text|video)/[\w.+-]*|` +
 	`(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Europe|Indian|Pacific|Etc)/[\w/+-]+|` +
 	`[a-z]{2,3}[-_][A-Z]{2}|-?[\d.]+[a-z%]+)$`)
 
-// cssWords are CSS and layout keywords a style writes inline, constants or not.
-var cssWords = map[string]bool{}
+// givenNames are names a style or a tool gives and a program writes as they are, constants or not: CSS and layout keywords,
+// the files a tool looks for by name.
+var givenNames = map[string]bool{}
 
 func init() {
 	for _, word := range strings.Fields(`flex-start flex-end space-between space-around space-evenly row-reverse
 		column-reverse nowrap pre-wrap pre-line break-word line-through border-box content-box sans-serif
 		ew-resize ns-resize nwse-resize nesw-resize col-resize row-resize not-allowed zoom-in zoom-out
 		ease-in ease-out ease-in-out inline-block inline-flex table-cell top-start top-end bottom-start bottom-end
-		left-start left-end right-start right-end x-small xx-small x-large xx-large`) {
-		cssWords[word] = true
+		left-start left-end right-start right-end x-small xx-small x-large xx-large
+		package.json package-lock.json tsconfig.json manifest.json index.html index.js index.ts robots.txt sitemap.xml
+		favicon.ico Info.plist AndroidManifest.xml build.gradle Podfile.lock go.mod go.sum Cargo.toml Cargo.lock
+		pyproject.toml requirements.txt docker-compose.yml README.md .gitignore .DS_Store`) {
+		givenNames[word] = true
 	}
 }
 
