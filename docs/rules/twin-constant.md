@@ -41,6 +41,9 @@ names kept in two modules is one thing to fix, however long it is.
 - **One phrase for two things**: `CHANNEL_ID = 'daily_digest'` in one module and `MESSAGE_TYPE = 'daily_digest'` in another
   are not reported. The value is made of plain words, and the names have no word in common and are not called after it: either
   may change without the other. `STORE_ID` and `PACKAGE` that both hold `com.example.app` are.
+- **Two types that meet in one value**: `type Reason string` with `ForRefund Reason = "paid_back"` in one Go package and
+  `type Subject string` with `AboutRefund Subject = "paid_back"` in another are not reported, and neither are members of two
+  enums. Each type lists its own values. Two types that share more than one, or have one name, are copies.
 - **A union type** that lists the value (`type Stage = 'draft:open' | 'draft:sent'`) is the side's home for it, and the
   compiler checks every place the type reaches: the side is left alone.
 - Tests, test support (`fixtures/`, `testing/`, `__evals__/`, …), TypeScript helpers only tests import, generated and

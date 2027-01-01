@@ -6,10 +6,11 @@ import (
 	"unicode"
 )
 
-// stringUse is a string literal of a file that may name something: a constant's value (name set) or a literal written
-// inline (name empty). typed: a member of a TypeScript union type.
+// stringUse is a string literal of a file that may name something: the value of a constant or a literal written inline,
+// whose constant has no name. typed: a member of a TypeScript union type.
 type stringUse struct {
-	value, name  string
+	constant
+	value        string
 	line, column int
 	typed        bool
 }
@@ -127,10 +128,10 @@ func stringUses(tokens []token, language string) []stringUse {
 	for i, t := range tokens {
 		value, ok := stringValue(t, language)
 		if !ok || !identifierLike(value) || isSpecifier(tokens, i, language) ||
-			language == "ts" && frameworkExports[declared[i]] {
+			language == "ts" && frameworkExports[declared[i].name] {
 			continue
 		}
-		uses = append(uses, stringUse{value: value, name: declared[i], line: t.line, column: t.col + 1,
+		uses = append(uses, stringUse{value: value, constant: declared[i], line: t.line, column: t.col + 1,
 			typed: language == "ts" && inUnion(tokens, i)})
 	}
 	return uses
@@ -207,12 +208,16 @@ func importBlock(tokens []token, i int) bool {
 	return false
 }
 
+// constant is a name for a string, with the type that lists it among others: the enum of a member, the named type of a Go
+// constant.
+type constant struct{ name, of string }
+
 // constants finds the constants of a file whose value is one string literal, by the index of that literal: TypeScript
 // top-level `const`s, `static readonly` fields, enum members and the members of a top-level object literal; Go
 // `const`s; Python module- and class-level UPPER_CASE names; Rust `const`s and `static`s; Kotlin `const val`s and
 // top-level `val`s; Swift `static let`s, top-level `let`s and enum raw values.
-func constants(tokens []token, language string) map[int]string {
-	found := map[int]string{}
+func constants(tokens []token, language string) map[int]constant {
+	found := map[int]constant{}
 	// valueAt: the literal at j is the whole initializer, the statement ending after it. A comma starts another
 	// declaration, but in Python it makes the value a tuple.
 	valueAt := func(j int) bool {
@@ -271,34 +276,34 @@ func constants(tokens []token, language string) map[int]string {
 			switch {
 			case t.value == "const" && depth == 0 && i+2 < len(tokens) && tokens[i+1].kind == name:
 				if j := typedValue(i + 1); j > 0 && valueAt(j) {
-					found[j] = tokens[i+1].value
+					found[j] = constant{name: tokens[i+1].value}
 				}
 			case t.value == "readonly" && i > 0 && tokens[i-1].value == "static" && i+2 < len(tokens):
 				if j := typedValue(i + 1); j > 0 && valueAt(j) {
-					found[j] = qualified(inside, tokens[i+1].value)
+					found[j] = constant{name: qualified(inside, tokens[i+1].value)}
 				}
 			case strings.HasPrefix(inside, "enum") && t.first && i+2 < len(tokens) && tokens[i+1].value == "=" && valueAt(i+2):
-				found[i+2] = qualified(inside, t.value)
+				found[i+2] = constant{qualified(inside, t.value), enumName(inside)}
 			case strings.HasPrefix(inside, "const ") && depth == 1 && t.first && i+2 < len(tokens) &&
 				tokens[i+1].value == ":" && valueAt(i+2):
-				found[i+2] = strings.TrimPrefix(inside, "const ") + "." + t.value
+				found[i+2] = constant{name: strings.TrimPrefix(inside, "const ") + "." + t.value}
 			}
 		case "go":
 			switch {
 			case t.value == "const" && depth == 0 && i+1 < len(tokens) && tokens[i+1].kind == name:
 				if j := goValue(tokens, i+1); j > 0 && valueAt(j) {
-					found[j] = tokens[i+1].value
+					found[j] = constant{tokens[i+1].value, goType(tokens, i+1, j)}
 				}
 			case inside == "const" && depth == 1 && t.first:
 				if j := goValue(tokens, i); j > 0 && valueAt(j) {
-					found[j] = t.value
+					found[j] = constant{t.value, goType(tokens, i, j)}
 				}
 			}
 		case "python":
 			if t.first && upperName(t.value) && (t.col == 0 || inside == "") {
 				if j := typedValue(i); j > 0 && valueAt(j) {
 					if top, class := pythonTop(tokens, i); top {
-						found[j] = qualified("class "+class, t.value)
+						found[j] = constant{name: qualified("class "+class, t.value)}
 					}
 				}
 			}
@@ -306,14 +311,14 @@ func constants(tokens []token, language string) map[int]string {
 			if (t.value == "const" || t.value == "static") && i+1 < len(tokens) && tokens[i+1].kind == name &&
 				tokens[i+1].value != "fn" && tokens[i+1].value != "mut" {
 				if j := typedValue(i + 1); j > 0 && valueAt(j) {
-					found[j] = qualified(inside, tokens[i+1].value)
+					found[j] = constant{name: qualified(inside, tokens[i+1].value)}
 				}
 			}
 		case "kotlin":
 			if t.value == "val" && i+1 < len(tokens) && tokens[i+1].kind == name &&
 				(i > 0 && tokens[i-1].value == "const" || depth == 0 && lineStartCol(tokens, i) == 0) {
 				if j := typedValue(i + 1); j > 0 && valueAt(j) {
-					found[j] = qualified(inside, tokens[i+1].value)
+					found[j] = constant{name: qualified(inside, tokens[i+1].value)}
 				}
 			}
 		case "csharp":
@@ -321,7 +326,7 @@ func constants(tokens []token, language string) map[int]string {
 			if t.value == "const" || t.value == "readonly" && i > 0 && tokens[i-1].value == "static" {
 				for j := i + 1; j+2 < len(tokens) && j < i+8 && !tokens[j].first; j++ {
 					if tokens[j].kind == name && tokens[j+1].value == "=" && valueAt(j+2) {
-						found[j+2] = qualified(inside, tokens[j].value)
+						found[j+2] = constant{name: qualified(inside, tokens[j].value)}
 						break
 					}
 				}
@@ -331,15 +336,21 @@ func constants(tokens []token, language string) map[int]string {
 			case t.value == "let" && i+1 < len(tokens) && tokens[i+1].kind == name &&
 				(i > 0 && tokens[i-1].value == "static" || depth == 0 && lineStartCol(tokens, i) == 0):
 				if j := typedValue(i + 1); j > 0 && valueAt(j) {
-					found[j] = qualified(inside, tokens[i+1].value)
+					found[j] = constant{name: qualified(inside, tokens[i+1].value)}
 				}
 			case t.value == "case" && strings.HasPrefix(inside, "enum") && i+3 < len(tokens) &&
 				tokens[i+1].kind == name && tokens[i+2].value == "=" && valueAt(i+3):
-				found[i+3] = qualified(inside, tokens[i+1].value)
+				found[i+3] = constant{qualified(inside, tokens[i+1].value), enumName(inside)}
 			}
 		}
 	}
 	return found
+}
+
+// enumName is the name of the enum, from what opener says its bracket opens.
+func enumName(enum string) string {
+	_, name, _ := strings.Cut(enum, " ")
+	return name
 }
 
 // qualified is a member's name under the enum or type that declares it (`Channel.Updates`), from what opener says
@@ -418,6 +429,14 @@ func goValue(tokens []token, i int) int {
 		return j + 1
 	}
 	return -1
+}
+
+// goType is the named type of the Go constant at i whose value is at j, without its package; "" when it has none of its own.
+func goType(tokens []token, i, j int) string {
+	if at := j - 2; at > i && tokens[at].value != "string" {
+		return tokens[at].value
+	}
+	return ""
 }
 
 // upperName: an UPPER_CASE name, as Python spells a constant.

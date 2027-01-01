@@ -96,9 +96,27 @@ func twinConstant(c *context) []Finding {
 	}
 	var findings []Finding
 	for _, pair := range slices.Sorted(maps.Keys(between)) {
-		findings = append(findings, twinFinding(pair, between[pair]))
+		if twins := withoutTypesThatMeet(between[pair]); len(twins) > 0 {
+			findings = append(findings, twinFinding(pair, twins))
+		}
 	}
 	return findings
+}
+
+// withoutTypesThatMeet leaves out the one value two types of different names share: the states of an order and the kinds of a
+// message both list `paid_back`, each for itself. Types that share more are copies of one another.
+func withoutTypesThatMeet(twins []twin) []twin {
+	shared := map[[2]string]map[string]bool{}
+	types := func(t twin) [2]string { return [2]string{t.owner.Type, t.use.Type} }
+	for _, t := range twins {
+		if shared[types(t)] == nil {
+			shared[types(t)] = map[string]bool{}
+		}
+		shared[types(t)][t.owner.Value] = true
+	}
+	return slices.DeleteFunc(twins, func(t twin) bool {
+		return t.owner.Type != "" && t.use.Type != "" && t.owner.Type != t.use.Type && len(shared[types(t)]) == 1
+	})
 }
 
 // differentThings tells of two constants that hold one phrase for different ends: the id of a channel and the type of a message

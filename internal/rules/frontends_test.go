@@ -256,6 +256,14 @@ func TestTwinConstantAsksForOneHomeOnEachSide(t *testing.T) {
 		}
 		return uses
 	}
+	of := func(list string, use model.StringUse) model.StringUse {
+		use.Type = list
+		return use
+	}
+	second := func(use model.StringUse) model.StringUse {
+		use.Value, use.Line = "app:closed", 2
+		return use
+	}
 	typed := place("web/types", "")
 	typed.Typed = true
 	for name, c := range map[string]struct {
@@ -276,7 +284,14 @@ func TestTwinConstantAsksForOneHomeOnEachSide(t *testing.T) {
 		"a phrase two constants use differently":   {valued("daily_digest", place("web/a", "CHANNEL_ID"), place("web/b", "Push.messageType")), nil},
 		"a phrase under names with a common word":  {valued("daily_digest", place("web/a", "CHANNEL_ID"), place("web/b", "Push.channel")), []string{"twin-constant:web/a+web/b"}},
 		"a phrase one constant is called after":    {valued("daily_digest", place("web/a", "CHANNEL_ID"), place("web/b", "Push.digest")), []string{"twin-constant:web/a+web/b"}},
-		"an id under two names":                    {valued("com.example.app", place("web/a", "STORE_ID"), place("web/b", "Push.package")), []string{"twin-constant:web/a+web/b"}},
+		"a value two types list for themselves":    {[]model.StringUse{of("State", place("web/a", "State.Ready")), of("Kind", place("web/b", "Kind.Ready"))}, nil},
+		"a type written twice":                     {[]model.StringUse{of("State", place("web/a", "State.Ready")), of("State", place("web/b", "State.Ready"))}, []string{"twin-constant:web/a+web/b"}},
+		"two values two types share": {[]model.StringUse{
+			of("State", place("web/a", "State.Ready")), of("Kind", place("web/b", "Kind.Ready")),
+			second(of("State", place("web/a", "State.Closed"))), second(of("Kind", place("web/b", "Kind.Closed"))),
+		}, []string{"twin-constant:web/a+web/b"}},
+		"a member of a type written inline": {[]model.StringUse{of("State", place("web/a", "State.Ready")), place("web/b", "")}, []string{"twin-constant:web/a+web/b"}},
+		"an id under two names":             {valued("com.example.app", place("web/a", "STORE_ID"), place("web/b", "Push.package")), []string{"twin-constant:web/a+web/b"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := model.Empty("0.0.0", "/demo", nil)

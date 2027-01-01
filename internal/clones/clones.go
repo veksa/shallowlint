@@ -65,7 +65,7 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 		}
 		for _, use := range result.strings {
 			uses = append(uses, model.StringUse{Value: use.value, Module: units[files[i]], File: files[i],
-				Line: use.line, Column: use.column, Constant: use.name, Typed: use.typed})
+				Line: use.line, Column: use.column, Constant: use.name, Type: use.of, Typed: use.typed})
 		}
 		for _, class := range result.classes {
 			classes[class] = true
