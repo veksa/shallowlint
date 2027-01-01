@@ -28,7 +28,8 @@ names kept in two modules is one thing to fix, however long it is.
   `E-mail`), a text in another alphabet (`déjà-vu`) and a style: what a `className="…"` of the repository lists.
 - **Written again**: the same value in another module, as a literal or as another constant. Places in the constant's
   own module are fine. Import specifiers are not values, and neither is an id a screen gives an element for its tests
-  (`testID="…"`, `data-testid="…"`).
+  (`testID="…"`, `data-testid="…"`), nor the name of an environment variable where it is read (`os.Getenv("QUEUE_URL")`):
+  `scattered-env` tells of those.
 - **A side** is one language in the packages that can share code, by the same package-root rule as `duplicate-code`. Each
   side is looked at on its own: a name two apps or two languages share has to be written in each, and once is enough. So
   an error code a Go server and its TypeScript client both write is not reported, however many such codes there are;

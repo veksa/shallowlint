@@ -209,6 +209,43 @@ func TestScanSaysNothingOfWhatUnreadFilesTakePartIn(t *testing.T) {
 	}
 }
 
+// The key of an environment variable where it is read needs no constant, in any language: `process.env.QUEUE_URL` has none either.
+func TestAnEnvironmentVariableIsNoPlaceOfItsName(t *testing.T) {
+	root := t.TempDir()
+	files := map[string]string{
+		"names.ts":   "export const QUEUE_URL = 'QUEUE_URL';\n",
+		"read.ts":    "export const url = process.env['QUEUE_URL'];\n",
+		"read.go":    "package read\n\nvar url = os.Getenv(\"QUEUE_URL\")\n",
+		"read.py":    "url = os.environ[\"QUEUE_URL\"]\nother = os.getenv(\"QUEUE_URL\", \"\")\n",
+		"read.rs":    "fn url() -> String { env::var(\"QUEUE_URL\").unwrap_or_default() }\n",
+		"read.cs":    "class Read { string url = Environment.GetEnvironmentVariable(\"QUEUE_URL\"); }\n",
+		"read.kt":    "fun url() = System.getenv(\"QUEUE_URL\")\n",
+		"Read.swift": "func url() -> String? { ProcessInfo.processInfo.environment[\"QUEUE_URL\"] }\n",
+	}
+	m := &model.Model{}
+	for _, file := range slices.Sorted(maps.Keys(files)) {
+		if err := os.WriteFile(filepath.Join(root, file), []byte(files[file]), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		m.Modules = append(m.Modules, model.Module{ID: file, Files: []string{file}})
+	}
+	if scanned := Scan(root, m); len(scanned.Strings) != 0 || len(scanned.Envs) != len(files) {
+		t.Errorf("read as names: %+v; read as variables: %d", scanned.Strings, len(scanned.Envs))
+	}
+
+	// Handed to a function of the program's own it is one.
+	if err := os.WriteFile(filepath.Join(root, "read.go"), []byte("package read\n\nvar url = setting(\"QUEUE_URL\")\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var places []string
+	for _, use := range Scan(root, m).Strings {
+		places = append(places, use.File)
+	}
+	if want := []string{"names.ts", "read.go"}; !slices.Equal(places, want) {
+		t.Errorf("places %v, want %v", places, want)
+	}
+}
+
 // Two modules are compared only when they share at least minShared distinctive names: common names are never
 // compared, and generic ones are compared without making the pair.
 func TestTwinsPairModulesByTheDistinctiveNamesTheyShare(t *testing.T) {

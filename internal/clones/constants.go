@@ -127,16 +127,22 @@ var frameworkExports = map[string]bool{"dynamic": true, "revalidate": true, "run
 	"preferredRegion": true, "dynamicParams": true, "maxDuration": true}
 
 // stringUses lists the identifier-like string literals of a file: the values of its constants with their names, and
-// every other literal written inline. Specifiers of imports are not literals a program reads.
+// every other literal written inline. Specifiers of imports are not literals a program reads, and the key of an environment
+// variable where it is read is no place for a constant: `process.env.KEY` has none either, and scattered-env tells of those.
 func stringUses(tokens []token, language string) []stringUse {
-	declared, listed, tested := constants(tokens, language), map[int]bool{}, map[int]bool{}
+	declared, listed, left := constants(tokens, language), map[int]bool{}, map[int]bool{}
 	if language == "ts" {
-		listed, tested = unionLists(tokens), testIDs(tokens)
+		listed, left = unionLists(tokens), testIDs(tokens)
+	}
+	for _, read := range envReads(tokens, language) {
+		if read.at > 0 {
+			left[read.at] = true
+		}
 	}
 	var uses []stringUse
 	for i, t := range tokens {
 		value, ok := stringValue(t, language)
-		if !ok || !identifierLike(value) || isSpecifier(tokens, i, language) || tested[i] && declared[i].name == "" ||
+		if !ok || !identifierLike(value) || isSpecifier(tokens, i, language) || left[i] && declared[i].name == "" ||
 			language == "ts" && frameworkExports[declared[i].name] {
 			continue
 		}
