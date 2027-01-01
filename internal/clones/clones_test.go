@@ -46,6 +46,13 @@ const ruleFn: Rules = props => {
   return props.theme
 }
 `, "load:02-06 save:07-09 @save:08-08 find:11-11 size:12-12 ruleFn:14-16"},
+		{"ts", `export type Load = (id: string) => {
+  item: Item;
+}
+const type = () => {
+  return function () { return 1 }
+}
+`, "type:04-06 @type:05-05"},
 		{"kotlin", `class A(val x: Int) {
     init { start() }
     fun load(id: String): Item {
@@ -85,7 +92,7 @@ public class Store<T> where T : class, new() {
     }
 }
 #endregion
-`, "Make:06-10 Each:12-15 Action:14-14"},
+`, "Make:06-10 Each:12-15 a:14-14"},
 		{"python", "class Store:\n    def load(self, id):\n        if id:\n            return self.items[id]\n        return None\n\n    async def save(self, item):\n        self.items[item.id] = item\nx = 1\n", "load:02-05 save:07-08"},
 	}
 	for _, c := range cases {
@@ -355,6 +362,61 @@ func TestTwinsReadLiteralsAsWritten(t *testing.T) {
 	want := map[string]string{"fir+oak": "100% exact true", "fir+pine": "70% exact false", "oak+pine": "70% exact false"}
 	if !maps.Equal(got, want) {
 		t.Errorf("got %v, want %v", got, want)
+	}
+}
+
+func TestReadsTheHeaderOfAFunctionAsItsLanguageDoes(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ language, src, want string }{
+		"ts, words that are names": {"ts", "class A {\n  public get(key: string) { return 1 }\n  delete(type: Type): void { a() }\n  private do({code}: Task) { b() }\n  get size() { return 2 }\n  if(a) { c() }\n}\n",
+			"get:02-02 delete:03-03 @A:04-04 size:05-05"},
+		"ts, names that are values": {"ts", "class A {\n  async *[Symbol.iterator]() { yield 1 }\n  'a-b'(c: C) { d() }\n}\nconst e = {f: 1, stop() { g() }};\n", "@A:02-02 @A:03-03 stop:05-05"},
+		"ts, types with braces": {"ts", `function load<T extends {id: string}>(a: T): {item: T} {
+  return a
+}
+class A {
+  async send(a: {type: string}): Promise<{
+    id: string;
+  }> {
+    return b
+  }
+}
+export function pick<
+  T extends Item,
+  R = {a: T},
+>(a: T): R {
+  return c
+}
+interface B { find: (id: string) => {item: Item}; }
+`, "load:01-03 send:05-09 pick:11-16"},
+		"go, types with braces": {"go", "func load() map[string]interface{} {\n\treturn nil\n}\nfunc done() <-chan struct{} {\n\treturn a\n}\nfunc pair() struct{ a, b int } {\n\treturn b\n}\n", "load:01-03 done:04-06 pair:07-09"},
+		"go, words of others":   {"go", "func move(fn func()) {\n\tif fn != nil {\n\t\tfn()\n\t}\n\tgo func() {\n\t\ta()\n\t}()\n}\n", "move:01-08 @move:05-07"},
+		"rust": {"rust", "pub unsafe fn load<T>(a: T) -> T\nwhere\n    T: Item,\n    T: Fn(i32) -> i32,\n{\n    a\n}\nimpl<T> Store for A<T> {\n    fn get(&self) { b() }\n}\n",
+			"load:01-07 get:09-09"},
+		"swift":  {"swift", "class A {\n    class func make<T>(_ a: T)\n        async throws -> T\n        where T: Item {\n        b()\n    }\n    func c() {}\n}\n", "make:02-06 c:07-07"},
+		"kotlin": {"kotlin", "fun interface A {\n    fun a() { b() }\n}\nfun <T> load(a: T): T\n    where T : Item,\n          T : Other {\n    return a\n}\nval init = mapOf(1 to 2).apply { c() }\n", "a:02-02 load:04-08"},
+		"csharp": {"csharp", `class A {
+    static object Load(int a) { return b; }
+    new void Hide() { c(); }
+    T Make<T>(int a)
+        where T : class
+    {
+        return new T(a) { D = 1 };
+    }
+    [Case(1)] public void Told(int a) { d(); }
+    static Item Of(int a) => new Item(a) { D = 1 };
+    public static A operator +(A a, A b) { return a; }
+    event Action F = delegate (int a) { e(); };
+    int Size { get { return 1; } }
+}
+record Point(int X) { }
+`, "Load:02-02 Hide:03-03 Make:04-08 Told:09-09 @A:11-11 F:12-12"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			if got := spansOf(c.src, c.language); got != c.want {
+				t.Errorf("got  %s\nwant %s", got, c.want)
+			}
+		})
 	}
 }
 

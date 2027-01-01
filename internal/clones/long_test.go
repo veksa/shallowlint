@@ -28,6 +28,8 @@ func TestAFunctionIsAsLongAsItsOwnLines(t *testing.T) {
 			"  return <p>{open && <b>/</b>}{rows.map(row)}</p>;\n};\n", "Tree:1 64/62"},
 		"elements to choose from":        {"a.tsx", "export const Page = () => {\n  return <ul>\n" + lines("    {open ? <li key={id} title=\"a\">b</li> : <li class={c}/>}", 60) + "  </ul>;\n};\n", "Page:1 64/60"},
 		"quotes in the text of a page":   {"a.tsx", "export const Page = () => {\n" + lines("  if (a) b('{');", 60) + "  return <p title=\"a\n {\">{open ? <b>The page's</b> : (<i>6\" {size} don't \"do\"</i>)}</p>;\n};\n", "Page:1 64/61"},
+		"a function handed on":           {"a.go", "func outer() func() {\n\tdefer func() {\n" + lines("\t\tif a { b() }", 20) + "\t}()\n\treturn func() {\n" + lines("\t\tif a { b() }", 70) + "\t}\n}\n", "(outer):24 72/70"},
+		"a lambda handed on":             {"a.ts", "const outer = () => {\n  if (a) return () => {\n" + lines("    b();", 20) + "  };\n  return async () => {\n" + lines("    if (a) b();", 70) + "  };\n};\n", "(outer):24 72/70"},
 		"a method of the class alone":    {"a.ts", "class A {\n  async #load(a: string): Promise<void> {\n" + lines("    if (a) b();", 60) + "  }\n}\n", "load:2 62/60"},
 		"what may be missing":            {"a.ts", "function read(name?: string, at?: number): void {\n" + lines("  const x: {a?: string} = name ? {a: name} : {};", 60) + "}\n", "read:1 62/60"},
 		"a promise's catch":              {"a.ts", "function send() {\n" + lines("  post().catch(log); try { a(); } catch { b(); }", 60) + "}\n", "send:1 62/60"},
