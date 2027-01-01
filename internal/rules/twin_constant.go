@@ -26,9 +26,14 @@ type twin struct {
 	abroad *model.StringUse
 }
 
-// pathOfOneWord matches a path like `/orders`, which says nothing about another language's: a page of a site and a route of
-// a server are called alike by chance.
-var pathOfOneWord = regexp.MustCompile(`^/[\w-]+$`)
+var (
+	// byChance matches what two languages call alike by chance: a path of one word (`/orders` is a page of a site and a route of
+	// a server) and a phrase with hyphens (`sign-in` is a mode of a screen and a folder).
+	byChance = regexp.MustCompile(`^(?:/[\w-]+|[a-z]+(?:-[a-z]+)+)$`)
+	// plainWords matches a value that is a phrase, as `daily_digest`.
+	plainWords = regexp.MustCompile(`^[a-z0-9]+(?:[_-][a-z0-9]+)+$`)
+	wordStart  = regexp.MustCompile(`([a-z0-9])([A-Z])`)
+)
 
 // twinConstant reports the values that name something and that two modules of one side both write. A side is a language in
 // the packages that can share code. Its constant the code uses most is the owner, and every other module that writes the
@@ -55,7 +60,7 @@ func twinConstant(c *context) []Finding {
 		}
 		for _, language := range slices.Sorted(maps.Keys(languages)) {
 			var abroad *model.StringUse
-			if c.config.Rules.TwinConstant.CrossLanguage && !pathOfOneWord.MatchString(value) {
+			if c.config.Rules.TwinConstant.CrossLanguage && !byChance.MatchString(value) {
 				abroad = mostUsed(slices.DeleteFunc(slices.Clone(byValue[value]), func(use model.StringUse) bool {
 					return clones.Language(use.File) == language
 				}))
@@ -77,7 +82,7 @@ func twinConstant(c *context) []Finding {
 					// A Go package the owner's package imports cannot import it back; two that have no constant yet can both import
 					// a third.
 					if t.use.Module == t.owner.Module || !share.related(share.rootOf(t.owner.File), share.rootOf(t.use.File)) ||
-						language == "go" && owner != nil && reaches(t.owner.Module, t.use.Module) {
+						language == "go" && owner != nil && reaches(t.owner.Module, t.use.Module) || differentThings(t.owner, t.use) {
 						continue
 					}
 					// The two in one order: which of them owns a value may change with the references.
@@ -96,6 +101,39 @@ func twinConstant(c *context) []Finding {
 	return findings
 }
 
+// differentThings tells of two constants that hold one phrase for different ends: the id of a channel and the type of a message
+// are both `daily_digest`, and either may change without the other. Their names say so: they have no word in common, and
+// neither is called after the phrase.
+func differentThings(a, b model.StringUse) bool {
+	if a.Constant == "" || b.Constant == "" || !plainWords.MatchString(a.Value) {
+		return false
+	}
+	words := map[string]bool{}
+	for _, phrase := range []string{lastName(a.Constant), lastName(b.Constant), a.Value} {
+		for word := range wordsOf(phrase) {
+			if words[word] {
+				return false
+			}
+			words[word] = true
+		}
+	}
+	return true
+}
+
+// wordsOf are the words of a name or a phrase in lower case, a plural as its singular.
+func wordsOf(name string) map[string]bool {
+	words := map[string]bool{}
+	for _, word := range strings.FieldsFunc(wordStart.ReplaceAllString(name, "${1}_${2}"), func(r rune) bool { return r == '_' || r == '-' }) {
+		words[strings.TrimSuffix(strings.ToLower(word), "s")] = true
+	}
+	return words
+}
+
+// lastName is the name of a constant without what it is a member of.
+func lastName(constant string) string {
+	return constant[strings.LastIndexByte(constant, '.')+1:]
+}
+
 func byPlace(a, b model.StringUse) int {
 	return cmp.Or(textorder.Compare(a.File, b.File), a.Line-b.Line, a.Column-b.Column)
 }
@@ -108,11 +146,7 @@ func (c *context) mostUsed() func(places []model.StringUse) *model.StringUse {
 		declared[item.File+"#"+item.Name] = item.Key
 	}
 	uses := func(constant model.StringUse) int {
-		name := constant.Constant
-		if dot := strings.LastIndexByte(name, '.'); dot >= 0 {
-			name = name[dot+1:]
-		}
-		return len(c.facts.into[declared[constant.File+"#"+name]])
+		return len(c.facts.into[declared[constant.File+"#"+lastName(constant.Constant)]])
 	}
 	return func(places []model.StringUse) *model.StringUse {
 		var owner *model.StringUse

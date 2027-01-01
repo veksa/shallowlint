@@ -250,7 +250,12 @@ func TestTwinConstantAsksForOneHomeOnEachSide(t *testing.T) {
 	place := func(module string, constant string) model.StringUse {
 		return model.StringUse{Value: "app:ready", Module: module, File: module + ".ts", Line: 1, Column: 1, Constant: constant}
 	}
-	path := func(use model.StringUse) model.StringUse { use.Value = "/orders"; return use }
+	valued := func(value string, uses ...model.StringUse) []model.StringUse {
+		for i := range uses {
+			uses[i].Value = value
+		}
+		return uses
+	}
 	typed := place("web/types", "")
 	typed.Typed = true
 	for name, c := range map[string]struct {
@@ -264,7 +269,14 @@ func TestTwinConstantAsksForOneHomeOnEachSide(t *testing.T) {
 		"no constant anywhere":                     {[]model.StringUse{place("web/a", ""), place("web/b", "")}, nil},
 		"a constant of a package that cannot help": {[]model.StringUse{place("site/events", "READY_EVENT"), place("web/a", ""), place("web/b", "")}, nil},
 		"a union type lists it":                    {[]model.StringUse{core, typed, place("web/a", ""), place("web/b", "")}, nil},
-		"a path of one word":                       {[]model.StringUse{path(core), path(place("web/a", "")), path(place("web/b", ""))}, nil},
+		"a path of one word":                       {valued("/orders", core, place("web/a", ""), place("web/b", "")), nil},
+		"a phrase with hyphens":                    {valued("sign-in", core, place("web/a", ""), place("web/b", "")), nil},
+		"a phrase with a constant here":            {valued("sign-in", place("web/a", "SIGN_IN"), place("web/b", "")), []string{"twin-constant:web/a+web/b"}},
+		"a code of several words":                  {valued("sign_in", core, place("web/a", ""), place("web/b", "")), []string{"twin-constant:web/a+web/b"}},
+		"a phrase two constants use differently":   {valued("daily_digest", place("web/a", "CHANNEL_ID"), place("web/b", "Push.messageType")), nil},
+		"a phrase under names with a common word":  {valued("daily_digest", place("web/a", "CHANNEL_ID"), place("web/b", "Push.channel")), []string{"twin-constant:web/a+web/b"}},
+		"a phrase one constant is called after":    {valued("daily_digest", place("web/a", "CHANNEL_ID"), place("web/b", "Push.digest")), []string{"twin-constant:web/a+web/b"}},
+		"an id under two names":                    {valued("com.example.app", place("web/a", "STORE_ID"), place("web/b", "Push.package")), []string{"twin-constant:web/a+web/b"}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			m := model.Empty("0.0.0", "/demo", nil)

@@ -36,8 +36,11 @@ names kept in two modules is one thing to fix, however long it is.
 - **A name known from another language** (on by default, `crossLanguage`): a side writes a value in two modules and has no
   constant for it, but a constant of another language does — an event a Rust core sends and two TypeScript windows
   listen for. That constant tells the value is a name, and the side is asked for one of its own. A path of one word
-  (`/orders`) tells nothing: a page of a site and a route of a server are called alike by chance. Turn it off with
-  `rules.twin-constant.crossLanguage: false`.
+  (`/orders`) tells nothing: a page of a site and a route of a server are called alike by chance. Neither does a phrase
+  with hyphens (`sign-in`). Turn it off with `rules.twin-constant.crossLanguage: false`.
+- **One phrase for two things**: `CHANNEL_ID = 'daily_digest'` in one module and `MESSAGE_TYPE = 'daily_digest'` in another
+  are not reported. The value is made of plain words, and the names have no word in common and are not called after it: either
+  may change without the other. `STORE_ID` and `PACKAGE` that both hold `com.example.app` are.
 - **A union type** that lists the value (`type Stage = 'draft:open' | 'draft:sent'`) is the side's home for it, and the
   compiler checks every place the type reaches: the side is left alone.
 - Tests, test support (`fixtures/`, `testing/`, `__evals__/`, …), TypeScript helpers only tests import, generated and

@@ -11,3 +11,6 @@ mod tests {
         assert_eq!(super::READY_EVENT, "worker:ready");
     }
 }
+
+/// The folder of the page.
+pub const SIGN_IN_FOLDER: &str = "sign-in";
