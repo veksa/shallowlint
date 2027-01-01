@@ -217,9 +217,9 @@ walk:
 	if language != "ts" {
 		return 0, false
 	}
-	// A method: modifiers, a name, maybe type parameters, then its parameters.
+	// A method: modifiers, a name (`#` before one of the class alone), maybe type parameters, then its parameters.
 	k := 0
-	for k < len(head) && (head[k].kind == name && modifiers[head[k].value] || head[k].value == "*") {
+	for k < len(head) && (head[k].kind == name && modifiers[head[k].value] || head[k].value == "*" || head[k].value == "#") {
 		k++
 	}
 	if k+1 >= len(head) || head[k].kind != name || keywords[head[k].value] {

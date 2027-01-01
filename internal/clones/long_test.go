@@ -27,6 +27,7 @@ func TestAFunctionIsAsLongAsItsOwnLines(t *testing.T) {
 		"closing tags on one line": {"a.tsx", "export const Tree = () => {\n  const row = (node: Node) => <li>{node.children && <ul>{node.children.map(row)}</ul>}</li>;\n" + lines("  if (a) b();", 60) +
 			"  return <p>{open && <b>/</b>}{rows.map(row)}</p>;\n};\n", "Tree:1 64/62"},
 		"quotes in the text of a page":   {"a.tsx", "export const Page = () => {\n" + lines("  if (a) b('{');", 60) + "  return <p title=\"a\n {\">{open ? <b>The page's</b> : (<i>6\" {size} don't \"do\"</i>)}</p>;\n};\n", "Page:1 64/61"},
+		"a method of the class alone":    {"a.ts", "class A {\n  async #load(a: string): Promise<void> {\n" + lines("    if (a) b();", 60) + "  }\n}\n", "load:2 62/60"},
 		"what may be missing":            {"a.ts", "function read(name?: string, at?: number): void {\n" + lines("  const x: {a?: string} = name ? {a: name} : {};", 60) + "}\n", "read:1 62/60"},
 		"a promise's catch":              {"a.ts", "function send() {\n" + lines("  post().catch(log); try { a(); } catch { b(); }", 60) + "}\n", "send:1 62/60"},
 		"short":                          {"a.ts", "function short() {\n" + lines("  step();", 57) + "}\n", ""},
