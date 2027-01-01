@@ -123,14 +123,14 @@ var frameworkExports = map[string]bool{"dynamic": true, "revalidate": true, "run
 // stringUses lists the identifier-like string literals of a file: the values of its constants with their names, and
 // every other literal written inline. Specifiers of imports are not literals a program reads.
 func stringUses(tokens []token, language string) []stringUse {
-	declared, listed := constants(tokens, language), map[int]bool{}
+	declared, listed, tested := constants(tokens, language), map[int]bool{}, map[int]bool{}
 	if language == "ts" {
-		listed = unionLists(tokens)
+		listed, tested = unionLists(tokens), testIDs(tokens)
 	}
 	var uses []stringUse
 	for i, t := range tokens {
 		value, ok := stringValue(t, language)
-		if !ok || !identifierLike(value) || isSpecifier(tokens, i, language) ||
+		if !ok || !identifierLike(value) || isSpecifier(tokens, i, language) || tested[i] && declared[i].name == "" ||
 			language == "ts" && frameworkExports[declared[i].name] {
 			continue
 		}
@@ -173,6 +173,36 @@ func unionLists(tokens []token) map[int]bool {
 		}
 	}
 	return members
+}
+
+// testIDs are the literals that name an element for the tests of a screen, by index: what stands in `testID="…"`, in
+// `data-testid={…}` or after `testID:` in an object.
+func testIDs(tokens []token) map[int]bool {
+	ids := map[int]bool{}
+	for i := 0; i+2 < len(tokens); i++ {
+		if !strings.HasSuffix(strings.ToLower(tokens[i].value), "testid") || tokens[i].kind != name ||
+			tokens[i+1].value != "=" && tokens[i+1].value != ":" {
+			continue
+		}
+		if tokens[i+1].value == ":" || tokens[i+2].value != "{" {
+			ids[i+2] = true
+			continue
+		}
+		depth := 0
+		for i += 2; i < len(tokens); i++ {
+			switch tokens[i].value {
+			case "{":
+				depth++
+			case "}":
+				depth--
+			}
+			if depth == 0 {
+				break
+			}
+			ids[i] = true
+		}
+	}
+	return ids
 }
 
 // styleClasses are the words of the class lists a TypeScript file writes: what stands in `className="…"` or in

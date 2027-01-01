@@ -5,3 +5,6 @@ export const THANKS = 'Saved, thanks!';
 export const ENTER_LABEL = 'Sign-in';
 export const NOTE_TONE = 'bg-note-soft';
 export const FIRST_STAGE = 'draft:open';
+
+// The number a badge shows; the element that shows it has an id of its own for the tests.
+export const BADGE_KEY = 'orders-badge';
