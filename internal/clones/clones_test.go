@@ -1,6 +1,7 @@
 package clones
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 	"os"
@@ -206,6 +207,26 @@ func TestScanSaysNothingOfWhatUnreadFilesTakePartIn(t *testing.T) {
 	if !slices.Equal(bodies, []string{"sumA", "sumB"}) || !slices.Equal(values, []string{"a.ts queue:done", "b.ts queue:done"}) ||
 		len(less.Twins)+len(less.Envs)+len(less.Long) != 0 {
 		t.Errorf("with files that were not read: %q, %q, %+v, %+v, %+v", bodies, values, less.Twins, less.Envs, less.Long)
+	}
+}
+
+// The members of an object or an enum are constants however many stand on a line; what follows the `:` of a condition is none.
+func TestMembersOfAListAreConstantsOnOneLineToo(t *testing.T) {
+	for src, want := range map[string]string{
+		"const Stage = {OPEN: 'draft:open', SENT: 'draft:sent'} as const;":                     "Stage.OPEN Stage.SENT",
+		"const Stage = {\n  OPEN: 'draft:open', SENT: 'draft:sent',\n  LOST: 'draft:lost'\n};": "Stage.OPEN Stage.SENT Stage.LOST",
+		"enum Stage { Open = 'draft:open', Sent = 'draft:sent' }":                              "Stage.Open Stage.Sent",
+		"const stage = {open: isOpen ? OPEN : 'draft:open', of: [OPEN, 'draft:sent']};":        "- -",
+		"const row = {testID: 'orders-row', homeTestID: 'orders-home'};":                       "row.homeTestID",
+		"const row = {\n  testID: 'orders-row',\n  kind: 'orders:row',\n};":                    "row.kind",
+	} {
+		var names []string
+		for _, use := range stringUses(lex(src, "ts"), "ts") {
+			names = append(names, cmp.Or(use.name, "-"))
+		}
+		if got := strings.Join(names, " "); got != want {
+			t.Errorf("%s: %q, want %q", src, got, want)
+		}
 	}
 }
 

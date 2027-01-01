@@ -140,10 +140,14 @@ func stringUses(tokens []token, language string) []stringUse {
 			left[read.at] = true
 		}
 	}
+	// What stands left out is no constant either in an object of the settings of an element: `const row = {testID: 'orders-row'}`.
+	isConstant := func(i int) bool {
+		return declared[i].name != "" && !strings.HasSuffix(strings.ToLower(declared[i].name), ".testid")
+	}
 	var uses []stringUse
 	for i, t := range tokens {
 		value, ok := stringValue(t, language)
-		if !ok || !identifierLike(value) || isSpecifier(tokens, i, language) || left[i] && declared[i].name == "" ||
+		if !ok || !identifierLike(value) || isSpecifier(tokens, i, language) || left[i] && !isConstant(i) ||
 			language == "ts" && frameworkExports[declared[i].name] {
 			continue
 		}
@@ -346,6 +350,8 @@ func constants(tokens []token, language string) map[int]constant {
 		if len(stack) > 0 {
 			inside = stack[len(stack)-1]
 		}
+		// A member of a list opens its line or follows the one before it.
+		member := t.first || i > 0 && (tokens[i-1].value == "{" || tokens[i-1].value == ",")
 		switch language {
 		case "ts":
 			switch {
@@ -357,9 +363,9 @@ func constants(tokens []token, language string) map[int]constant {
 				if j := typedValue(i + 1); j > 0 && valueAt(j) {
 					found[j] = constant{name: qualified(inside, tokens[i+1].value)}
 				}
-			case strings.HasPrefix(inside, "enum") && t.first && i+2 < len(tokens) && tokens[i+1].value == "=" && valueAt(i+2):
+			case strings.HasPrefix(inside, "enum") && member && i+2 < len(tokens) && tokens[i+1].value == "=" && valueAt(i+2):
 				found[i+2] = constant{qualified(inside, t.value), enumName(inside)}
-			case strings.HasPrefix(inside, "const ") && depth == 1 && t.first && i+2 < len(tokens) &&
+			case strings.HasPrefix(inside, "const ") && depth == 1 && member && i+2 < len(tokens) &&
 				tokens[i+1].value == ":" && valueAt(i+2):
 				found[i+2] = constant{name: strings.TrimPrefix(inside, "const ") + "." + t.value}
 			}
