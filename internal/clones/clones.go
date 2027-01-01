@@ -56,6 +56,10 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 	var uses []model.StringUse
 	var envs []model.EnvRead
 	classes := map[string]bool{}
+	checked := map[model.TextAt]bool{}
+	for _, text := range m.Checked {
+		checked[text] = true
+	}
 	for i, result := range read(root, files) {
 		bodies = append(bodies, result.bodies...)
 		long = append(long, result.long...)
@@ -65,7 +69,8 @@ func Scan(root string, m *model.Model, unread ...string) model.Scanned {
 		}
 		for _, use := range result.strings {
 			uses = append(uses, model.StringUse{Value: use.value, Module: units[files[i]], File: files[i],
-				Line: use.line, Column: use.column, Constant: use.name, Type: use.of, Typed: use.typed})
+				Line: use.line, Column: use.column, Constant: use.name, Type: use.of, Typed: use.typed,
+				Checked: checked[model.TextAt{File: files[i], Line: use.line, Value: use.value}]})
 		}
 		for _, class := range result.classes {
 			classes[class] = true

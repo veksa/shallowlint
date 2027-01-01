@@ -134,5 +134,6 @@ func (s *sources) passOf(program *semantic.Project, file string, declared *decla
 		Taken:        reached.Taken,
 		Messages:     messages,
 		Calls:        calls,
+		Checked:      program.Checked(file),
 	}
 }

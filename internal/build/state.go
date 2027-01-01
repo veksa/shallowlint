@@ -35,6 +35,8 @@ type Pass struct {
 	// Calls are the references a method with the name of a change is called on (`queue` in `queue.add('job')`) that is no
 	// built-in's: the repository or a package declares it, or nothing says what it is.
 	Calls []int
+	// Checked are the string literals the compiler looks up in a list of strings.
+	Checked []semantic.Text
 }
 
 // FileRecord is a file as the next build can reuse it.
@@ -49,7 +51,7 @@ type FileRecord struct {
 // stateSchema is the number of the cached state's meaning: what a Pass holds and how it was computed. Bump it with every
 // change to State, Pass or what goes into them (a filter, a new field, a fix in the semantic pass): the cache then
 // starts afresh even when the package version stays the same, as it does between releases.
-const stateSchema = 25
+const stateSchema = 26
 
 // State is what a build hands the next one.
 type State struct {

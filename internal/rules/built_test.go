@@ -2,6 +2,7 @@ package rules_test
 
 import (
 	"fmt"
+	"os"
 	"path/filepath"
 	"reflect"
 	"slices"
@@ -23,6 +24,11 @@ func built(t *testing.T, path string) *model.Model {
 	if err != nil {
 		t.Fatal(err)
 	}
+	return builtAt(t, root)
+}
+
+func builtAt(t *testing.T, root string) *model.Model {
+	t.Helper()
 	workspace, err := discover.Discover(root, discover.Options{})
 	if err != nil {
 		t.Fatal(err)
@@ -98,6 +104,42 @@ func TestRulesOnBuiltFixtures(t *testing.T) {
 			"twin-constant:src/events+src/legacy": "2 values are written both in src/events and in src/legacy (2)",
 			"twin-constant:src/events+src/worker": `the value of RETRY_QUEUE, "jobs-retry", is written again in src/worker (2)`,
 		}
+		if !reflect.DeepEqual(got, want) {
+			t.Errorf("got %v, want %v", got, want)
+		}
+	})
+
+	// The package declares the union, so the compiler checks every place of src/watch, and none of src/log: one takes any string,
+	// and the other makes its type of the value it is given.
+	t.Run("a value the compiler looks up in a union of a package", func(t *testing.T) {
+		root := t.TempDir()
+		if err := os.CopyFS(root, os.DirFS(filepath.Join("..", "..", "test", "fixtures", "rules", "twin-constant", "checked"))); err != nil {
+			t.Fatal(err)
+		}
+		installed := filepath.Join(root, "node_modules", "job-kit")
+		if err := os.MkdirAll(installed, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		for name, text := range map[string]string{
+			"package.json": `{"name": "job-kit", "version": "1.0.0", "types": "index.d.ts"}`,
+			"index.d.ts": `export type Outcome = 'sent-off' | 'put-back';
+export declare function onEnd(outcome: Outcome, options: {then: Outcome}): void;
+export declare function mark<const T extends string>(name: T): T;
+export declare function pick<T, K extends keyof T>(from: T, key: K): T[K];
+export declare const counts: {'sent-off': number; 'put-back': number};
+`,
+		} {
+			if err := os.WriteFile(filepath.Join(installed, name), []byte(text), 0o644); err != nil {
+				t.Fatal(err)
+			}
+		}
+		var got []string
+		for _, finding := range rules.Run(builtAt(t, root), fixtureConfig(t, root)) {
+			if finding.Rule == rules.TwinConstant {
+				got = append(got, fmt.Sprintf("%s: %s (%d)", finding.Key, finding.Message, finding.Metric))
+			}
+		}
+		want := []string{`twin-constant:src/log+src/names: the value of Ending.sentOff, "sent-off", is written again in src/log (2)`}
 		if !reflect.DeepEqual(got, want) {
 			t.Errorf("got %v, want %v", got, want)
 		}

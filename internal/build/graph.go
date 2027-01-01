@@ -1,6 +1,7 @@
 package build
 
 import (
+	"cmp"
 	"maps"
 	"slices"
 	"strconv"
@@ -101,11 +102,13 @@ type graph struct {
 	lost, led map[string]bool
 	untyped   map[string]bool
 	shapes    map[string][]string
+	// checked are the string literals the compiler looks up in a list of strings.
+	checked map[model.TextAt]bool
 }
 
 func newGraph(s *sources, declared *declarations) *graph {
 	return &graph{sources: s, declarations: declared, references: newOrdered[*model.Reference](), imports: newOrdered[*model.ImportEdge](),
-		leftOut: newOrdered[*model.LeftOutUse](), implements: map[string]bool{}, messages: map[string]bool{}, meaning: map[string]string{}, lost: map[string]bool{}, led: map[string]bool{}, untyped: map[string]bool{}, shapes: map[string][]string{}}
+		leftOut: newOrdered[*model.LeftOutUse](), implements: map[string]bool{}, messages: map[string]bool{}, meaning: map[string]string{}, lost: map[string]bool{}, led: map[string]bool{}, untyped: map[string]bool{}, shapes: map[string][]string{}, checked: map[model.TextAt]bool{}}
 }
 
 // take adds what a pass found in a file on a platform.
@@ -136,6 +139,10 @@ func (g *graph) take(file string, platform model.Platform, pass Pass) {
 	}
 	for _, target := range pass.Targets {
 		g.refer(file, platform, target, slices.Contains(pass.Calls, target.Index))
+	}
+	for _, text := range pass.Checked {
+		line, _ := syntax.Locate(entry.facts.LineStarts, text.Position)
+		g.checked[model.TextAt{File: file, Line: line, Value: text.Value}] = true
 	}
 	erased := erasedImports(entry)
 	for index, fact := range entry.facts.Imports {
@@ -330,6 +337,9 @@ func (g *graph) model(version string) *model.Model {
 	for _, names := range slices.SortedFunc(maps.Keys(g.shapes), textorder.CodeUnits) {
 		m.Shapes = append(m.Shapes, g.shapes[names])
 	}
+	m.Checked = slices.SortedFunc(maps.Keys(g.checked), func(a, b model.TextAt) int {
+		return cmp.Or(textorder.CodeUnits(a.File, b.File), a.Line-b.Line, textorder.CodeUnits(a.Value, b.Value))
+	})
 	return m
 }
 

@@ -251,8 +251,10 @@ type Model struct {
 	// in a function — that TypeScript code takes a value for where nothing says whose it is
 	// (`useSelector((state: {open: boolean}) => state.open)`), by their members: a value of any type with the same
 	// members may be the one read.
-	Shapes      [][]string `json:"shapes,omitempty"`
-	Diagnostics []string   `json:"diagnostics"`
+	Shapes [][]string `json:"shapes,omitempty"`
+	// Checked are the string literals the TypeScript compiler looks up in a list of strings where they are written.
+	Checked     []TextAt `json:"checked,omitempty"`
+	Diagnostics []string `json:"diagnostics"`
 	// Unparsed are the source files with a syntax error. The model has only what their parser recovered, so no rule
 	// reports anything in them, and a name written in one counts as used.
 	Unparsed []Unparsed `json:"unparsed,omitempty"`
@@ -371,6 +373,13 @@ type TwinSide struct {
 	Tokens int    `json:"tokens"`
 }
 
+// TextAt is a string literal on a line of a file.
+type TextAt struct {
+	File  string `json:"file"`
+	Line  int    `json:"line"`
+	Value string `json:"value"`
+}
+
 // StringUse is a string literal that names something — an event, a key, a file — as a constant's value or written
 // inline.
 type StringUse struct {
@@ -387,6 +396,9 @@ type StringUse struct {
 	// Typed: the literal is a member of a TypeScript union type, or of the list one is made of, so the compiler checks the value
 	// where the type reaches.
 	Typed bool `json:"typed,omitempty"`
+	// Checked: the compiler looks the literal up in a list of strings where it is written, as it does for an argument of a union
+	// type that a dependency declares.
+	Checked bool `json:"checked,omitempty"`
 }
 
 // EnvRead is a read or a write of an environment variable, with what the code falls back to or compares it with right

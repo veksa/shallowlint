@@ -39,8 +39,9 @@ var (
 // the packages that can share code. Its constant the code uses most is the owner, and every other module that writes the
 // value, as a literal or as a constant of its own, is reported. A side with no constant of its own is told by another
 // language's that the value is a name; its first place is the owner then. A name two languages share has to be written
-// once in each, and a side that does that is left alone. So is one where a union type lists the value: the compiler checks
-// it. What two modules both write is one finding: a list kept twice is one thing to fix, however long it is.
+// once in each, and a side that does that is left alone. So is one where a union type lists the value, and a place where a
+// dependency's does: the compiler checks it. What two modules both write is one finding: a list kept twice is one thing to
+// fix, however long it is.
 func twinConstant(c *context) []Finding {
 	share := newSharing(c.model.PackageRoots)
 	byValue := map[string][]model.StringUse{}
@@ -66,14 +67,17 @@ func twinConstant(c *context) []Finding {
 				}))
 			}
 			for _, side := range split(share, languages[language], func(use model.StringUse) string { return use.File }) {
+				if slices.ContainsFunc(side, func(use model.StringUse) bool { return use.Typed }) {
+					continue
+				}
+				// What the compiler checks where it is written has no need of a constant; one declared there may still own the rest.
+				side = slices.DeleteFunc(side, func(use model.StringUse) bool { return use.Checked && use.Constant == "" })
 				owner := mostUsed(side)
 				t := twin{}
 				switch {
-				case slices.ContainsFunc(side, func(use model.StringUse) bool { return use.Typed }):
-					continue
 				case owner != nil:
 					t.owner = *owner
-				case abroad != nil:
+				case abroad != nil && len(side) > 0:
 					t.owner, t.abroad = slices.MinFunc(side, byPlace), abroad
 				default:
 					continue
@@ -81,7 +85,7 @@ func twinConstant(c *context) []Finding {
 				for _, t.use = range side {
 					// A Go package the owner's package imports cannot import it back; two that have no constant yet can both import
 					// a third.
-					if t.use.Module == t.owner.Module || !share.related(share.rootOf(t.owner.File), share.rootOf(t.use.File)) ||
+					if t.use.Checked || t.use.Module == t.owner.Module || !share.related(share.rootOf(t.owner.File), share.rootOf(t.use.File)) ||
 						language == "go" && owner != nil && reaches(t.owner.Module, t.use.Module) || differentThings(t.owner, t.use) {
 						continue
 					}

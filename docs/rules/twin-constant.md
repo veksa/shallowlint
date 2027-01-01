@@ -49,6 +49,9 @@ names kept in two modules is one thing to fix, however long it is.
 - **A union type** that lists the value (`type Stage = 'draft:open' | 'draft:sent'`) is the side's home for it, and the
   compiler checks every place the type reaches: the side is left alone. So is the list a union type of the same file is made
   of: `const stages = ['draft:open', 'draft:sent'] as const; type Stage = (typeof stages)[number]`.
+- **A place the compiler checks** is left out when the union belongs to a dependency: `onEnd('job:sent')` where the package
+  takes `'job:sent' | 'job:lost'`, a comparison with a value of such a type, a `case`, a key of an object. A misspelled value
+  does not compile there. A function that takes any string, or makes its type of the value it is given, checks nothing.
 - Tests, test support (`fixtures/`, `fixtures.ts`, `testing/`, `__evals__/`, …), TypeScript helpers only tests import, generated and
   excluded files are left out, and so is Rust test code inside a source file. Each file declares its own Next.js
   route options (`export const dynamic = 'force-static'`): those are not constants to share.
