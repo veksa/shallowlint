@@ -21,9 +21,12 @@ func TestAFunctionIsAsLongAsItsOwnLines(t *testing.T) {
 			lines("\t\t\tif a { b() }", 9) + "\t\tcase 4:\n" + lines("\t\t\tif a { b() }", 6) + "\t\t}\n\t}\n}\n", "run:1 67/9"},
 		"arms with arrows": {"a.rs", "fn run(kind: Kind) {\n" + lines("    step();", 58) + "    match kind {\n        Kind::A => step(),\n        Kind::B(x) if x > 1 => {\n" + lines("            if a { b() }", 12) +
 			"        }\n        _ => {}\n    }\n}\n", "run:1 76/13"},
-		"arms of kotlin":                 {"a.kt", "fun run(kind: Kind) {\n" + lines("    step()", 58) + "    when (kind) {\n        is A -> step()\n        is B -> {\n" + lines("            if (a) b()", 12) + "        }\n        else -> step()\n    }\n}\n", "run:1 76/12"},
-		"a table":                        {"a.ts", "const label = (kind: Kind) => {\n  switch (kind) {\n" + lines("    case 'a': return 'b';", 60) + "  }\n};\n", ""},
-		"words of a page":                {"a.tsx", "export const Page = () => {\n  return <p>\n" + lines("    Ask us if you wait for it, while others do?", 60) + "  </p>;\n};\n", "Page:1 64/0"},
+		"arms of kotlin":  {"a.kt", "fun run(kind: Kind) {\n" + lines("    step()", 58) + "    when (kind) {\n        is A -> step()\n        is B -> {\n" + lines("            if (a) b()", 12) + "        }\n        else -> step()\n    }\n}\n", "run:1 76/12"},
+		"a table":         {"a.ts", "const label = (kind: Kind) => {\n  switch (kind) {\n" + lines("    case 'a': return 'b';", 60) + "  }\n};\n", ""},
+		"words of a page": {"a.tsx", "export const Page = () => {\n  return <p>\n" + lines("    Ask us if you wait for it, while others do?", 60) + "  </p>;\n};\n", "Page:1 64/0"},
+		"closing tags on one line": {"a.tsx", "export const Tree = () => {\n  const row = (node: Node) => <li>{node.children && <ul>{node.children.map(row)}</ul>}</li>;\n" + lines("  if (a) b();", 60) +
+			"  return <p>{open && <b>/</b>}{rows.map(row)}</p>;\n};\n", "Tree:1 64/62"},
+		"quotes in the text of a page":   {"a.tsx", "export const Page = () => {\n" + lines("  if (a) b('{');", 60) + "  return <p title=\"a\n {\">{open ? <b>The page's</b> : (<i>6\" {size} don't \"do\"</i>)}</p>;\n};\n", "Page:1 64/61"},
 		"what may be missing":            {"a.ts", "function read(name?: string, at?: number): void {\n" + lines("  const x: {a?: string} = name ? {a: name} : {};", 60) + "}\n", "read:1 62/60"},
 		"a promise's catch":              {"a.ts", "function send() {\n" + lines("  post().catch(log); try { a(); } catch { b(); }", 60) + "}\n", "send:1 62/60"},
 		"short":                          {"a.ts", "function short() {\n" + lines("  step();", 57) + "}\n", ""},

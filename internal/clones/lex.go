@@ -1,6 +1,9 @@
 package clones
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type kind uint8
 
@@ -186,6 +189,9 @@ func (l *lexer) stringStart() bool {
 	case "ts":
 		switch c {
 		case '"', '\'':
+			if l.quoteOfText() {
+				return false
+			}
 			l.i++
 			l.skipTo(string(c), true)
 			return true
@@ -216,7 +222,7 @@ func (l *lexer) stringStart() bool {
 				hashes++
 				j++
 			}
-			if j < len(src) && src[j] == '"' && (src[i+1] != '"' || c == 'b') && (i == 0 || !isNamePart(src[i-1])) {
+			if j < len(src) && src[j] == '"' && (i == 0 || !isNamePart(src[i-1])) {
 				raw := c == 'r' || src[i+1] == 'r'
 				l.i = j + 1
 				l.skipTo("\""+strings.Repeat("#", hashes), !raw)
@@ -262,16 +268,105 @@ func (l *lexer) stringStart() bool {
 		}
 		if strings.HasPrefix(src[i:], `"""`) {
 			l.i += 3
-			l.skipTo(`"""`, l.language == "swift")
+			l.quoted(`"""`, l.language == "swift")
 			return true
 		}
 		if c == '"' || c == '\'' && l.language == "kotlin" {
 			l.i++
-			l.skipTo(string(c), true)
+			l.quoted(string(c), true)
 			return true
 		}
 	}
 	return false
+}
+
+// quoteOfText: the quotation mark here starts no string, it stands in the text of an element (`<p>the page's name</p>`).
+// It is inside a word, or nothing on the line closes it: only the value of an attribute goes on to the next line.
+func (l *lexer) quoteOfText() bool {
+	var last token
+	if len(l.tokens) > 0 {
+		last = l.tokens[len(l.tokens)-1]
+	}
+	if l.i > 0 && isNamePart(l.src[l.i-1]) && last.kind != text {
+		return last.kind == number || !beforeValue[last.value]
+	}
+	if last.value == "=" {
+		return false
+	}
+	for i := l.i + 1; i < len(l.src) && l.src[i] != '\n'; i++ {
+		switch l.src[i] {
+		case '\\':
+			i++
+		case l.src[l.i]:
+			return false
+		}
+	}
+	return true
+}
+
+// quoted moves past the end of a string of Kotlin or Swift, over the code in it: `"${if (a) "b" else "c"}"`.
+func (l *lexer) quoted(end string, escaped bool) {
+	code := "${"
+	if l.language == "swift" {
+		code = `\(`
+	}
+	for l.i < len(l.src) {
+		rest := l.src[l.i:]
+		switch {
+		case strings.HasPrefix(rest, code):
+			l.i++
+			l.hole()
+			continue
+		case escaped && rest[0] == '\\':
+			l.i += 2
+			continue
+		case strings.HasPrefix(rest, end):
+			l.i += len(end)
+			return
+		case rest[0] == '\n':
+			l.line++
+			l.lineStart = l.i + 1
+		}
+		l.i++
+	}
+}
+
+// hole moves past the code inside a string, from its opening bracket to the one that closes it, over the strings and
+// the regular expressions in it.
+func (l *lexer) hole() {
+	open, closing := l.src[l.i], byte('}')
+	if open == '(' {
+		closing = ')'
+	}
+	last := open
+	for depth := 0; l.i < len(l.src); {
+		c := l.src[l.i]
+		if c == '/' && l.language == "ts" && strings.IndexByte("{(,=>:[!&|?;", last) >= 0 {
+			l.regex()
+			last = c
+			continue
+		}
+		if l.stringStart() {
+			last = c
+			continue
+		}
+		switch c {
+		case open:
+			depth++
+		case closing:
+			depth--
+		case '\n':
+			l.line++
+			l.lineStart = l.i + 1
+		}
+		l.i++
+		if depth == 0 {
+			return
+		}
+		if c != ' ' && c != '\t' && c != '\n' && c != '\r' {
+			last = c
+		}
+	}
 }
 
 // template reads a JavaScript template literal after its opening backtick, with the code of its ${} parts.
@@ -285,23 +380,8 @@ func (l *lexer) template() {
 			l.i++
 			return
 		case strings.HasPrefix(src[l.i:], "${"):
-			l.i += 2
-			for depth := 1; l.i < len(src) && depth > 0; {
-				switch src[l.i] {
-				case '{':
-					depth++
-				case '}':
-					depth--
-				case '`':
-					l.i++
-					l.template()
-					continue
-				case '\n':
-					l.line++
-					l.lineStart = l.i + 1
-				}
-				l.i++
-			}
+			l.i++
+			l.hole()
 		default:
 			if src[l.i] == '\n' {
 				l.line++
@@ -312,8 +392,12 @@ func (l *lexer) template() {
 	}
 }
 
+// beforeValue are the words of TypeScript a value comes after, also with no space between (`return'a'`).
+var beforeValue = map[string]bool{"return": true, "typeof": true, "case": true, "in": true, "of": true, "yield": true,
+	"await": true, "void": true, "from": true, "import": true, "else": true, "default": true}
+
 // regexAllowed: a slash here starts a regular expression, not a division — after an operator, an opening bracket or
-// a keyword, not after a value.
+// a keyword, not after a value, nor after an angle bracket: a closing tag and the text of an element, no comparison.
 func (l *lexer) regexAllowed() bool {
 	if strings.HasPrefix(l.src[l.i:], "/=") && len(l.tokens) > 0 && l.tokens[len(l.tokens)-1].kind != punct {
 		return false
@@ -326,10 +410,9 @@ func (l *lexer) regexAllowed() bool {
 	case number, text:
 		return false
 	case name:
-		return last.value == "return" || last.value == "typeof" || last.value == "case" || last.value == "in" ||
-			last.value == "of" || last.value == "yield" || last.value == "await" || last.value == "void"
+		return beforeValue[last.value]
 	}
-	return last.value != ")" && last.value != "]" && last.value != "}" && last.value != "++" && last.value != "--"
+	return !slices.Contains([]string{")", "]", "}", "++", "--", "<", ">"}, last.value)
 }
 
 func (l *lexer) regex() {
@@ -375,7 +458,7 @@ func (l *lexer) csharpString() bool {
 		l.skipTo("'", true)
 		return true
 	}
-	if strings.HasPrefix(src[j:], `"""`) {
+	if !verbatim && strings.HasPrefix(src[j:], `"""`) {
 		quotes := j
 		for quotes < len(src) && src[quotes] == '"' {
 			quotes++
@@ -384,10 +467,14 @@ func (l *lexer) csharpString() bool {
 		l.skipTo(strings.Repeat(`"`, quotes-j), false)
 		return true
 	}
+	interpolated := strings.Contains(src[i:j], "$")
 	l.i = j + 1
 	for l.i < len(src) {
 		switch {
-		case !verbatim && src[l.i] == '\\':
+		case interpolated && src[l.i] == '{' && !strings.HasPrefix(src[l.i:], "{{"):
+			l.hole()
+			continue
+		case interpolated && src[l.i] == '{', !verbatim && src[l.i] == '\\':
 			l.i += 2
 			continue
 		case src[l.i] == '"' && verbatim && l.i+1 < len(src) && src[l.i+1] == '"':

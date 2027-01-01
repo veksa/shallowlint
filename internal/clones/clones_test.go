@@ -357,3 +357,26 @@ func TestTwinsReadLiteralsAsWritten(t *testing.T) {
 		t.Errorf("got %v, want %v", got, want)
 	}
 }
+
+func TestAStringEndsWhereItsLanguageEndsIt(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ language, src, want string }{
+		"csharp, code":     {"csharp", `a = $"{{ {string.Join("}", b.Select(c => $"'{c}'"))} }}" + d;`, `a|=|$"{{ {string.Join("}", b.Select(c => $"'{c}'"))} }}"|+|d|;`},
+		"csharp, verbatim": {"csharp", `a = @"""b"" {" + $"""{c} "d" """ + '"';`, `a|=|@"""b"" {"|+|$"""{c} "d" """|+|'"'|;`},
+		"kotlin":           {"kotlin", `a = "${if (b) "}" else "$c \" {"} d" + e`, `a|=|"${if (b) "}" else "$c \" {"} d"|+|e`},
+		"swift":            {"swift", `a = "\(b ?? "(") \" {" + c`, `a|=|"\(b ?? "(") \" {"|+|c`},
+		"rust":             {"rust", `a(r"\", br"b\", r#"c"d"#, '#', b"\"");`, `a|(|r"\"|,|br"b\"|,|r#"c"d"#|,|'#'|,|b"\""|)|;`},
+		"ts, code":         {"ts", "a = `${b.filter(c => /['`{]/.test(c)).join('}')} ${d / 2}` + e;", "a|=|`${b.filter(c => /['`{]/.test(c)).join('}')} ${d / 2}`|+|e|;"},
+		"ts, text":         {"ts", `<b a="c">The page's 6" {d}</b> + 'e'`, `<|b|a|=|"c"|>|The|page|'|s|6|"|{|d|}|<|/|b|>|+|'e'`},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var got []string
+			for _, token := range lex(c.src, c.language) {
+				got = append(got, token.value)
+			}
+			if shown := strings.Join(got, "|"); shown != c.want {
+				t.Errorf("got  %s\nwant %s", shown, c.want)
+			}
+		})
+	}
+}
