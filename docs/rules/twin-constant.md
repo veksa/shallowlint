@@ -24,8 +24,9 @@ names kept in two modules is one thing to fix, however long it is.
   (`password`, `stopLoss`, `TakeProfit`), prose and labels (`Saved, thanks!`), markup and class lists. Values a
   standard or a tool names are left out too: media types, whole or up to the slash (`image/png`, `image/`), time zones
   (`Europe/Paris`), locales (`en-US`), CSS lengths (`12px`, `-2deg`) and CSS keywords (`flex-start`, `ew-resize`), files a
-  tool looks for by name (`package.json`, `index.html`). So are a word of a text with a hyphen of its own (`Sign-in`,
-  `E-mail`), a text in another alphabet (`déjà-vu`) and a style: what a `className="…"` of the repository lists.
+  tool looks for by name (`package.json`, `index.html`), folders a system or a container has (`/tmp`, `/data`). So are a
+  word of a text with a hyphen of its own (`Sign-in`, `E-mail`), a text in another alphabet (`déjà-vu`) and a style: what a
+  `className="…"` of the repository lists.
 - **Written again**: the same value in another module, as a literal or as another constant. Places in the constant's
   own module are fine. Import specifiers are not values, and neither is an id a screen gives an element for its tests
   (`testID="…"`, `data-testid="…"`), nor the name of an environment variable where it is read (`os.Getenv("QUEUE_URL")`):

@@ -7,7 +7,9 @@ export function serveNews(items: string[]): void {
   respond(JSON.stringify({ items, sortBy: 'publishedAt' }), 'application/json');
   respond('password', 'text/plain');
   respond('Saved, thanks!', 'text/plain');
-  // So are a text in another alphabet, the first half of a media type and the name a tool gives its file.
+  // So are a text in another alphabet, the first half of a media type, the name a tool gives its file and a folder every
+  // container has.
   respond('déjà-vu', 'audio/' + items[0]);
   respond('manifest.json', 'text/plain');
+  respond('/data', 'text/plain');
 }

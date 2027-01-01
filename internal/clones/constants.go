@@ -105,7 +105,7 @@ var standardValue = regexp.MustCompile(`^(?:(?:application|audio|font|image|mess
 	`[a-z]{2,3}[-_][A-Z]{2}|-?[\d.]+[a-z%]+)$`)
 
 // givenNames are names a style or a tool gives and a program writes as they are, constants or not: CSS and layout keywords,
-// the files a tool looks for by name.
+// the files a tool looks for by name, the folders a system or a container has.
 var givenNames = map[string]bool{}
 
 func init() {
@@ -116,7 +116,8 @@ func init() {
 		left-start left-end right-start right-end x-small xx-small x-large xx-large
 		package.json package-lock.json tsconfig.json manifest.json index.html index.js index.ts robots.txt sitemap.xml
 		favicon.ico Info.plist AndroidManifest.xml build.gradle Podfile.lock go.mod go.sum Cargo.toml Cargo.lock
-		pyproject.toml requirements.txt docker-compose.yml README.md .gitignore .DS_Store`) {
+		pyproject.toml requirements.txt docker-compose.yml README.md .gitignore .DS_Store
+		/bin /data /dev /etc /lib /mnt /opt /proc /root /run /sbin /srv /sys /tmp /usr /var`) {
 		givenNames[word] = true
 	}
 }

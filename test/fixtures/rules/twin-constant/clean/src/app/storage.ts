@@ -6,6 +6,7 @@ export const ENTER_LABEL = 'Sign-in';
 export const SEEN_LABEL = 'déjà-vu';
 export const SOUND_TYPE = 'audio/';
 export const LIST_FILE = 'manifest.json';
+export const KEPT_IN = '/data';
 export const NOTE_TONE = 'bg-note-soft';
 export const FIRST_STAGE = 'draft:open';
 
