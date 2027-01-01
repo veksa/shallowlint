@@ -26,6 +26,7 @@ func TestAFunctionIsAsLongAsItsOwnLines(t *testing.T) {
 		"words of a page": {"a.tsx", "export const Page = () => {\n  return <p>\n" + lines("    Ask us if you wait for it, while others do?", 60) + "  </p>;\n};\n", "Page:1 64/0"},
 		"closing tags on one line": {"a.tsx", "export const Tree = () => {\n  const row = (node: Node) => <li>{node.children && <ul>{node.children.map(row)}</ul>}</li>;\n" + lines("  if (a) b();", 60) +
 			"  return <p>{open && <b>/</b>}{rows.map(row)}</p>;\n};\n", "Tree:1 64/62"},
+		"elements to choose from":        {"a.tsx", "export const Page = () => {\n  return <ul>\n" + lines("    {open ? <li key={id} title=\"a\">b</li> : <li class={c}/>}", 60) + "  </ul>;\n};\n", "Page:1 64/60"},
 		"quotes in the text of a page":   {"a.tsx", "export const Page = () => {\n" + lines("  if (a) b('{');", 60) + "  return <p title=\"a\n {\">{open ? <b>The page's</b> : (<i>6\" {size} don't \"do\"</i>)}</p>;\n};\n", "Page:1 64/61"},
 		"a method of the class alone":    {"a.ts", "class A {\n  async #load(a: string): Promise<void> {\n" + lines("    if (a) b();", 60) + "  }\n}\n", "load:2 62/60"},
 		"what may be missing":            {"a.ts", "function read(name?: string, at?: number): void {\n" + lines("  const x: {a?: string} = name ? {a: name} : {};", 60) + "}\n", "read:1 62/60"},

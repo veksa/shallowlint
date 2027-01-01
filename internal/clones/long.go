@@ -175,12 +175,13 @@ func (m measure) decides(at int) bool {
 	case t.value == "&&", t.value == "||":
 		return true
 	}
-	return t.value == "?" && ternary(rest)
+	return t.value == "?" && ternary(rest, m.language)
 }
 
 // ternary tells the question mark of `a ? b : c`, given what comes after it, from those of a type or a property that may
-// be missing (`string?`, `name?: string`) and from Rust's (`read()?`): its colon follows within the expression.
-func ternary(rest []token) bool {
+// be missing (`string?`, `name?: string`) and from Rust's (`read()?`): its colon follows within the expression. An
+// equals sign ends that where a type may have the mark; in TypeScript it belongs to an attribute of an element.
+func ternary(rest []token, language string) bool {
 	depth := 0
 	for i, t := range rest {
 		switch t.value {
@@ -191,7 +192,7 @@ func ternary(rest []token) bool {
 				return false
 			}
 		case ",", ";", "=":
-			if depth == 0 {
+			if depth == 0 && (t.value != "=" || language != "ts") {
 				return false
 			}
 		case ":":
